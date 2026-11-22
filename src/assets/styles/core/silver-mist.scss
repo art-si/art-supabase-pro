@@ -459,8 +459,7 @@ html[data-ui-scope='workspace'][data-workspace-appearance='silver-mist'] {
     .el-tree-node__content {
       border-radius: var(--art-control-radius);
 
-      &:hover,
-      &:has(> .el-select-dropdown__item.is-hovering:not(.is-disabled)) {
+      &:hover {
         background-color: var(--silver-mist-control) !important;
       }
 
@@ -468,20 +467,13 @@ html[data-ui-scope='workspace'][data-workspace-appearance='silver-mist'] {
         background-color: var(--silver-mist-selected) !important;
       }
 
-      > .el-select-dropdown__item {
-        flex: 1;
-        background: transparent !important;
-
-        &.is-selected:not(.is-disabled) {
-          color: var(--silver-mist-ink);
-        }
+      > .el-select-dropdown__item.is-selected:not(.is-disabled) {
+        color: var(--silver-mist-ink);
       }
     }
 
-    .el-tree-node:focus-visible > .el-tree-node__content,
-    .el-tree-node__content:not(:hover):has(
-        > .el-select-dropdown__item.is-hovering:not(.is-disabled)
-      ) {
+    .el-tree:not(:hover, :focus-within)
+      .el-tree-node__content:has(> .el-select-dropdown__item.is-hovering:not(.is-disabled)) {
       outline: 2px solid var(--silver-mist-ink);
       outline-offset: -2px;
     }

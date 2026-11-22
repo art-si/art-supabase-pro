@@ -241,6 +241,16 @@ and deployed-function snapshots are kept in the ignored `.artifacts/ai-repair/` 
 they contain no model API keys. Provider fallback/error-classification tests cover HTTP
 401, 403, 404, 410, 429, and 502, including recovery by a successful alternate endpoint.
 
+## Shared model service
+
+`POST /functions/v1/ai-service` accepts server requests from registered applications. Send a JSON object with `prompt` and `input`, where `input` is an object or array. Send the application ID in `X-Art-AI-Client` and its dedicated 32-byte hex token as `Authorization: Bearer <token>`. The response contains the selected `model` and a JSON object in `result`.
+
+The endpoint reads the platform tenant's `business_assistant` settings on each invocation. Model choice, provider credentials, fallback models and generation settings come from Art. External applications supply the business input and validate the model result before using it. Requests have a 64 KiB limit and an overall model deadline.
+
+Each integrating server keeps its randomly generated token in server-only storage. Register its lowercase SHA-256 digest in Art Vault under `art-ai-caller/<application-id>`. The service-role-only RPC `art_ai_service_caller_is_allowed(client_name, token_digest)` checks that registration. The request supplies the text for the model to process. Art's business assistant tools and user data use the existing user and tenant authorization.
+
+Fishing uses the `fishing` registration and generates its token inside its own Vault. Art receives the credential digest for registration. Clients call Fishing's authenticated Edge Functions, which apply their account and project limits before using the model service.
+
 ## AI dispatch advisor
 
 The `ai-dispatch-advisor` Edge Function powers the advisory panel in the TMS waybill dispatch

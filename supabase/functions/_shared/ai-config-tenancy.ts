@@ -21,10 +21,7 @@ async function fetchPlatformTenantId(admin: SupabaseClient): Promise<string> {
   return row.id
 }
 
-export async function getAiConfigTenantScope(
-  admin: SupabaseClient,
-  tenantId: string
-): Promise<string[]> {
+export function getAiPlatformTenantId(admin: SupabaseClient): Promise<string> {
   if (!platformTenantIdPromise) {
     platformTenantIdPromise = fetchPlatformTenantId(admin)
     platformTenantIdPromise.catch(() => {
@@ -32,6 +29,12 @@ export async function getAiConfigTenantScope(
     })
   }
 
-  const platformTenantId = await platformTenantIdPromise
-  return resolveAiConfigTenantScope(tenantId, platformTenantId)
+  return platformTenantIdPromise
+}
+
+export async function getAiConfigTenantScope(
+  admin: SupabaseClient,
+  tenantId: string
+): Promise<string[]> {
+  return resolveAiConfigTenantScope(tenantId, await getAiPlatformTenantId(admin))
 }

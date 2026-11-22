@@ -621,6 +621,36 @@ for (const [type, label] of [
   })
 }
 
+test('父级菜单的悬停和键盘焦点只高亮当前树行', async ({ page }) => {
+  await mockRequests(page)
+  await prepareAppearance(page, { theme: 'light', boxBorderMode: false })
+  await page.goto('/tests/e2e/fixtures/form-standard-main.html?feature=menu&mode=add&menuMove=1')
+  const parentField = field(page.getByRole('dialog'), '父级菜单')
+  await parentField.locator('.el-select__wrapper').click()
+  const tree = page.locator('.el-popper.el-tree-select__popper:visible')
+  const parentRow = tree.locator('.el-tree-node__content').filter({ hasText: '原目录' })
+  await parentRow.locator('.el-tree-node__expand-icon').click()
+  const child = tree.getByRole('treeitem', { name: '验收菜单', exact: true })
+  const childRow = child.locator('.el-tree-node__content')
+  const option = child.getByRole('option')
+  const transparent = 'rgba(0, 0, 0, 0)'
+
+  await option.hover()
+  await expect(childRow).not.toHaveCSS('background-color', transparent)
+  await expect(option).toHaveCSS('background-color', transparent)
+  await expect(option).toHaveCSS('box-shadow', 'none')
+  await expect(parentRow).toHaveCSS('background-color', transparent)
+
+  await page.mouse.move(0, 0)
+  await page.keyboard.press('ArrowDown')
+  await expect(child).toBeFocused()
+  await expect(childRow).toHaveCSS('box-shadow', /inset/)
+  await expect(parentRow).toHaveCSS('background-color', transparent)
+  await page.keyboard.press('Enter')
+  await expect(tree).toBeHidden()
+  await expect(parentField.locator('.el-select__wrapper')).toContainText('验收菜单')
+})
+
 test('已有相对路径目录更换父级时保留路径与组件，新目录仍按父级使用默认组件', async ({ page }) => {
   const dialog = await open(page, 'menu', '&menuType=folder&menuMove=1')
   const path = input(dialog, '路由地址')

@@ -1261,6 +1261,12 @@
       defaults.filterable = true
     }
 
+    if (itemType === 'treeSelect') {
+      // Element Plus 用 valueKey 查找键盘聚焦的树节点，须与选项值使用同一字段。
+      const valueField = getProps(item).props?.value
+      if (typeof valueField === 'string') defaults.valueKey = valueField
+    }
+
     if (datePickerShortcutTypes.includes(itemType as (typeof datePickerShortcutTypes)[number])) {
       defaults.type = itemType
     }
