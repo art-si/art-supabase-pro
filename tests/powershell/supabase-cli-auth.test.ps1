@@ -8,10 +8,12 @@ $script:scenario = ''
 $script:loggedIn = $false
 $script:loginCalls = 0
 
+function Start-Sleep { param([int]$Seconds) }
+
 function supabase {
   if (($args -join ' ') -ne 'login --agent=no') { throw 'Unexpected login CLI arguments.' }
   $script:loginCalls++
-  if ($script:scenario -eq 'interactive-login') {
+  if ($script:scenario -in @('interactive-login', 'empty-null', 'empty-array', 'forbidden', 'unauthorized-status')) {
     if ($env:SUPABASE_ACCESS_TOKEN) { throw 'Inherited token overrides browser login.' }
     $script:loggedIn = $true
     $global:LASTEXITCODE = 0
@@ -29,7 +31,8 @@ function Invoke-SupabaseQuiet {
   $script:calls++
   if (($script:scenario -eq 'saved-login' -and -not $env:SUPABASE_ACCESS_TOKEN) -or
       ($script:scenario -eq 'environment-token' -and $env:SUPABASE_ACCESS_TOKEN) -or
-      ($script:scenario -eq 'interactive-login' -and $script:loggedIn)) {
+      ($script:scenario -eq 'transient-recovery' -and $script:calls -gt 1) -or
+      ($script:scenario -in @('interactive-login', 'empty-null', 'empty-array', 'forbidden', 'unauthorized-status') -and $script:loggedIn)) {
     return [pscustomobject]@{
       Succeeded = $true
       Output = '{"projects":[{"ref":"ckbftoopuyophiebamwy"}]}'
@@ -38,8 +41,32 @@ function Invoke-SupabaseQuiet {
   if ($script:scenario -eq 'array') {
     return [pscustomobject]@{ Succeeded = $true; Output = '[{"ref":"ckbftoopuyophiebamwy"}]' }
   }
+  if ($script:scenario -eq 'empty-null') {
+    return [pscustomobject]@{ Succeeded = $true; Output = 'null' }
+  }
+  if ($script:scenario -eq 'empty-array') {
+    return [pscustomobject]@{ Succeeded = $true; Output = '[]' }
+  }
+  if ($script:scenario -eq 'forbidden') {
+    return [pscustomobject]@{ Succeeded = $false; Output = ''; Error = 'unexpected list projects status 403: permission denied' }
+  }
+  if ($script:scenario -eq 'unauthorized-status') {
+    return [pscustomobject]@{ Succeeded = $false; Output = ''; Error = 'unexpected list projects status 401' }
+  }
+  if ($script:scenario -eq 'malformed') {
+    return [pscustomobject]@{ Succeeded = $true; Output = '{not-json' }
+  }
   if ($script:scenario -eq 'network') {
     return [pscustomobject]@{ Succeeded = $false; Output = ''; Error = 'connection timeout' }
+  }
+  if ($script:scenario -eq 'transient-recovery') {
+    return [pscustomobject]@{ Succeeded = $false; Output = ''; Error = 'connection timeout' }
+  }
+  if ($script:scenario -eq 'proxy-unavailable') {
+    return [pscustomobject]@{ Succeeded = $false; Output = ''; Error = 'proxyconnect tcp: fixture-secret' }
+  }
+  if ($script:scenario -eq 'cli-error') {
+    return [pscustomobject]@{ Succeeded = $false; Output = ''; Error = 'unknown flag: fixture-secret' }
   }
   return [pscustomobject]@{ Succeeded = $false; Output = '{"error":{"message":"Invalid access token"}}'; Error = '' }
 }
@@ -80,7 +107,52 @@ try {
   $script:scenario = 'array'
   Assert-SupabaseCliProjectAccess -ProjectRef $projectRef
 
-  foreach ($scenario in @('network', 'cancelled')) {
+  $script:scenario = 'transient-recovery'
+  $script:calls = 0
+  Remove-Item Env:SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue
+  Assert-SupabaseCliProjectAccess -ProjectRef $projectRef
+  if ($script:calls -ne 2) { throw 'A transient project lookup failure must retry and recover.' }
+
+  foreach ($scenario in @('proxy-unavailable', 'cli-error')) {
+    $script:scenario = $scenario
+    $script:calls = 0
+    $message = ''
+    try { Assert-SupabaseCliProjectAccess -ProjectRef $projectRef -NonInteractive }
+    catch { $message = $_.Exception.Message }
+    $expectedCalls = if ($scenario -eq 'proxy-unavailable') { 3 } else { 1 }
+    if ($script:calls -ne $expectedCalls -or $message -notmatch 'CLI error' -or $message -match 'fixture-secret') {
+      throw "The $scenario failure did not produce a safe and actionable diagnostic."
+    }
+    if ($scenario -eq 'proxy-unavailable' -and $message -notmatch 'configured HTTP proxy') {
+      throw 'A proxy connection failure must identify the proxy as the likely cause.'
+    }
+  }
+
+  foreach ($scenario in @('empty-null', 'empty-array', 'forbidden', 'unauthorized-status')) {
+    $script:scenario = $scenario
+    $script:loggedIn = $false
+    Remove-Item Env:SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue
+    $beforeLogin = $script:loginCalls
+    Assert-SupabaseCliProjectAccess -ProjectRef $projectRef
+    if ($script:loginCalls -ne ($beforeLogin + 1)) {
+      throw "The $scenario project lookup must allow interactive login."
+    }
+  }
+
+  foreach ($scenario in @('empty-null', 'empty-array', 'forbidden', 'unauthorized-status')) {
+    $script:scenario = $scenario
+    $script:loggedIn = $false
+    Remove-Item Env:SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue
+    try {
+      Assert-SupabaseCliProjectAccess -ProjectRef $projectRef -NonInteractive
+      throw "The $scenario project lookup should require login or project access."
+    }
+    catch {
+      if ($_.Exception.Message -notmatch 'login or project access is required') { throw }
+    }
+  }
+
+  foreach ($scenario in @('network', 'malformed', 'cancelled')) {
     $script:scenario = $scenario
     $env:SUPABASE_ACCESS_TOKEN = 'invalid-fixture-token'
     $beforeLogin = $script:loginCalls
@@ -90,9 +162,9 @@ try {
     if (-not $failed -or $env:SUPABASE_ACCESS_TOKEN -ne 'invalid-fixture-token') {
       throw 'Failed recovery must stop and preserve the inherited token.'
     }
-    $expectedLoginCalls = if ($scenario -eq 'network') { 0 } else { 1 }
+    $expectedLoginCalls = if ($scenario -in @('network', 'malformed')) { 0 } else { 1 }
     if ($script:loginCalls -ne ($beforeLogin + $expectedLoginCalls)) {
-      throw 'Network failures must not trigger login; cancelled login must not loop.'
+      throw 'Network and invalid-response failures must not trigger login; cancelled login must not loop.'
     }
   }
 

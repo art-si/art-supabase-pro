@@ -67,6 +67,10 @@
 3. 准备原项目的**数据库密码**。它不是 Supabase 登录密码，也不是 API key；在 Supabase Dashboard 的 Database Settings 中管理。
 4. 从仓库根目录 `D:\spa\art-supabase-pro` 运行以下命令。不要把密码直接写进命令或保存到仓库里；脚本会交互式提示输入。
 
+CLI 登录和其他工具的 Supabase 连接相互独立。若登录后仍无法访问来源项目，在终端运行 `supabase projects list --agent=no --output json` 检查；返回 `null` 或 `[]` 表示当前 CLI 凭据没有列出可访问项目，可能是账号或访问令牌权限不正确。请使用有来源项目权限的账号完成脚本提示的登录；受限令牌还需要相应的项目及账号级列表权限。
+
+项目查询遇到临时网络错误时会自动重试。若已确认本机代理不稳定、直连 Supabase 可用，可以在运行备份前执行 `$env:NO_PROXY = "$env:NO_PROXY,api.supabase.com,ckbftoopuyophiebamwy.supabase.co"`，让支持 `NO_PROXY` 的程序在当前终端会话中直连这两个地址；其他代理设置不变。若仍失败，请按提示检查 CLI 返回的具体错误，不要公开访问令牌。
+
 ## 第一步：原远端 → 本地备份
 
 ```powershell

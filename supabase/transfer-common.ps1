@@ -29,13 +29,17 @@
 function Invoke-SupabaseQuietWithRetry {
   param(
     [Parameter(Mandatory = $true)][string[]]$Arguments,
-    [int]$Attempts = 3
+    [int]$Attempts = 3,
+    [switch]$TransientOnly
   )
 
   $lastResult = $null
   for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
     $lastResult = Invoke-SupabaseQuiet $Arguments
     if ($lastResult.Succeeded) { return $lastResult }
+    if ($TransientOnly -and "$($lastResult.Output) $($lastResult.Error)" -notmatch '\b(proxyconnect|connection (refused|reset)|i/o timeout|timed out|timeout|deadline exceeded|temporary failure|no such host|network is unreachable|EOF|status (429|5\d\d))\b') {
+      return $lastResult
+    }
 
     if ($attempt -lt $Attempts) {
       Write-Warning "Supabase CLI request failed (attempt $attempt/$Attempts). Retrying..."
@@ -49,19 +53,36 @@ function Invoke-SupabaseQuietWithRetry {
 function Test-SupabaseCliProjectVisible {
   param([Parameter(Mandatory = $true)][string]$ProjectRef)
 
-  $result = Invoke-SupabaseQuiet @('projects', 'list', '--agent=no', '--output', 'json')
+  $result = Invoke-SupabaseQuietWithRetry -Arguments @('projects', 'list', '--agent=no', '--output', 'json') -TransientOnly
   $script:SupabaseProjectAccessState = 'request-failed'
+  $script:SupabaseProjectFailureHint = $null
   if (-not $result.Succeeded) {
     # Inspect captured output only; never print tokens or raw CLI payloads.
-    if ("$($result.Output) $($result.Error)" -match 'Invalid access token|Access token not provided|not logged in|Unauthorized|authentication required') {
+    $details = "$($result.Output) $($result.Error)"
+    if ($details -match 'Invalid access token|Access token not provided|not logged in|Unauthorized|authentication required|\bstatus\s+(401|403)\b') {
       $script:SupabaseProjectAccessState = 'login-required'
+    }
+    elseif ($details -match 'proxyconnect|proxy.*(connection|refused|timed out)') {
+      $script:SupabaseProjectFailureHint = 'The configured HTTP proxy could not connect; check the proxy settings in this terminal.'
+    }
+    elseif ($details -match 'no such host|temporary failure in name resolution') {
+      $script:SupabaseProjectFailureHint = 'DNS lookup failed; check the network and DNS settings.'
+    }
+    elseif ($details -match 'timeout|timed out|deadline exceeded|connection (reset|refused)|network is unreachable|\bEOF\b') {
+      $script:SupabaseProjectFailureHint = 'The network connection timed out or was interrupted; check the network and HTTP proxy.'
+    }
+    elseif ($details -match '\bstatus\s+(429|5\d\d)\b') {
+      $script:SupabaseProjectFailureHint = 'The Supabase API returned a temporary service error; retry later.'
     }
     return $false
   }
 
   try {
     $parsed = ConvertFrom-Json -InputObject $result.Output -ErrorAction Stop
-    if ($parsed -is [System.Array]) { $projects = @($parsed) }
+    # The CLI can return JSON null for an empty project list. PowerShell also
+    # unwraps an empty JSON array to $null, so recognize both before inspection.
+    if ($result.Output.Trim() -match '^(null|\[\s*\])$') { $projects = @() }
+    elseif ($parsed -is [System.Array]) { $projects = @($parsed) }
     elseif ($parsed.PSObject.Properties['projects']) { $projects = @($parsed.projects) }
     elseif ($parsed.PSObject.Properties['ref']) { $projects = @($parsed) }
     else { throw 'Unexpected project-list response.' }
@@ -69,6 +90,7 @@ function Test-SupabaseCliProjectVisible {
     return @($projects | Where-Object { $_.ref -eq $ProjectRef }).Count -gt 0
   }
   catch {
+    $script:SupabaseProjectAccessState = 'invalid-response'
     return $false
   }
 }
@@ -98,7 +120,11 @@ function Assert-SupabaseCliProjectAccess {
   }
 
   if ($script:SupabaseProjectAccessState -eq 'request-failed') {
-    throw 'Supabase project lookup failed. Check your network and HTTP proxy, then run the script again.'
+    $hint = if ($script:SupabaseProjectFailureHint) { " $script:SupabaseProjectFailureHint" } else { '' }
+    throw "Supabase project lookup failed.$hint Run 'supabase projects list --agent=no --output json' to see the CLI error, then retry."
+  }
+  if ($script:SupabaseProjectAccessState -eq 'invalid-response') {
+    throw "Supabase CLI returned an unexpected project list. Run 'supabase projects list --agent=no --output json' to investigate, then retry."
   }
   if ($NonInteractive -or $env:CI) {
     throw "Supabase login or project access is required for $ProjectRef. Run 'supabase login --agent=no' in an interactive terminal, then retry."
