@@ -1,26 +1,11 @@
-import { spawn } from 'node:child_process'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import { deployCloudBaseFunction } from './lib/cloudbase-function-deploy'
 
 const TCB =
   'C:/Users/EDY/AppData/Local/npm-cache/_npx/88bda5ef0319b729/node_modules/@cloudbase/cli/bin/tcb'
 const ENVIRONMENT_ID = 'art-supabase-staging-d8a9e32316e'
-
-const run = (command: string, args: string[], cwd: string) =>
-  new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, TCB_DISABLE_REPORT: '1' },
-      stdio: 'inherit',
-      windowsHide: true
-    })
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code === 0) resolve()
-      else reject(new Error(`CloudBase CLI exited with ${code}`))
-    })
-  })
 
 async function main() {
   const workspace = process.cwd()
@@ -67,7 +52,6 @@ child.on('exit', (code) => {
     'utf8'
   )
 
-  const configPath = path.join(workspace, 'cloudbaserc.json')
   const config = {
     envId: ENVIRONMENT_ID,
     functionRoot: deployRoot.replace(/\\/gu, '/'),
@@ -98,28 +82,19 @@ child.on('exit', (code) => {
     ]
   }
 
-  try {
-    await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' })
-    await run(
-      process.execPath,
-      [
-        path.resolve(TCB),
-        'fn',
-        'deploy',
-        'art-supabase-edge',
-        '--httpFn',
-        '--path',
-        '/edge-runtime',
-        '--install-dependency',
-        'false',
-        '--yes',
-        '--json'
-      ],
-      workspace
-    )
-  } finally {
-    await rm(configPath, { force: true })
-  }
+  await deployCloudBaseFunction(workspace, config, [
+    path.resolve(TCB),
+    'fn',
+    'deploy',
+    'art-supabase-edge',
+    '--httpFn',
+    '--path',
+    '/edge-runtime',
+    '--install-dependency',
+    'false',
+    '--yes',
+    '--json'
+  ])
 }
 
 void main().catch((error: unknown) => {

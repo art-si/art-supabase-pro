@@ -184,31 +184,71 @@
     }
   }
 
+  .menu-scrollbar {
+    height: calc(100% - 60px);
+    transition: transform var(--art-sidebar-resize-duration) var(--art-motion-ease-out);
+
+    &--dual-collapsed {
+      height: calc(100% + 50px);
+      transform: translateY(-50px);
+    }
+  }
+
   .dual-menu-collapse-btn {
     position: absolute;
-    inset-inline-end: -14px;
+    inset-inline-end: -11px;
     top: 50%;
     z-index: 10;
     display: grid;
+    grid-template-columns: 1fr 11px;
     place-items: center;
-    width: 28px;
-    height: 32px;
-    font-size: 15px;
-    color: var(--art-gray-700);
+    width: 24px;
+    height: 50px;
+    padding: 0;
+    color: var(--art-gray-600);
     cursor: pointer;
-    background: var(--default-box-color);
-    border: 1px solid var(--art-layout-divider);
-    border-radius: var(--art-surface-radius);
+    background: transparent;
+    border: 0;
     transform: translateY(-50%);
 
-    &:hover {
-      color: var(--art-gray-900);
-      border-color: var(--theme-color);
+    // 原有的窄条与箭头共用右侧栅格，左侧空间用于放大点击区域。
+    &::before,
+    .art-svg-icon {
+      grid-area: 1 / 2;
+    }
+
+    &::before {
+      place-self: stretch;
+      content: '';
+      background-color: var(--default-box-color);
+      border: 1px solid var(--art-card-border);
+      border-start-end-radius: var(--art-surface-radius);
+      border-end-end-radius: var(--art-surface-radius);
     }
 
     &:focus-visible {
       outline: 2px solid var(--theme-color);
       outline-offset: 2px;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .dual-menu-collapse-btn {
+      opacity: 0;
+      transition: opacity var(--art-motion-duration-fast) ease;
+
+      &:hover {
+        color: var(--art-gray-800);
+      }
+
+      &:focus-visible {
+        transition: none;
+      }
+    }
+
+    .menu-left:hover + .dual-menu-collapse-btn,
+    .dual-menu-collapse-btn:is(:hover, :focus-visible) {
+      opacity: 1;
     }
   }
 
@@ -249,7 +289,8 @@
   &--header-left {
     height: 100%;
 
-    .menu-left {
+    .menu-left,
+    .menu-scrollbar {
       height: 100%;
     }
   }
@@ -270,8 +311,10 @@
 @media (prefers-reduced-motion: reduce) {
   .layout-sidebar {
     .dual-menu-left,
+    .dual-menu-collapse-btn,
     .menu-left,
     .header .logo,
+    .menu-scrollbar,
     .menu-model,
     :deep(.el-menu) {
       transition: none !important;
@@ -317,14 +360,15 @@
 
     .menu-model {
       position: fixed;
-      top: 0;
-      left: 0;
+      inset: 0;
       z-index: -1;
       display: block;
-      width: 100%;
-      height: 100vh;
-      background: rgba($color: #000, $alpha: 50%);
-      transition: opacity var(--art-sidebar-resize-duration) ease-out;
+      background: rgb(0 0 0 / 50%);
+      transition: opacity var(--art-sidebar-resize-duration) var(--art-motion-ease-out);
+
+      &:disabled {
+        opacity: 0;
+      }
     }
   }
 }

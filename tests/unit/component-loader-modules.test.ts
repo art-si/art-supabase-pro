@@ -32,6 +32,23 @@ test('reuses an in-flight route component request and retries after a failure', 
   assert.equal(secondRetry, component)
 })
 
+test('normalizes a synchronous route loader error and shares the same rejection', async () => {
+  const failure = new Error('route loader threw before returning a promise')
+  const component = { name: 'RecoveredRouteComponent' }
+  let calls = 0
+  const loader = createCachedRouteLoader(() => {
+    if (++calls === 1) throw failure
+    return Promise.resolve({ default: component })
+  })
+
+  const first = loader()
+  assert.equal(loader(), first)
+  await assert.rejects(first, failure)
+  assert.equal(calls, 1)
+  assert.equal(await loader(), component)
+  assert.equal(calls, 2)
+})
+
 test('preloads only marked route loaders and shares the cached request with navigation', async () => {
   let calls = 0
   const component = { name: 'PrefetchedRouteComponent' }

@@ -91,7 +91,7 @@
       "arrow-left-s-line": {
         "body": "<path fill=\"currentColor\" d=\"m10.828 12l4.95 4.95l-1.414 1.415L8 12l6.364-6.364l1.414 1.414z\"/>"
       },
-      "arrow-left-wide-line": {
+      "arrow-left-wide-fill": {
         "body": "<path fill=\"currentColor\" d=\"m8.369 12l4.747-8.968l1.768.936L10.632 12l4.252 8.032l-1.768.936z\"/>"
       },
       "arrow-right-circle-line": {
@@ -106,7 +106,7 @@
       "arrow-right-up-line": {
         "body": "<path fill=\"currentColor\" d=\"m16.004 9.414l-8.607 8.607l-1.414-1.414L14.59 8H7.003V6h11v11h-2z\"/>"
       },
-      "arrow-right-wide-line": {
+      "arrow-right-wide-fill": {
         "body": "<path fill=\"currentColor\" d=\"m15.632 12l-4.748-8.968l-1.768.936L13.368 12l-4.252 8.032l1.768.936z\"/>"
       },
       "arrow-up-circle-line": {

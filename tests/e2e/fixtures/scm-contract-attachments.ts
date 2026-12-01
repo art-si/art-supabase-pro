@@ -1,6 +1,6 @@
 import { createApp, defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import ScmContractAttachments from '../../../modules/art-supabase-scm/src/components/scm-contract-attachments.vue'
+import ScmContractAttachments from '@scm/views/components/scm-contract-attachments.vue'
 import type { ScmContractAttachment } from '@scm/api'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'

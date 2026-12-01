@@ -78,7 +78,7 @@
     "ui:audit": "tsx scripts/ui-audit.ts",
     "serve": "tsx scripts/serve-built-app.ts",
     "lint": "eslint \"src/**/*.{js,mjs,cjs,ts,tsx,vue}\" \"scripts/**/*.{js,mjs,cjs,ts,tsx}\" \"tests/**/*.{js,mjs,cjs,ts,tsx}\" \"modules/*/src/**/*.{js,mjs,cjs,ts,tsx,vue}\" \"modules/*/scripts/**/*.{js,mjs,cjs,ts,tsx}\" \"modules/*/tests/**/*.{js,mjs,cjs,ts,tsx}\" \"modules/*/vite.config.ts\" \"*.{js,mjs,cjs,ts}\"",
-    "typecheck": "node --max-old-space-size=8192 node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false",
+    "typecheck": "node scripts/typecheck-repository.mjs",
     "test:unit": "tsx --test --test-concurrency=1 tests/unit/*.test.ts",
     "test:coverage": "node -e \"require('node:fs').mkdirSync('.artifacts/coverage',{recursive:true})\" && tsx --test --test-concurrency=1 --experimental-test-coverage --test-reporter=dot --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=.artifacts/coverage/lcov.info \"--test-coverage-include=src/**/*.ts\" \"--test-coverage-include=supabase/functions/_shared/*.ts\" \"--test-coverage-include=scripts/*.ts\" --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80 tests/unit/*.test.ts",
     "test:db": "supabase db query --linked --file tests/integration/database-security-policy.sql",

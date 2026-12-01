@@ -93,15 +93,18 @@
           :dark="getMenuTheme.theme === MenuThemeEnum.DARK"
         />
       </button>
-      <ElScrollbar :style="scrollbarStyle">
+      <ElScrollbar
+        class="menu-scrollbar"
+        :class="{ 'menu-scrollbar--dual-collapsed': isDualMenu && !menuOpen }"
+      >
         <ElMenu
+          class="sidebar-menu"
           :class="'el-menu-' + getMenuTheme.theme"
           :collapse="!menuOpen"
           :default-active="routerPath"
           :text-color="getMenuTheme.textColor"
           :unique-opened="uniqueOpened"
           :background-color="getMenuTheme.background"
-          :default-openeds="defaultOpenedMenus"
           :popper-class="`menu-left-popper menu-left-${getMenuTheme.theme}-popper`"
           :show-timeout="50"
           :hide-timeout="50"
@@ -114,11 +117,8 @@
         type="button"
         aria-label="切换侧边菜单"
         class="menu-model"
+        :disabled="!menuOpen"
         @click="toggleMenuVisibility"
-        :style="{
-          opacity: !menuOpen ? 0 : 1,
-          transform: showMobileModal ? 'scale(1)' : 'scale(0)'
-        }"
       ></button>
     </div>
 
@@ -131,7 +131,7 @@
       :aria-expanded="menuOpen"
       @click="toggleMenuVisibility"
     >
-      <ArtSvgIcon :icon="menuOpen ? 'ri:arrow-left-wide-line' : 'ri:arrow-right-wide-line'" />
+      <ArtSvgIcon :icon="menuOpen ? 'ri:arrow-left-wide-fill' : 'ri:arrow-right-wide-fill'" />
     </button>
   </div>
 </template>
@@ -140,34 +140,23 @@
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuThemeEnum, MenuTypeEnum, MenuWidth } from '@/enums/app-enum'
   import { useMenuStore } from '@/store/modules/menu'
-  import { isIframe } from '@/utils/navigation'
-  import { startMenuJump } from '@/utils/navigation'
+  import { isIframe, startMenuJump } from '@/utils/navigation'
   import { resolveMenuRootPath } from '@/utils/navigation/route'
   import { formatMenuTitle } from '@/utils/router'
   import SidebarSubmenu from './widget/sidebar-submenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
-  import { useMediaQuery, useTimeoutFn } from '@vueuse/core'
+  import { useMediaQuery } from '@vueuse/core'
   import type { AppRouteRecord } from '@/types/router'
 
   defineOptions({ name: 'ArtSidebarMenu' })
 
-  const SIDEBAR_RESIZE_DURATION_MS = 170
-  const MENU_CLOSE_WIDTH = MenuWidth.CLOSE
-
   const route = useRoute()
   const router = useRouter()
   const settingStore = useSettingStore()
+  const menuStore = useMenuStore()
 
   const { getMenuOpenWidth, menuType, uniqueOpened, dualMenuShowText, menuOpen, getMenuTheme } =
     storeToRefs(settingStore)
-
-  // 组件内部状态
-  const defaultOpenedMenus = ref<string[]>([])
-  const showMobileModal = ref(false)
-
-  // 菜单宽度相关
-  const menuopenwidth = computed(() => getMenuOpenWidth.value)
-  const menuclosewidth = computed(() => MENU_CLOSE_WIDTH)
 
   // 菜单类型判断
   const isTopLeftMenu = computed(() => menuType.value === MenuTypeEnum.TOP_LEFT)
@@ -188,9 +177,7 @@
   const routerPath = computed(() => String(route.meta.activePath || route.path))
 
   // 菜单数据
-  const firstLevelMenus = computed(() => {
-    return useMenuStore().menuList.filter((menu) => !menu.meta.isHide)
-  })
+  const firstLevelMenus = computed(() => menuStore.menuList.filter((menu) => !menu.meta.isHide))
 
   const isFirstLevelMenuActive = (menu: AppRouteRecord): boolean => {
     return menu.meta.isFirstLevel
@@ -199,7 +186,6 @@
   }
 
   const menuList = computed(() => {
-    const menuStore = useMenuStore()
     const allMenus = menuStore.menuList
     // 如果不是顶部左侧菜单或双列菜单，直接返回完整菜单列表
     if (!isTopLeftMenu.value && !isDualMenu.value) {
@@ -222,34 +208,6 @@
     return currentMenu?.children ?? []
   })
 
-  // 双列菜单收起时的滚动条样式
-  const scrollbarStyle = computed(() => {
-    if (isHeaderLeftMenu.value) {
-      return {
-        height: '100%',
-        transform: 'translateY(0)',
-        transition: `transform ${SIDEBAR_RESIZE_DURATION_MS}ms var(--art-motion-ease-out)`
-      }
-    }
-    const isCollapsed = isDualMenu.value && !menuOpen.value
-    return {
-      transform: isCollapsed ? 'translateY(-50px)' : 'translateY(0)',
-      height: isCollapsed ? 'calc(100% + 50px)' : 'calc(100% - 60px)',
-      transition: `transform ${SIDEBAR_RESIZE_DURATION_MS}ms var(--art-motion-ease-out)`
-    }
-  })
-
-  /**
-   * 延迟隐藏移动端模态框（使用 VueUse 的 useTimeoutFn）
-   */
-  const { start: delayHideMobileModal, stop: cancelHideMobileModal } = useTimeoutFn(
-    () => {
-      showMobileModal.value = false
-    },
-    SIDEBAR_RESIZE_DURATION_MS,
-    { immediate: false }
-  )
-
   /**
    * 查找 iframe 对应的二级菜单列表
    */
@@ -257,26 +215,10 @@
     currentPath: string,
     menuList: AppRouteRecord[]
   ): AppRouteRecord[] => {
-    // 递归查找包含当前路径的菜单项
-    const hasPath = (items: AppRouteRecord[]): boolean => {
-      for (const item of items) {
-        if (item.path === currentPath) {
-          return true
-        }
-        if (item.children && hasPath(item.children)) {
-          return true
-        }
-      }
-      return false
-    }
+    const hasPath = (items: AppRouteRecord[]): boolean =>
+      items.some(({ path, children }) => path === currentPath || (children && hasPath(children)))
 
-    // 遍历一级菜单查找匹配的子菜单
-    for (const menu of menuList) {
-      if (menu.children && hasPath(menu.children)) {
-        return menu.children
-      }
-    }
-    return []
+    return menuList.find(({ children }) => children && hasPath(children))?.children ?? []
   }
 
   const { homePath } = useCommon()
@@ -317,54 +259,24 @@
   watch(
     isMobileScreen,
     (isMobile) => {
-      cancelHideMobileModal()
-      showMobileModal.value = false
       if (isMobile) settingStore.setMenuOpen(false)
     },
     { immediate: true }
   )
-
-  /**
-   * 监听菜单开关状态变化
-   */
-  watch(menuOpen, (isMenuOpen: boolean) => {
-    if (!isMobileScreen.value) {
-      // 大屏幕设备上，模态框始终隐藏
-      showMobileModal.value = false
-    } else {
-      // 小屏幕设备上，根据菜单状态控制模态框
-      if (isMenuOpen) {
-        // 菜单打开时立即显示模态框
-        cancelHideMobileModal()
-        showMobileModal.value = true
-      } else {
-        // 菜单关闭时延迟隐藏模态框，确保动画完成
-        delayHideMobileModal()
-      }
-    }
-  })
 </script>
 
 <style lang="scss" scoped>
   @use './style';
+
+  .sidebar-menu {
+    width: v-bind('getMenuOpenWidth');
+
+    &.el-menu--collapse {
+      width: v-bind('MenuWidth.CLOSE');
+    }
+  }
 </style>
 
 <style lang="scss">
   @use './theme';
-
-  .layout-sidebar {
-    // 展开的宽度
-    > .menu-left
-      > .el-scrollbar
-      > .el-scrollbar__wrap
-      > .el-scrollbar__view
-      > .el-menu:not(.el-menu--collapse) {
-      width: v-bind(menuopenwidth);
-    }
-
-    // 折叠后宽度
-    > .menu-left > .el-scrollbar > .el-scrollbar__wrap > .el-scrollbar__view > .el-menu--collapse {
-      width: v-bind(menuclosewidth);
-    }
-  }
 </style>

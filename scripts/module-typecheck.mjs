@@ -23,6 +23,33 @@ export function createModuleTypecheckConfig(applicationRoot, platformRoot, compi
   }
 }
 
+export function typecheckProject(projectRoot, config) {
+  const require = createRequire(path.join(projectRoot, 'package.json'))
+  const directory = path.join(projectRoot, '.artifacts')
+  mkdirSync(directory, { recursive: true })
+  const temporaryConfig = path.join(directory, `module-typecheck-${randomUUID()}.json`)
+  writeFileSync(temporaryConfig, JSON.stringify(config), { flag: 'wx' })
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--max-semi-space-size=8',
+        require.resolve('vue-tsc/bin/vue-tsc.js'),
+        '--project',
+        temporaryConfig,
+        '--noEmit',
+        '--pretty',
+        'false'
+      ],
+      { cwd: projectRoot, stdio: 'inherit' }
+    )
+    if (result.error) throw result.error
+    return result.status ?? 1
+  } finally {
+    unlinkSync(temporaryConfig)
+  }
+}
+
 export function typecheckModule({ applicationRoot, platformRoot }) {
   const require = createRequire(path.join(applicationRoot, 'package.json'))
   const ts = require('typescript')
@@ -40,30 +67,8 @@ export function typecheckModule({ applicationRoot, platformRoot }) {
       })
     )
   }
-  const directory = path.join(applicationRoot, '.artifacts')
-  mkdirSync(directory, { recursive: true })
-  const temporaryConfig = path.join(directory, `module-typecheck-${randomUUID()}.json`)
-  writeFileSync(
-    temporaryConfig,
-    JSON.stringify(createModuleTypecheckConfig(applicationRoot, platformRoot, parsed.options)),
-    { flag: 'wx' }
+  return typecheckProject(
+    applicationRoot,
+    createModuleTypecheckConfig(applicationRoot, platformRoot, parsed.options)
   )
-  try {
-    const result = spawnSync(
-      process.execPath,
-      [
-        require.resolve('vue-tsc/bin/vue-tsc.js'),
-        '--project',
-        temporaryConfig,
-        '--noEmit',
-        '--pretty',
-        'false'
-      ],
-      { cwd: applicationRoot, stdio: 'inherit' }
-    )
-    if (result.error) throw result.error
-    return result.status ?? 1
-  } finally {
-    unlinkSync(temporaryConfig)
-  }
 }

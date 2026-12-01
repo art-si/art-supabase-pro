@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import { deployCloudBaseFunction } from './lib/cloudbase-function-deploy'
 
 const DEFAULT_ENVIRONMENT_ID = 'art-supabase-staging-d8a9e32316e'
 const DEFAULT_TCB =
@@ -30,21 +30,6 @@ const parseEnvFile = (content: string): Map<string, string> => {
   return values
 }
 
-const run = (command: string, args: string[], cwd: string) =>
-  new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, TCB_DISABLE_REPORT: '1' },
-      stdio: 'inherit',
-      windowsHide: true
-    })
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code === 0) resolve()
-      else reject(new Error(`CloudBase CLI exited with ${code}`))
-    })
-  })
-
 async function main() {
   const args = parseArguments(process.argv.slice(2))
   const workspace = process.cwd()
@@ -60,7 +45,6 @@ async function main() {
     throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_KEY are required in .env')
   }
 
-  const configPath = path.join(workspace, 'cloudbaserc.json')
   const config = {
     envId: environmentId,
     functionRoot: './cloudbase/functions',
@@ -89,28 +73,19 @@ async function main() {
     ]
   }
 
-  try {
-    await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' })
-    await run(
-      process.execPath,
-      [
-        tcb,
-        'fn',
-        'deploy',
-        'migrate-supabase-login',
-        '--install-dependency',
-        'true',
-        '--httpFn',
-        '--path',
-        '/login-migrate',
-        '--yes',
-        '--json'
-      ],
-      workspace
-    )
-  } finally {
-    await rm(configPath, { force: true })
-  }
+  await deployCloudBaseFunction(workspace, config, [
+    tcb,
+    'fn',
+    'deploy',
+    'migrate-supabase-login',
+    '--install-dependency',
+    'true',
+    '--httpFn',
+    '--path',
+    '/login-migrate',
+    '--yes',
+    '--json'
+  ])
 }
 
 void main().catch((error: unknown) => {

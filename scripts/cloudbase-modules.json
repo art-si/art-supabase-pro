@@ -2,61 +2,61 @@
   {
     "path": "modules/art-supabase-vms",
     "url": "https://gitee.com/art-si/art-supabase-vms.git",
-    "ref": "ec116f9b745a7135b6e716c44fc4bc9881c93184"
+    "ref": "4e9bac530e7e5efdb8db257129ae2d793a6fbfbc"
   },
   {
     "path": "modules/art-supabase-fms",
     "url": "https://gitee.com/art-si/art-supabase-fms.git",
-    "ref": "bc262d4a64992c521f7a3e79d3d08f300ed11a5a"
+    "ref": "26e7b3ef718dd9ca6dad16ec26d6b925ada04935"
   },
   {
     "path": "modules/art-supabase-hr",
     "url": "https://gitee.com/art-si/art-supabase-hr.git",
-    "ref": "f31da4f4b3564aa151f29145a663cfb851159c36"
+    "ref": "3645fb4736a5c686084c88d2f56c10ca0e166044"
   },
   {
     "path": "modules/art-supabase-smis",
     "url": "https://gitee.com/art-si/art-supabase-smis.git",
-    "ref": "6cd0089c96f74c034d1f88d47a5e66d00ec0b444"
+    "ref": "88f99017df43735489630a087b1bdedd36e47a6d"
   },
   {
     "path": "modules/art-supabase-tms",
     "url": "https://gitee.com/art-si/art-supabase-tms.git",
-    "ref": "d8360048177af513ff396e445ed8e74472129a7f"
+    "ref": "59232e1ec79e3448c2b80707b217a8cbc9dbf117"
   },
   {
     "path": "modules/art-supabase-doc",
     "url": "https://gitee.com/art-si/art-supabase-doc.git",
-    "ref": "0facedfb48d1b9ab77e9b0dcc92aeb5062b1f468"
+    "ref": "c4a4837fb2c3a2b81f4667fe0f50f3d82b7989b9"
   },
   {
     "path": "modules/art-supabase-mdm",
     "url": "https://gitee.com/art-si/art-supabase-mdm.git",
-    "ref": "4b96423649834caa6715e1ba039f428e740d9c33"
+    "ref": "6fb9d99d364a72223147072304b824a1e8ccf7fc"
   },
   {
     "path": "modules/art-supabase-wms",
     "url": "https://gitee.com/art-si/art-supabase-wms.git",
-    "ref": "cbda004de8a1a107537005cab57d0fb51bfd3b6e"
+    "ref": "35dee28ca90850ba5c4002a559c89dca1de6f346"
   },
   {
     "path": "modules/art-supabase-mes",
     "url": "https://gitee.com/art-si/art-supabase-mes.git",
-    "ref": "0209f055d5fefaeab7e0b10ad3185e68894675db"
+    "ref": "04037b462f5b5f974127ce8db2dc436acfbe5351"
   },
   {
     "path": "modules/art-supabase-pmis",
     "url": "https://gitee.com/art-si/art-supabase-pmis.git",
-    "ref": "596fb1f7fb878dca61bb52b078f09cd13ba12f13"
+    "ref": "f6983d57ebe0b5fed7e8dbf66bb4baa105fde1a2"
   },
   {
     "path": "modules/art-supabase-scm",
     "url": "https://gitee.com/art-si/art-supabase-scm.git",
-    "ref": "e8d0721efaa8d8e4b0632a981d871bae09601cd8"
+    "ref": "9d5e530f1fb89b24da6cf308b9eb2aabddd7f1fe"
   },
   {
     "path": "modules/art-supabase-site",
     "url": "https://gitee.com/art-si/art-supabase-site.git",
-    "ref": "3804ba3ab3678272b5c4f6b77c3ce3703279b0bb"
+    "ref": "984fb6fbf01d42057044bf5e3cb020a40252df10"
   }
 ]

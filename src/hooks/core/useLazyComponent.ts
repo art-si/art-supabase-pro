@@ -15,16 +15,16 @@ export function useLazyComponent(
   const component = shallowRef<Component>()
   let pendingLoad: Promise<void> | undefined
 
+  const mountComponent = async (): Promise<void> => {
+    component.value = (await loader()).default
+  }
+
   const load = async (): Promise<void> => {
     if (!component.value) {
-      pendingLoad ??= loader().then(({ default: loaded }) => {
-        component.value = loaded
-      })
-      try {
-        await pendingLoad
-      } finally {
+      pendingLoad ??= mountComponent().finally(() => {
         pendingLoad = undefined
-      }
+      })
+      await pendingLoad
     }
     await nextTick()
   }

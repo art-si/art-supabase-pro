@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import { createModuleTypecheckConfig } from '../../scripts/module-typecheck.mjs'
+import { splitRepositoryTypecheckFiles } from '../../scripts/typecheck-repository.mjs'
 
 test('module typecheck resolves platform aliases from the physical package and preserves local aliases', () => {
   const applicationRoot = path.resolve('isolated/application')
@@ -25,4 +26,25 @@ test('module typecheck resolves platform aliases from the physical package and p
     '@smis/*': ['src/*']
   })
   assert.deepEqual(Object.keys(config.compilerOptions).sort(), ['baseUrl', 'paths'])
+})
+
+test('repository typecheck partitions every source root and loads shared types in each project', () => {
+  const root = path.resolve('platform-checkout')
+  const [layout, store, declarations, tmsView, tmsTypes, mdmView] = [
+    'src/views/layout.vue',
+    'src/store/index.ts',
+    'src/env.d.ts',
+    'modules/art-supabase-tms/src/views/order.vue',
+    'modules/art-supabase-tms/src/types/api.d.ts',
+    'modules/art-supabase-mdm/src/views/customer.vue'
+  ].map((file) => path.resolve(root, file))
+  const roots = [layout, store, declarations, tmsView, tmsTypes, mdmView]
+
+  const projects = splitRepositoryTypecheckFiles(root, roots)
+  assert.deepEqual(projects, [
+    { project: 'platform', fileNames: [layout, store, declarations, tmsTypes] },
+    { project: 'art-supabase-tms', fileNames: [store, declarations, tmsView, tmsTypes] },
+    { project: 'art-supabase-mdm', fileNames: [store, declarations, tmsTypes, mdmView] }
+  ])
+  assert.deepEqual(new Set(projects.flatMap(({ fileNames }) => fileNames)), new Set(roots))
 })

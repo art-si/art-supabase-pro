@@ -15,10 +15,6 @@ type RouteComponentModule = { default: Component }
 type RouteComponentLoader = () => Promise<RouteComponentModule>
 const ROUTE_COMPONENT_PRELOAD = Symbol('route-component-preload')
 
-type PreloadableAsyncRouteComponent = AsyncRouteComponent & {
-  [ROUTE_COMPONENT_PRELOAD]: AsyncRouteComponent
-}
-
 const registeredApplicationModules: Record<string, RouteComponentLoader> = {}
 const warnedMissingHostedApplications = new Set<HostedApplicationCode>()
 
@@ -31,20 +27,15 @@ type HostedApplicationCode = Exclude<ApplicationCode, 'platform'>
 export function createCachedRouteLoader(moduleLoader: RouteComponentLoader): AsyncRouteComponent {
   let loadingTask: Promise<Component> | undefined
 
-  const loadComponent = (() => {
-    if (!loadingTask) {
-      loadingTask = moduleLoader()
-        .then((componentModule) => componentModule.default)
-        .catch((error: unknown) => {
-          loadingTask = undefined
-          throw error
-        })
-    }
-
+  const loadModule = async () => (await moduleLoader()).default
+  const loadComponent: AsyncRouteComponent = () => {
+    loadingTask ??= loadModule().catch((error: unknown) => {
+      loadingTask = undefined
+      throw error
+    })
     return loadingTask
-  }) as PreloadableAsyncRouteComponent
-  loadComponent[ROUTE_COMPONENT_PRELOAD] = loadComponent
-  return loadComponent
+  }
+  return Object.assign(loadComponent, { [ROUTE_COMPONENT_PRELOAD]: loadComponent })
 }
 
 /** 在用户表达导航意图时预热动态路由组件，正式跳转会复用同一个加载任务。 */

@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
+import { isObjectRecord } from '../src/utils/record'
 
 interface UploadState {
   environmentId: string
@@ -39,37 +42,41 @@ const listFiles = async (directory: string): Promise<string[]> => {
   return files
 }
 
-const run = (command: string, args: string[], environment: NodeJS.ProcessEnv) =>
-  new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, {
-      env: environment,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
-    let stderr = ''
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk
-    })
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code === 0) resolve()
-      else {
-        let message = stderr.trim()
-        try {
-          const payload = JSON.parse(stdout) as {
-            error?: { code?: string; message?: string }
-          }
-          if (payload.error?.code || payload.error?.message) {
-            message = `${payload.error.code ?? 'UPLOAD_FAILED'}: ${payload.error.message ?? 'Upload failed'}`
-          }
-        } catch {
-          // Non-JSON CLI output is summarized without echoing object paths or credentials.
-        }
-        reject(new Error(message || `Upload command exited with ${code}`))
-      }
-    })
+function readUploadError(output: string): string | undefined {
+  let payload: unknown
+  try {
+    payload = JSON.parse(output)
+  } catch {
+    return
+  }
+  if (!isObjectRecord(payload) || !isObjectRecord(payload.error)) return
+
+  const { code, message } = payload.error
+  const errorCode = typeof code === 'string' ? code : ''
+  const errorMessage = typeof message === 'string' ? message : ''
+  if (errorCode || errorMessage) {
+    return `${errorCode || 'UPLOAD_FAILED'}: ${errorMessage || 'Upload failed'}`
+  }
+}
+
+async function run(command: string, args: string[], environment: NodeJS.ProcessEnv): Promise<void> {
+  const child = spawn(command, args, {
+    env: environment,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe']
   })
+  const [, stdout, stderr] = await Promise.all([
+    once(child, 'close'),
+    text(child.stdout),
+    text(child.stderr)
+  ])
+  if (child.exitCode === 0) return
+  throw new Error(
+    readUploadError(stdout) ||
+      stderr.trim() ||
+      `Upload command exited with ${child.exitCode ?? child.signalCode}`
+  )
+}
 
 const parseArguments = (argv: string[]) => {
   const args = new Map<string, string>()

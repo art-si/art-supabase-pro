@@ -1,10 +1,12 @@
 import { expect, test, type Route } from '@playwright/test'
+import { prepareIsolatedSession } from './support/isolated-session'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 test.setTimeout(120_000)
 
 test('监控公共字典延迟加载与专注模式入口', async ({ page }, info) => {
   test.setTimeout(240_000)
+  await prepareIsolatedSession(page, { platformSuper: false })
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   let release: () => void = () => {}

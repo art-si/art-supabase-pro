@@ -114,7 +114,11 @@ test('structured completion follows the model, fallback and generation settings 
     fallbackModel: null
   }
   const direct = await completeAiServiceJson(
-    [nvidia], config, prompt, input, new AbortController().signal,
+    [nvidia],
+    config,
+    prompt,
+    input,
+    new AbortController().signal,
     async (_url, init) => {
       const body = JSON.parse(String(init?.body))
       assert.equal(body.model, nvidia.model)

@@ -104,6 +104,10 @@ for (const platformSuper of [false, true]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
       if (!interactionWidths.has(width)) continue
       await header.screenshot({ path: info.outputPath(`application-toolbar-${width}.png`) })
+      if (width === 1024) {
+        await expect(sidebar).toHaveClass(/menu-left-open/)
+        await activate(sideToggle)
+      }
       await expect(sidebar).toHaveClass(/menu-left-close/)
       await activate(sideToggle)
       await expect(sidebar).toHaveClass(/menu-left-open/)
@@ -124,14 +128,14 @@ for (const platformSuper of [false, true]) {
       await expect(sideToggle).toBeVisible()
 
       const mask = page.locator('.menu-model')
-      await page.clock.install()
+      await expect(mask).toBeDisabled()
       await sideToggle.focus()
       for (const state of ['open', 'close', 'open']) {
         await page.keyboard.press('Enter')
         await expect(sidebar).toHaveClass(new RegExp(`menu-left-${state}`))
       }
-      await page.clock.runFor(250)
-      await expect(mask).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+      await expect(mask).toBeVisible()
+      await expect(mask).toBeEnabled()
       await activate(mask)
       await expect(sidebar).toBeHidden()
     }
