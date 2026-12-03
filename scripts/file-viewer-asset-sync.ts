@@ -3,13 +3,21 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { minify } from 'terser'
 import type { Plugin, ResolvedConfig } from 'vite'
+import { SPREADSHEET_WORKER_PATH } from './file-viewer-spreadsheet-worker.ts'
 
 const ASSET_MANIFEST = 'flyfish-viewer-assets.json'
 const STATIC_PDF_WORKER = 'vendor/pdf/pdf.worker.mjs'
-const STATIC_SPREADSHEET_WORKER = 'vendor/xlsx/sheet.worker.js'
+const STATIC_PPT_MODULE = 'vendor/ppt/dist/pptjs.mjs'
+const STATIC_PPT_WORKER = 'vendor/ppt/dist/pptjs.worker.js'
 const STATIC_MODULES_TO_MINIFY = new Set([
   STATIC_PDF_WORKER,
+  STATIC_PPT_MODULE,
+  STATIC_PPT_WORKER,
   'vendor/pdf/wasm/openjpeg_nowasm_fallback.js'
+])
+const STATIC_CLASSIC_WORKERS_TO_MINIFY = new Set([
+  SPREADSHEET_WORKER_PATH,
+  'vendor/docx/docx.worker.js'
 ])
 const RETRYABLE_FS_ERROR_CODES = new Set(['EACCES', 'EBUSY', 'EPERM', 'UNKNOWN'])
 const MAX_FS_ATTEMPTS = 6
@@ -131,6 +139,21 @@ async function writeFileIfChanged(target: string, content: Buffer): Promise<bool
 
 const normalizeRelativePath = (relativePath: string): string => relativePath.replace(/\\/g, '/')
 
+/** Default and explicitly configured viewer worker URLs share the same offline asset. */
+export function platformAssetFileName({
+  originalFileNames
+}: {
+  originalFileNames: readonly string[]
+}): string {
+  for (const file of originalFileNames) {
+    const name = normalizeRelativePath(file)
+    if (name.endsWith('/@file-viewer/ppt/dist/pptjs.worker.js')) return STATIC_PPT_WORKER
+    if (name.endsWith('/@file-viewer/renderer-pdf/dist/vendor/pdfjs/legacy/build/pdf.worker.mjs'))
+      return STATIC_PDF_WORKER
+  }
+  return 'assets/[name]-[hash][extname]'
+}
+
 function normalizeExcludedFilePath(relativePath: string): string {
   const normalizedPath = normalizeRelativePath(path.normalize(relativePath))
   if (
@@ -161,18 +184,21 @@ async function removeFileIfPresent(target: string): Promise<boolean> {
   return true
 }
 
-async function createOutputManifest(
-  sourceRoot: string,
-  targetRoot: string,
-  excludedFiles: ReadonlySet<string>
-): Promise<Buffer> {
+async function readAssetManifest(sourceRoot: string): Promise<FileViewerAssetManifest> {
   const sourceManifest = path.join(sourceRoot, ASSET_MANIFEST)
   const parsed: unknown = JSON.parse(await readFile(sourceManifest, 'utf8'))
   if (!isRecord(parsed)) {
     throw new Error('File Viewer 构建资源清单格式无效')
   }
+  return parsed
+}
 
-  const manifest = parsed as FileViewerAssetManifest
+function createOutputManifest(
+  manifest: FileViewerAssetManifest,
+  sourceRoot: string,
+  targetRoot: string,
+  excludedFiles: ReadonlySet<string>
+): Buffer {
   const assets = Array.isArray(manifest.assets)
     ? manifest.assets
         .filter((asset) => {
@@ -207,7 +233,8 @@ async function createOutputManifest(
 export async function syncFileViewerAssets(
   sourceRoot: string,
   targetRoot: string,
-  excludedFilePaths: readonly string[] = []
+  excludedFilePaths: readonly string[] = [],
+  hasBundledSpreadsheetWorker = false
 ): Promise<FileViewerAssetSyncResult> {
   const sourceInfo = await stat(sourceRoot)
   if (!sourceInfo.isDirectory()) {
@@ -215,7 +242,44 @@ export async function syncFileViewerAssets(
   }
 
   const excludedFiles = new Set(excludedFilePaths.map(normalizeExcludedFilePath))
-  const relativeFiles = (await listFiles(sourceRoot)).filter((relativePath) => {
+  const manifest = await readAssetManifest(sourceRoot)
+  const files = await listFiles(sourceRoot)
+  // PPT 1.0.2 ships self-contained browser entries alongside its entire npm source distribution.
+  // Keep the browser module, worker and runtime metadata identified by the upstream manifest.
+  const pptDistribution =
+    Array.isArray(manifest.assets) &&
+    manifest.assets.find(
+      (asset) =>
+        isRecord(asset) &&
+        asset.id === 'ppt-runtime-dist' &&
+        asset.sourcePackage === '@file-viewer/ppt' &&
+        asset.sourceVersion === '1.0.2'
+    )
+  if (pptDistribution && Array.isArray(manifest.assets)) {
+    const entries = new Set(
+      manifest.assets.flatMap((asset) =>
+        isRecord(asset) && typeof asset.to === 'string'
+          ? [normalizeRelativePath(path.relative(sourceRoot, asset.to))]
+          : []
+      )
+    )
+    if (
+      [STATIC_PPT_MODULE, STATIC_PPT_WORKER, 'vendor/ppt/dist/manifest.json'].every((name) =>
+        entries.has(name)
+      )
+    ) {
+      for (const file of files.map(normalizeRelativePath)) {
+        if (
+          file.startsWith('vendor/ppt/dist/') &&
+          !entries.has(file) &&
+          !/(?:license|notice)/i.test(file)
+        )
+          excludedFiles.add(file)
+      }
+      manifest.assets = manifest.assets.filter((asset) => asset !== pptDistribution)
+    }
+  }
+  const relativeFiles = files.filter((relativePath) => {
     const normalizedPath = normalizeRelativePath(relativePath)
     return normalizedPath !== ASSET_MANIFEST && !excludedFiles.has(normalizedPath)
   })
@@ -227,9 +291,15 @@ export async function syncFileViewerAssets(
     const source = path.join(sourceRoot, relativeFile)
     const target = path.join(targetRoot, relativeFile)
     const normalizedPath = normalizeRelativePath(relativeFile)
+    if (normalizedPath === SPREADSHEET_WORKER_PATH && hasBundledSpreadsheetWorker) {
+      // The bundler wrote the shared parser bootstrap at the SDK's public URL.
+      // Keep its manifest entry while retaining the SDK's stock worker for other builds.
+      unchanged += 1
+      continue
+    }
 
     const isModule = STATIC_MODULES_TO_MINIFY.has(normalizedPath)
-    if (isModule || normalizedPath === STATIC_SPREADSHEET_WORKER) {
+    if (isModule || STATIC_CLASSIC_WORKERS_TO_MINIFY.has(normalizedPath)) {
       // These scripts are copied after bundling. Spreadsheet also supports a classic Worker.
       const { code } = await minify(await readFile(source, 'utf8'), {
         ecma: 2020,
@@ -261,7 +331,7 @@ export async function syncFileViewerAssets(
 
   const manifestChanged = await writeFileIfChanged(
     path.join(targetRoot, ASSET_MANIFEST),
-    await createOutputManifest(sourceRoot, targetRoot, excludedFiles)
+    createOutputManifest(manifest, sourceRoot, targetRoot, excludedFiles)
   )
   if (manifestChanged) copied += 1
   else unchanged += 1
@@ -282,6 +352,7 @@ export async function syncFileViewerAssets(
 export function createFileViewerAssetSyncPlugin(options: FileViewerAssetSyncPluginOptions): Plugin {
   let resolvedConfig: ResolvedConfig | undefined
   let outputWritten = false
+  let hasBundledSpreadsheetWorker = false
 
   return {
     name: 'file-viewer-asset-sync',
@@ -294,9 +365,11 @@ export function createFileViewerAssetSyncPlugin(options: FileViewerAssetSyncPlug
     },
     buildStart() {
       outputWritten = false
+      hasBundledSpreadsheetWorker = false
     },
-    writeBundle() {
+    writeBundle(_options, bundle) {
       outputWritten = true
+      hasBundledSpreadsheetWorker = Boolean(bundle[SPREADSHEET_WORKER_PATH])
     },
     closeBundle: {
       order: 'post',
@@ -310,7 +383,8 @@ export function createFileViewerAssetSyncPlugin(options: FileViewerAssetSyncPlug
         const result = await syncFileViewerAssets(
           options.sourceRoot,
           targetRoot,
-          options.excludedFiles
+          options.excludedFiles,
+          hasBundledSpreadsheetWorker
         )
         console.log(
           `[vite] File Viewer 资源同步完成：复制 ${result.copied}，跳过未变化 ${result.unchanged}，移除重复 ${result.pruned}`

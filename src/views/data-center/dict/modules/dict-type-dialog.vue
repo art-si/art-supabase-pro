@@ -300,6 +300,7 @@
         ]) as DictTypeItem
       )
 
+      if (!userStore.isPlatformSuper) return false
       if (form.data.id) {
         await editDictType(payload)
       } else {

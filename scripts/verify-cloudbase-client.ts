@@ -64,7 +64,7 @@ if (currentUser.error || currentUser.data?.user?.id !== expectedUid) {
   })
 }
 const claims = await auth.getClaims()
-if (claims.error || claims.data?.claims.sub !== expectedUid) {
+if (claims.error || claims.data?.claims?.sub !== expectedUid) {
   throw new Error('CloudBase SDK did not return the expected JWT claims', { cause: claims.error })
 }
 const [superResult, roleNamesResult] = await Promise.all([

@@ -2,6 +2,7 @@ import { createApp, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { useTenantScopeStore } from '@/store/modules/tenant-scope'
 import { setupGlobDirectives } from '@/directives'
@@ -26,20 +27,14 @@ userStore.setUserInfo({
 userStore.setLoginStatus(true)
 userStore.setDictMap({
   vehicleTypeCategory: ['半挂车', '按载重'].map((label, sort) => ({
-    name: label,
-    label,
-    value: label,
-    code: label,
-    status: '1',
+    ...dictionaryItem(label, label),
     sort
   })),
   commonEnabledStatus: [
-    { label: '启用', value: 'enabled', code: 'enabled', status: '1', sort: 0 },
-    { label: '禁用', value: 'disabled', code: 'disabled', status: '1', sort: 1 }
+    { ...dictionaryItem('enabled', '启用'), sort: 0 },
+    { ...dictionaryItem('disabled', '禁用'), sort: 1 }
   ],
-  vehicleOperationStatus: [
-    { label: '运营中', value: 'running', code: 'running', status: '1', sort: 0 }
-  ]
+  vehicleOperationStatus: [{ ...dictionaryItem('running', '运营中'), sort: 0 }]
 })
 useMenuStore(store).setButtonList(
   [

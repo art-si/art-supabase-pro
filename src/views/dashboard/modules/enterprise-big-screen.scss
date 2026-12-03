@@ -68,10 +68,6 @@
     }
   }
 
-  .metric-rail {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .hero-metric {
     gap: 13px;
     padding: 12px 17px;
@@ -199,7 +195,8 @@
   .finance-margin {
     font-size: 11px;
     font-weight: 700;
-    color: var(--screen-success);
+    font-variant-numeric: tabular-nums;
+    color: var(--screen-text-muted);
   }
 
   .finance-comparison-chart,
@@ -397,10 +394,6 @@
 
 @media (width <= 1280px) {
   .enterprise-screen {
-    .metric-rail {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
     .business-layout,
     .operations-layout {
       grid-template-rows: none;

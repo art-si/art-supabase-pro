@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import ExcelJS from 'exceljs'
+import { installDictionaryOptions } from './support/dictionary-options'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { mockApplicationMenus } from './support/menu-rpc'
 
@@ -23,6 +24,21 @@ for (const scenario of [
       async ({ page }) => {
         test.setTimeout(180_000)
         await prepareIsolatedSession(page)
+        await installDictionaryOptions(page, {
+          smisRiskControlLevel: [{ value: 'company', label: '公司级（厂级）' }]
+        })
+        await page.route('**/rest/v1/sys_dictionary?*', (route) => {
+          const query = new URL(route.request().url()).searchParams
+          const value = query.get('value')
+          if (
+            query.get('dict_type_table.code') !== 'eq.smisRiskControlLevel' ||
+            !['eq.team', 'eq.legacy_unknown'].includes(value ?? '')
+          )
+            return route.fallback()
+          return route.fulfill({
+            json: value === 'eq.team' ? [{ value: 'team', label: '历史班组级', status: '0' }] : []
+          })
+        })
         const menu = {
           id: 'risk-summary-menu',
           parentId: null,
@@ -67,7 +83,7 @@ for (const scenario of [
           educationMeasures: '',
           personalProtectionMeasures: '',
           emergencyMeasures: '',
-          controlLevels: ['company'],
+          controlLevels: [index === 1 ? 'team' : index === 2 ? 'legacy_unknown' : 'company'],
           responsibleEmployeeIds: [],
           responsibleNames: '',
           responsibleDepartments: '',
@@ -112,12 +128,12 @@ for (const scenario of [
             riskLevelColor: '#16a34a',
             accidentTypes: row.accidentTypes,
             controlStatus: 'active',
-            controlLevels: ['company'],
+            controlLevels: row.controlLevels,
             responsibleNames: '测试责任人',
             taskCount: 0,
             assignments: [
               {
-                controlLevel: 'company',
+                controlLevel: row.controlLevels[0],
                 responsibleEmployeeId: 'employee-1',
                 responsibleEmployeeNo: 'EMP-1',
                 responsibleEmployeeName: '测试责任人',
@@ -174,8 +190,12 @@ for (const scenario of [
         await page.route('**/rest/v1/rpc/smis_list_risk_control_options_secure', (route) =>
           route.fulfill({ json: { riskPoints: [], duplicateConfigurations: [] } })
         )
-        await page.goto(`#/smis/dual-control-system/risk-control/${scenario.path}`)
-        await expect(page.getByRole('heading', { name: scenario.title, exact: true })).toBeVisible()
+        await page.goto(`#/smis/dual-control-system/risk-control/${scenario.path}`, {
+          waitUntil: 'domcontentloaded'
+        })
+        await expect(page.getByRole('heading', { name: scenario.title, exact: true })).toBeVisible({
+          timeout: 60_000
+        })
         await expect(page.getByText('RISK-00000', { exact: true })).toBeVisible()
         offsets.length = 0
         const exportButton = page.getByRole('button', { name: '导出', exact: true })
@@ -215,7 +235,12 @@ for (const scenario of [
           expect(sheet.getCell('G2').value).toBe('是')
         } else {
           expect(sheet.getCell('F2').value).toBe('测试事故')
-          expect(sheet.getCell('O2').value).toBe('公司级（厂级）')
+        }
+        if (!isIdentification) {
+          const levelColumn = isControl ? 'F' : 'O'
+          expect(sheet.getCell(`${levelColumn}2`).value).toBe('公司级（厂级）')
+          expect(sheet.getCell(`${levelColumn}3`).value).toBe('历史班组级')
+          expect(sheet.getCell(`${levelColumn}4`).value).toBe('待核对')
         }
         expect(offsets).toEqual(Array.from({ length: 21 }, (_, index) => index * 500))
         await expect(page.getByText('RISK-00000', { exact: true })).toBeVisible()

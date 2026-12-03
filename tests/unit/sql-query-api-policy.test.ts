@@ -72,7 +72,6 @@ test('read-only API AST rejects multi-statement, modifying CTE, locks and sessio
   ]) {
     assert.throws(
       () => validateReadOnlyAst(sqlParser.astify(query, { database: 'Postgresql' })),
-      undefined,
       query
     )
   }

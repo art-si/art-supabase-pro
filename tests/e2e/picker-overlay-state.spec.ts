@@ -33,6 +33,44 @@ test('资源选择器跟随外部关闭并能再次打开', async ({ page }, inf
   expect(errors).toEqual([])
 })
 
+test('MP4 音频附件在资源卡片和右键菜单中均显示音频操作', async ({ page }, info) => {
+  await prepareIsolatedSession(page)
+  const fileName = '会议录音.mp4'
+  await page.route('**/rest/v1/**', (route) => {
+    const url = new URL(route.request().url())
+    if (!url.pathname.endsWith('/sys_attachment')) return route.fulfill({ json: [] })
+    expect(route.request().method()).toBe('GET')
+    expect(url.searchParams.get('tenant_id')).toBe('eq.test-tenant')
+    const rows = url.searchParams.has('suffix')
+      ? []
+      : [
+          {
+            id: 'audio-1',
+            origin_name: fileName,
+            mime_type: 'audio/mp4',
+            suffix: 'mp4',
+            url: '/__test/audio.mp4'
+          }
+        ]
+    return route.fulfill({ json: rows })
+  })
+  await page.goto('/tests/e2e/fixtures/picker-overlay-state.html?mode=resource&menu-read', {
+    waitUntil: 'commit'
+  })
+  const open = page.getByRole('button', { name: '打开选择器' })
+  await expect(open).toBeVisible({ timeout: 100_000 })
+  await open.click()
+  const dialog = page.getByRole('dialog', { name: '资源选择器' })
+  await dialog.getByText('所有', { exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '播放音频' })).toBeVisible()
+  const tile = dialog.locator('.resource-item').filter({ hasText: fileName })
+  await tile.click({ button: 'right' })
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: '播放音频' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: '播放视频' })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('resource-audio-context-menu.png') })
+})
+
 test('资源选择器菜单拖动前后定位到真实指针，Escape 关菜单并回焦', async ({
   page,
   isMobile

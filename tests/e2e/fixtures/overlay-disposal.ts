@@ -1,4 +1,4 @@
-import { createApp, h, nextTick, ref, shallowRef, unref } from 'vue'
+import { createApp, h, nextTick, ref, shallowRef, unref, type Component } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import language from '@/locales'
 import { store } from '@/store'
@@ -13,6 +13,7 @@ import '@styles/index.scss'
 type OverlayApi = ArtDialogExpose<{ id: string }> | ArtDrawerExpose<{ id: string }>
 const params = new URLSearchParams(location.search)
 const isDrawer = params.get('kind') === 'drawer'
+const Overlay: Component = isDrawer ? ArtDrawer : ArtDialog
 const phase = params.get('phase') ?? 'open'
 const sessionScenario = params.get('scenario') === 'session'
 const mounted = ref(true)
@@ -61,7 +62,7 @@ const sessionState = (api?: OverlayApi) => ({
   confirming: unref(api?.confirmLoading) ?? false,
   id: api?.getData().id ?? '',
   dataId: unref(api?.data)?.id ?? '',
-  title: unref(api?.options)?.title ?? '',
+  title: unref<{ title?: string } | undefined>(api?.options)?.title ?? '',
   fullscreen: unref(api?.fullscreen) ?? false,
   focus: unref(api?.focusMode) ?? false,
   scroll:
@@ -310,7 +311,7 @@ const app = createApp({
       ),
       mounted.value
         ? h(
-            isDrawer ? ArtDrawer : ArtDialog,
+            Overlay,
             {
               ref: overlay,
               onError: recordOverlayError,

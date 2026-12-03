@@ -14,6 +14,9 @@ root.dataset.boxMode = query.get('box') === 'shadow' ? 'shadow-mode' : 'border-m
 root.classList.toggle('dark', query.get('theme') === 'dark')
 root.style.setProperty('--el-color-primary', standard ? '#614ff4' : '#0088ff')
 root.style.setProperty('--custom-radius', '0.625rem')
-if (!standard) root.dataset.workspaceAppearance = 'silver-mist'
+if (!standard) {
+  await import('@/assets/styles/core/silver-mist.scss')
+  root.dataset.workspaceAppearance = 'silver-mist'
+}
 
 createApp(SilverMistNative).use(ElementPlus, { locale: zhCn }).mount('#app')

@@ -57,7 +57,8 @@ useMenuStore().setButtonList(
   ['View', 'Add', 'Edit'].map((action) => ({
     name: `MesPackRule:${action}`,
     path: '',
-    type: 'button'
+    type: 'button',
+    meta: { title: action }
   }))
 )
 app.use(

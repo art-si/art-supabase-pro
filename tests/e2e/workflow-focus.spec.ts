@@ -144,13 +144,14 @@ test('全局专注偏好自动进入，手动退出只影响当前页面访问�
   const tabs = page.locator('.workflow-workbench__tabs')
   const activeTable = page.locator('.el-tab-pane:visible .art-table-query')
   const setGlobalFocus = (value: boolean) =>
-    page.evaluate(
-      (enabled) =>
-        (
-          window as Window & { setGlobalFocusPreference: (nextEnabled: boolean) => void }
-        ).setGlobalFocusPreference(enabled),
-      value
-    )
+    page.evaluate((enabled) => {
+      if (
+        !('setGlobalFocusPreference' in window) ||
+        typeof window.setGlobalFocusPreference !== 'function'
+      )
+        throw new Error('专注模式偏好控件尚未就绪')
+      window.setGlobalFocusPreference(enabled)
+    }, value)
 
   await expect(activeTable).toHaveClass(/is-focus-mode/)
   await expect(hero).toBeHidden()
@@ -197,6 +198,16 @@ test('审批流程设计专注模式保留业务筛选与列表且退出后恢�
 test('审批设计器专注画布不超出视口且两种退出路径恢复布局', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
+  const canvasStyles: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (
+      /\/workflow-canvas-editor-[\w-]+\.css$/.test(url.pathname) ||
+      (url.pathname.endsWith('/workflow-canvas-editor.vue') &&
+        url.searchParams.get('type') === 'style')
+    )
+      canvasStyles.push(url.href)
+  })
   const config = createWorkflowTemplateDraft('custom').config
   config.nodes[0].assignee = { type: 'users', userIds: ['member-a'] }
   config.nodes.push({ ...config.nodes[0], key: 'finance-review', name: '财务复核', order: 2 })
@@ -239,8 +250,12 @@ test('审批设计器专注画布不超出视口且两种退出路径恢复布�
   const focusBar = designer.locator('.workflow-designer-page__focus-bar')
   const canvas = designer.locator('.workflow-canvas-editor')
   await expect(designer.getByRole('textbox', { name: /流程名称/ })).toHaveValue('专注画布测试流程')
+  await steps.getByRole('button', { name: /业务字段/ }).click()
+  await expect(designer.getByText('业务字段契约', { exact: true })).toBeVisible()
+  expect(canvasStyles).toHaveLength(0)
   await steps.getByRole('button', { name: /流程设计/ }).click()
   await expect(canvas).toBeVisible()
+  await expect.poll(() => canvasStyles.length).toBe(1)
 
   const enterFocus = designer.getByRole('switch', { name: '进入专注模式', exact: true })
   await enterFocus.locator('..').click()
@@ -296,5 +311,6 @@ test('审批设计器专注画布不超出视口且两种退出路径恢复布�
   await expect(steps).toBeVisible()
   await expect(focusBar).toBeHidden()
   await page.screenshot({ path: info.outputPath('designer-normal.png'), fullPage: true })
+  expect(canvasStyles).toHaveLength(1)
   expect(errors).toEqual([])
 })

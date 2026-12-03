@@ -22,6 +22,8 @@ import type { BackupVerificationReport } from '../../src/types/supabase-operatio
 import { isBackupUpdateReport } from '../../src/utils/supabase/operations-update'
 
 const options = { skip: process.platform !== 'win32', timeout: 30_000 }
+// Windows archive validation and directory I/O use wall time even with a simulated database.
+const archiveOptions = { ...options, timeout: 60_000 }
 const catalogHash = 'a'.repeat(32)
 const cacheParent = path.join(
   UPDATE_REPOSITORY_ROOT,
@@ -230,7 +232,7 @@ function sourceWithSchemaChanges(t: TestContext, rolesChanged = true) {
   const query = sql.unsafe
   const settings: string[] = []
   let heartbeats = 0
-  t.mock.method(sql, 'unsafe', async (text: string, parameters: unknown[] = []) => {
+  t.mock.method(sql, 'unsafe', async (text: string, parameters: Parameters<typeof query>[1]) => {
     if (text.startsWith('set local ')) settings.push(text)
     if (text === 'select 1') heartbeats++
     if (text.includes('pg_export_snapshot()'))
@@ -271,8 +273,7 @@ function waitForBackupMilestone(
 
 test(
   'multi-component exports longer than fifteen minutes retain one live read-only snapshot',
-  // The simulated exports skip waiting, but Windows archive validation and directory I/O use wall time.
-  { ...options, timeout: 60_000 },
+  archiveOptions,
   async (t) => {
     const state = await fixture(t)
     const source = sourceWithSchemaChanges(t)
@@ -332,11 +333,15 @@ test(
     const state = await fixture(t)
     const source = sourceWithSchemaChanges(t)
     const query = source.sql.unsafe
-    t.mock.method(source.sql, 'unsafe', async (text: string, parameters: unknown[] = []) => {
-      if (text === 'select 1')
-        throw Object.assign(new Error('private transport detail'), { code: 'CONNECTION_CLOSED' })
-      return query(text, parameters)
-    })
+    t.mock.method(
+      source.sql,
+      'unsafe',
+      async (text: string, parameters: Parameters<typeof query>[1]) => {
+        if (text === 'select 1')
+          throw Object.assign(new Error('private transport detail'), { code: 'CONNECTION_CLOSED' })
+        return query(text, parameters)
+      }
+    )
     const started = Promise.withResolvers<void>()
     const finishExport = Promise.withResolvers<void>()
     let exports = 0
@@ -501,7 +506,7 @@ test('schema export stops after two connection failures', options, async (t) => 
   assert.equal(report.backupPath, state.root)
 })
 
-test('complete schema export updates a verified snapshot', options, async (t) => {
+test('complete schema export updates a verified snapshot', archiveOptions, async (t) => {
   const state = await fixture(t)
   const source = sourceWithSchemaChanges(t, false)
   const complete =

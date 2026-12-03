@@ -2,6 +2,7 @@ import { createApp, h, onMounted, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { setupGlobDirectives } from '@/directives'
 import { useTheme } from '@/hooks/core/useTheme'
 import { SystemThemeEnum } from '@/enums/app-enum'
@@ -25,7 +26,7 @@ userStore.setUserInfo({
 userStore.setLoginStatus(true)
 userStore.setDictMap({
   vehicleTypeCategory: ['半挂车', '按载重', '厢式车', '自卸车', '牵引车', '冷藏车', '其他'].map(
-    (label, sort) => ({ label, value: label, code: label, status: '1', sort })
+    (label, sort) => ({ ...dictionaryItem(label, label), sort })
   )
 })
 

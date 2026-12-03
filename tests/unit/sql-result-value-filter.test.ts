@@ -75,12 +75,12 @@ test('unsupported selected values explain why, without coercing or serializing c
 test('missing, own undefined, and accessors have distinct reasons and getters never execute', () => {
   const inherited: object = Object.create({
     get value() {
-      assert.fail('inherited getter must not execute')
+      return assert.fail('inherited getter must not execute')
     }
   })
   const accessor = {
     get value() {
-      assert.fail('own getter must not execute')
+      return assert.fail('own getter must not execute')
     }
   }
   for (const [row, expected] of [

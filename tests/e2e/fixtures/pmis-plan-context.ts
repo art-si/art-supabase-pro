@@ -2,7 +2,6 @@ import { createApp, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElButton, ElConfigProvider } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import { mapValues } from 'lodash-es'
 import language from '@/locales'
 import { store } from '@/store'
 import { setupGlobDirectives } from '@/directives'
@@ -16,6 +15,7 @@ import PlanDialog from '@pmis/views/components/plan-dialog.vue'
 import type { PmisPlan, PmisPlanKind } from '@pmis/api'
 import { pmisPlanPermissions } from '@pmis/views/components/business-permissions'
 import { dictionaries } from './form-standard-wms-pmis-dictionaries'
+import { dictionaryMap } from '../support/dictionary-item'
 import { employee, equipment, plan, tenantId } from './form-standard-wms-pmis-data'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
@@ -165,8 +165,8 @@ menu.setButtonList(
 )
 const scope = useTenantScopeStore(store)
 scope.selectedTenantId = tenantId
-const fixtureDictionaries = mapValues(
-  {
+user.setDictMap(
+  dictionaryMap({
     ...dictionaries,
     pmisPlanFrequency: [
       ...dictionaries.pmisPlanFrequency,
@@ -174,16 +174,8 @@ const fixtureDictionaries = mapValues(
       { label: '每季度', value: 'quarterly' },
       { label: '每年', value: 'yearly' }
     ]
-  },
-  (options) =>
-    options.map((item) => ({
-      ...item,
-      name: item.label,
-      code: item.value,
-      status: '1'
-    }))
+  })
 )
-user.setDictMap(fixtureDictionaries)
 const theme =
   new URLSearchParams(location.search).get('theme') === 'dark'
     ? SystemThemeEnum.DARK

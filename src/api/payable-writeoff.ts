@@ -2,7 +2,11 @@ import { useSupabase } from '@/hooks/core/useSupabase'
 import { fetchOrganizationOptionsTree } from '@/api/system-manage'
 import { buildOrganizationSelectTree } from '@/utils/organization-options'
 import { createTenantScopeReadGuard } from '@/utils/tenant-scope-context'
-import type { PayableReference, PayableMatchRule } from '@/api/payable-reference'
+import type {
+  PayableReference,
+  PayableMatchRule,
+  PayableWriteoffRelation as PayableRecordRelation
+} from '@/api/payable-reference'
 import type { PayableSettlementOption } from '@/api/payable-settlement.types'
 import type { PayableVoucherPreview } from '@/api/purchase-payable'
 export type PayableWriteoffRelation =
@@ -20,13 +24,20 @@ export interface PayableWriteoffQuery {
   crossCurrencyMode?: PayableCrossCurrencyMode
 }
 export type PayableManualWriteoffItem =
-  | { payableId: string; paymentLineId: string; amount: number }
-  | { relation: 'payment_refund'; paymentLineId: string; refundLineId: string; amount: number }
+  | { payableId: string; paymentLineId: string; amount: number; paymentFaceAmount?: number }
+  | {
+      relation: 'payment_refund'
+      paymentLineId: string
+      refundLineId: string
+      amount: number
+      refundAmount?: number
+    }
   | {
       relation: 'payable_receivable'
       payableId: string
       receivableLineId: string
       amount: number
+      receivableAmount?: number
       allowCrossParty?: boolean
     }
   | {
@@ -67,7 +78,7 @@ export interface PayableWriteoffRecord {
   supplierId: string
   recordNo: string
   documentNo?: string | null
-  relation?: PayableWriteoffRelation
+  relation?: PayableRecordRelation
   payableId?: string | null
   refundLineId?: string | null
   paymentLineId?: string | null
@@ -95,6 +106,9 @@ export interface PayableWriteoffRecord {
   writeoffDate: string
   amount: number
   paymentAmount?: number
+  paymentFaceAmount?: number
+  refundAmount?: number
+  receiptAmount?: number
   cashDiscountAmount?: number
   matchSnapshot?: {
     schemeCode: string
@@ -125,6 +139,13 @@ export interface PayableWriteoffWorkspace {
   primary: PayableWriteoffCandidate[]
   secondary: PayableWriteoffCandidate[]
   history: PayableWriteoffRecord[]
+  blockedSources?: Array<{
+    id: string
+    sourceType: 'payable' | 'receivable'
+    documentId?: string | null
+    documentNo: string
+    balanceMessage: string
+  }>
   schemes: PayableReference[]
   organizations?: PayableWriteoffOrganization[]
   relations?: Array<{ label: string; value: PayableWriteoffRelation }>
@@ -211,13 +232,18 @@ export async function fetchPayableWriteoffRecord(id: string): Promise<PayableWri
   if (!data || data.id !== id) throw new Error('核销记录暂不可读取，请刷新后核对权限')
   return data
 }
+export class UnconfirmedPayableWriteoffError extends Error {
+  constructor() {
+    super('上次核销结果未确认，请先核对记录')
+  }
+}
 export async function executePayableWriteoff(
   items: PayableManualWriteoffItem[],
   schemeId: string,
   date: string,
   remark: string
 ): Promise<void> {
-  await responseHandle(
+  const { data } = await responseHandle<unknown>(
     () =>
       supabase.rpc('fms_payable_writeoff_secure', {
         p_items: keysToSnakeDeep(items),
@@ -227,6 +253,13 @@ export async function executePayableWriteoff(
       }),
     options
   )
+  if (
+    !Array.isArray(data) ||
+    !data.length ||
+    data.length !== items.length ||
+    data.some((id) => typeof id !== 'string' || !id.trim())
+  )
+    throw new UnconfirmedPayableWriteoffError()
 }
 export async function automaticPayableWriteoff(
   request: PayableAutomaticWriteoffRequest,

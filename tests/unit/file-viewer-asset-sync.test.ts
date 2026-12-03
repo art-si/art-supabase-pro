@@ -1,14 +1,62 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { build, type InlineConfig } from 'vite'
+import { build, normalizePath, type InlineConfig } from 'vite'
+import { createFileViewerSpreadsheetWorkerPlugin } from '../../scripts/file-viewer-spreadsheet-worker'
 import {
   createFileViewerAssetSyncPlugin,
+  platformAssetFileName,
   syncFileViewerAssets
 } from '../../scripts/file-viewer-asset-sync'
+
+test('the spreadsheet worker shares the host text decoder without loading the viewer UI', async () => {
+  const require = createRequire(import.meta.url)
+  const preset = createRequire(require.resolve('@file-viewer/preset-all'))
+  const core = normalizePath(preset.resolve('@file-viewer/core'))
+  const input = 'virtual:spreadsheet-preview-host'
+  const result = await build({
+    configFile: false,
+    publicDir: false,
+    logLevel: 'silent',
+    plugins: [
+      createFileViewerSpreadsheetWorkerPlugin(require),
+      {
+        name: 'spreadsheet-preview-host-test',
+        resolveId: (id) => (id === input ? input : null),
+        load: (id) =>
+          id === input
+            ? `import * as viewer from ${JSON.stringify(core)}; globalThis.viewer = viewer`
+            : null
+      }
+    ],
+    build: { write: false, minify: false, rolldownOptions: { input } }
+  })
+  assert.ok('output' in result)
+  const chunks = result.output.filter((file) => file.type === 'chunk')
+  const worker = chunks.find((chunk) => chunk.name === 'file-viewer-sheet-worker')
+  assert.ok(worker)
+  const imports = new Set([worker.fileName])
+  for (const name of imports) {
+    const chunk = chunks.find((file) => file.fileName === name)
+    for (const dependency of chunk?.imports ?? []) imports.add(dependency)
+  }
+  const decoderChunks = chunks.flatMap((chunk) =>
+    chunk.moduleIds
+      .filter((id) => normalizePath(id).endsWith('/@file-viewer/core/dist/source/textEncoding.js'))
+      .map(() => chunk.fileName)
+  )
+  assert.equal(decoderChunks.length, 1)
+  assert.ok(imports.has(decoderChunks[0]))
+  const viewer = chunks.filter((chunk) =>
+    chunk.moduleIds.some((id) => normalizePath(id).includes('/@file-viewer/core/dist/viewer/'))
+  )
+  assert.ok(viewer.length > 0)
+  assert.ok(viewer.every((chunk) => !imports.has(chunk.fileName)))
+})
 
 async function createFixture(): Promise<{
   root: string
@@ -178,6 +226,32 @@ test('minifies the published PDF worker and keeps its license and module export'
   })
 })
 
+test('asset sync preserves the generated spreadsheet worker and its public manifest URL', async (context) => {
+  const fixture = await createFixture()
+  context.after(() => rm(fixture.root, { recursive: true, force: true }))
+  const worker = 'vendor/xlsx/sheet.worker.js'
+  const sourceWorker = path.join(fixture.sourceRoot, worker)
+  const targetWorker = path.join(fixture.targetRoot, worker)
+  await mkdir(path.dirname(sourceWorker), { recursive: true })
+  await mkdir(path.dirname(targetWorker), { recursive: true })
+  await writeFile(sourceWorker, 'self.onmessage = () => self.postMessage("stock")')
+  await writeFile(targetWorker, 'import("./shared-parser.js")')
+  await writeFile(
+    path.join(fixture.sourceRoot, 'flyfish-viewer-assets.json'),
+    JSON.stringify({ assets: [{ id: 'spreadsheet-worker', to: sourceWorker }] })
+  )
+
+  await syncFileViewerAssets(fixture.sourceRoot, fixture.targetRoot, [], true)
+  assert.equal(await readFile(targetWorker, 'utf8'), 'import("./shared-parser.js")')
+  const manifest = JSON.parse(
+    await readFile(path.join(fixture.targetRoot, 'flyfish-viewer-assets.json'), 'utf8')
+  )
+  assert.deepEqual(manifest.assets, [{ id: 'spreadsheet-worker', to: targetWorker }])
+
+  await syncFileViewerAssets(fixture.sourceRoot, fixture.targetRoot)
+  assert.match(await readFile(targetWorker, 'utf8'), /stock/)
+})
+
 test('omits compatibility assets that the application bundle already emits', async (context) => {
   const fixture = await createFixture()
   context.after(() => rm(fixture.root, { recursive: true, force: true }))
@@ -221,5 +295,61 @@ test('rejects excluded paths outside the build output', async (context) => {
   await assert.rejects(
     syncFileViewerAssets(fixture.sourceRoot, fixture.targetRoot, ['../outside.js']),
     /排除资源路径无效/
+  )
+})
+
+test('only the viewer workers share their public URLs with bundled imports', () => {
+  const asset = (file: string) => platformAssetFileName({ originalFileNames: [file] })
+  assert.equal(
+    asset('node_modules/@file-viewer/ppt/dist/pptjs.worker.js'),
+    'vendor/ppt/dist/pptjs.worker.js'
+  )
+  assert.equal(
+    asset('node_modules/@file-viewer/renderer-pdf/dist/vendor/pdfjs/legacy/build/pdf.worker.mjs'),
+    'vendor/pdf/pdf.worker.mjs'
+  )
+  assert.equal(
+    asset('node_modules/pdfjs-dist/build/pdf.worker.mjs'),
+    'assets/[name]-[hash][extname]'
+  )
+})
+
+test('PPT deployment keeps declared offline entry points and drops the extra npm browser build', async (t) => {
+  const { root, sourceRoot, targetRoot } = await createFixture()
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dist = 'vendor/ppt/dist'
+  await mkdir(path.join(sourceRoot, dist), { recursive: true })
+  const assets = [
+    {
+      id: 'ppt-runtime-dist',
+      to: path.join(sourceRoot, dist),
+      sourcePackage: '@file-viewer/ppt',
+      sourceVersion: '1.0.2'
+    },
+    ...['pptjs.mjs', 'pptjs.worker.js', 'manifest.json'].map((file) => ({
+      id: file,
+      to: path.join(sourceRoot, dist, file)
+    }))
+  ]
+  await writeFile(path.join(sourceRoot, 'flyfish-viewer-assets.json'), JSON.stringify({ assets }))
+  for (const [name, content] of Object.entries({
+    'pptjs.mjs': 'export const version = 1',
+    'pptjs.worker.js': 'self.onmessage = () => {}',
+    'manifest.json': '{}',
+    'pptjs.browser.js': 'unused',
+    'NOTICE.txt': 'license'
+  })) {
+    await writeFile(path.join(sourceRoot, dist, name), content)
+  }
+  await syncFileViewerAssets(sourceRoot, targetRoot)
+  for (const name of ['pptjs.mjs', 'pptjs.worker.js', 'manifest.json', 'NOTICE.txt'])
+    await stat(path.join(targetRoot, dist, name))
+  await assert.rejects(stat(path.join(targetRoot, dist, 'pptjs.browser.js')), { code: 'ENOENT' })
+  const published = JSON.parse(
+    await readFile(path.join(targetRoot, 'flyfish-viewer-assets.json'), 'utf8')
+  )
+  assert.deepEqual(
+    published.assets.map((asset: { id: string }) => asset.id),
+    ['pptjs.mjs', 'pptjs.worker.js', 'manifest.json']
   )
 })

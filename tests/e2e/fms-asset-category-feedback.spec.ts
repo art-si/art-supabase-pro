@@ -1,24 +1,13 @@
 import { expect, test } from '@playwright/test'
+import { prepareIsolatedSession } from './support/isolated-session'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
 test('资产类别弹窗区分字段校验与服务拒绝', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'sb-ckbftoopuyophiebamwy-auth-token',
-      JSON.stringify({
-        access_token: 'a.b.c',
-        refresh_token: 'test-refresh-token',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        token_type: 'bearer',
-        user: {
-          id: '00000000-0000-0000-0000-000000000000',
-          aud: 'authenticated',
-          role: 'authenticated'
-        }
-      })
-    )
+  await prepareIsolatedSession(page, {
+    tenantId: '00000000-0000-0000-0000-000000000001',
+    platformSuper: false
   })
 
   await page.route('**/rest/v1/rpc/fms_list_account_set_options_secure', async (route) => {
@@ -47,10 +36,14 @@ test('资产类别弹窗区分字段校验与服务拒绝', async ({ page }, tes
     })
   })
 
-  await page.goto('http://127.0.0.1:3012/tests/e2e/fixtures/asset-category-feedback.html')
+  await page.goto('/modules/art-supabase-fms/tests/e2e/fixtures/asset-category-feedback.html', {
+    waitUntil: 'commit'
+  })
   await page.getByRole('button', { name: '打开资产类别弹窗' }).click()
   const dialog = page.getByRole('dialog', { name: '新建资产类别' })
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: '类别编码' })).toBeEditable()
+  await expect(dialog.getByText('正在加载…', { exact: true })).toHaveCount(0)
   await dialog.getByRole('button', { name: '创建类别' }).click()
   await expect(dialog.getByText('请输入类别编码')).toBeVisible()
   expect(saveRequests).toBe(0)

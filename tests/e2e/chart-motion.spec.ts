@@ -2,6 +2,52 @@ import { expect, test } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
+test('仅空状态变化也能清空和恢复图表，主动销毁后不再创建空状态', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/tests/e2e/fixtures/chart-motion.html?kind=shape')
+  const readSeries = async () =>
+    JSON.parse((await page.getByTestId('chart-state').textContent()) || '{}').series
+  await expect.poll(async () => (await readSeries())?.length).toBe(2)
+  await page.getByRole('button', { name: '清空统计', exact: true }).click()
+  await expect(page.getByText('暂无数据', { exact: true })).toBeVisible()
+  await expect.poll(readSeries).toEqual([])
+  await page.screenshot({ path: info.outputPath('empty-state.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: '恢复统计', exact: true }).click()
+  await expect(page.getByText('暂无数据', { exact: true })).toHaveCount(0)
+  await expect.poll(async () => (await readSeries())?.length).toBe(2)
+  await expect(page.locator('canvas')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('restored-chart.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: '销毁图表', exact: true }).click()
+  await page.getByRole('button', { name: '清空统计', exact: true }).click()
+  await expect(page.getByText('暂无数据', { exact: true })).toHaveCount(0)
+  await expect(page.locator('canvas')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('完整图表配置切换时清除失效的系列、坐标轴和图例', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/chart-motion.html?kind=shape')
+  const state = page.getByTestId('chart-state')
+  const read = async () => JSON.parse((await state.textContent()) || '{}')
+  await expect.poll(async () => (await read()).series?.length).toBe(2)
+  await page.getByRole('button', { name: '切换图表类型' }).click()
+  await expect
+    .poll(async () => {
+      const option = await read()
+      return [
+        option.series?.map((item: { type: string }) => item.type),
+        option.xAxis?.length ?? 0,
+        option.grid?.length ?? 0,
+        option.legend?.length ?? 0
+      ]
+    })
+    .toEqual([['pie'], 0, 0, 0])
+  await page.getByRole('button', { name: '切换图表类型' }).click()
+  await expect
+    .poll(async () => (await read()).series?.map((item: { type: string }) => item.type))
+    .toEqual(['bar', 'line'])
+})
+
 test('隐藏图表清空后释放可见性监听，重新加载可恢复，销毁后不再初始化', async ({ page }) => {
   await page.addInitScript(() => {
     const NativeObserver = window.IntersectionObserver
@@ -53,12 +99,12 @@ test('主动销毁图表同时释放窗口尺寸监听，销毁前尺寸正常�
     const listeners = new Set<EventListenerOrEventListenerObject>()
     const add = window.addEventListener.bind(window)
     const remove = window.removeEventListener.bind(window)
-    window.addEventListener = (type, listener, options) => {
+    window.addEventListener = (...[type, listener, options]: Parameters<typeof add>) => {
       if (type === 'resize') listeners.add(listener)
       document.documentElement.dataset.resizeListeners = String(listeners.size)
       add(type, listener, options)
     }
-    window.removeEventListener = (type, listener, options) => {
+    window.removeEventListener = (...[type, listener, options]: Parameters<typeof remove>) => {
       if (type === 'resize') listeners.delete(listener)
       document.documentElement.dataset.resizeListeners = String(listeners.size)
       remove(type, listener, options)

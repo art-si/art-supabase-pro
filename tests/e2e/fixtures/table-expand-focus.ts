@@ -6,6 +6,7 @@ import language from '@/locales'
 import { setupGlobDirectives } from '@/directives'
 import ArtTable, { type ArtTableExpose } from '@/components/core/tables/art-table/index.vue'
 import ArtDialog from '@/components/core/dialogs/art-dialog/index.vue'
+import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
 import type { ColumnOption } from '@/types'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
@@ -76,7 +77,7 @@ const columns: ColumnOption<Row>[] = [
 ]
 const app = createApp({
   setup() {
-    const dialog = shallowRef<InstanceType<typeof ArtDialog>>()
+    const dialog = shallowRef<ArtDialogExpose>()
     const table = shallowRef<ArtTableExpose>()
     return () =>
       h('main', { class: 'p-4' }, [

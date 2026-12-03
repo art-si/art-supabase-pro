@@ -84,7 +84,7 @@ const app = createApp(
                 type: 'button',
                 onClick: async () => {
                   try {
-                    const result = await fetchMdmCatalogPage('material', {})
+                    const result = await fetchMdmCatalogPage('material', { current: 1, size: 20 })
                     catalogScores.value = JSON.stringify(
                       result.data.map((record) => record.qualityScore)
                     )

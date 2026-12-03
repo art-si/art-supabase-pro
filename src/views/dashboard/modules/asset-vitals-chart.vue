@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-  import type { EChartsOption } from '@/plugins/echarts'
+  import { echarts, type EChartsOption } from '@/plugins/echarts'
   import { useChartComponent } from '@/hooks/core/useChart'
   import type { BaseChartProps } from '@/types/component/chart'
   import { useScreenChartTheme } from './screen-chart-theme'
@@ -66,7 +66,7 @@
             itemStyle: {
               color: colors[index],
               shadowBlur: index === 0 ? 14 : 8,
-              shadowColor: `${colors[index]}55`
+              shadowColor: echarts.color.modifyAlpha(colors[index], 0.33)
             }
           },
           axisLine: { roundCap: true, lineStyle: { width: widths[index], color: [[1, track]] } },

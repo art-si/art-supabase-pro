@@ -103,7 +103,7 @@
           <main class="asset-screen-content">
             <section
               class="metric-rail command-screen__metric-rail"
-              :style="{ gridTemplateColumns: `repeat(${primaryMetrics.length}, minmax(0, 1fr))` }"
+              :style="{ '--command-screen-metric-count': primaryMetrics.length }"
               aria-label="设备运维核心指标"
             >
               <article

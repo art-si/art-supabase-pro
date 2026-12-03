@@ -94,6 +94,7 @@
 
 <script setup lang="ts">
   import type { Resource } from './type'
+  import { getAttachmentMediaKind, getFileExtension } from '@/utils/file/attachment'
   import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'
 
   defineOptions({ name: 'ResourceMediaCover' })
@@ -115,19 +116,6 @@
     tone: PresentationTone
   }
 
-  const IMAGE_SUFFIXES = new Set(['bmp', 'gif', 'ico', 'jpeg', 'jpg', 'png', 'svg', 'webp'])
-  const VIDEO_SUFFIXES = new Set(['avi', 'flv', 'mkv', 'mov', 'mp4', 'webm', 'wmv'])
-  const AUDIO_SUFFIXES = new Set([
-    'aac',
-    'ape',
-    'flac',
-    'm4a',
-    'mp3',
-    'ogg',
-    'wav',
-    'wavpack',
-    'wma'
-  ])
   const DOCUMENT_SUFFIXES = new Set([
     'csv',
     'doc',
@@ -149,19 +137,12 @@
   const durationLabel = ref('')
   const videoRef = ref<HTMLVideoElement>()
   const audioRef = ref<HTMLAudioElement>()
-  const suffix = computed(() => {
-    const explicitSuffix = props.resource.suffix?.trim().replace(/^\./, '').toLowerCase()
-    if (explicitSuffix) return explicitSuffix
-    const name = props.resource.originName?.trim() ?? ''
-    const finalDot = name.lastIndexOf('.')
-    return finalDot > -1 ? name.slice(finalDot + 1).toLowerCase() : ''
-  })
+  const suffix = computed(() => getFileExtension(props.resource.originName, props.resource.suffix))
   const suffixLabel = computed(() => suffix.value.toUpperCase() || 'FILE')
   const kind = computed<ResourceKind>(() => {
     const mimeType = props.resource.mimeType?.toLowerCase() ?? ''
-    if (mimeType.startsWith('image/') || IMAGE_SUFFIXES.has(suffix.value)) return 'image'
-    if (mimeType.startsWith('video/') || VIDEO_SUFFIXES.has(suffix.value)) return 'video'
-    if (mimeType.startsWith('audio/') || AUDIO_SUFFIXES.has(suffix.value)) return 'audio'
+    const mediaKind = getAttachmentMediaKind(props.resource)
+    if (mediaKind) return mediaKind
     if (
       mimeType.startsWith('text/') ||
       mimeType.includes('document') ||

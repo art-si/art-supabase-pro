@@ -2,6 +2,7 @@ import { createApp, h, ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import language from '@/locales'
@@ -23,13 +24,11 @@ userStore.setUserInfo({
 userStore.setLoginStatus(true)
 userStore.setDictMap({
   vehicleOwnership: [
-    { value: 'self_operated', label: '自营车辆', code: 'self_operated', status: '1', sort: 0 },
-    { value: 'carrier', label: '承运商', code: 'carrier', status: '1', sort: 1 }
+    { ...dictionaryItem('self_operated', '自营车辆'), sort: 0 },
+    { ...dictionaryItem('carrier', '承运商'), sort: 1 }
   ],
-  vehiclePlateColor: [{ value: 'yellow', label: '黄牌', code: 'yellow', status: '1', sort: 0 }],
-  vehicleOperationStatus: [
-    { value: 'operating', label: '营运', code: 'operating', status: '1', sort: 0 }
-  ]
+  vehiclePlateColor: [{ ...dictionaryItem('yellow', '黄牌'), sort: 0 }],
+  vehicleOperationStatus: [{ ...dictionaryItem('operating', '营运'), sort: 0 }]
 })
 useMenuStore(store).setButtonList(
   [

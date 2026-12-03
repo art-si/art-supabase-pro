@@ -288,7 +288,7 @@ test('gateway returns actionable identity codes before executing a connection mu
       ['expired', 401, 'PLATFORM_AUTH_REQUIRED'],
       ['network', 503, 'PLATFORM_IDENTITY_UNAVAILABLE']
     ] as const) {
-      const response = await fetch(`http://127.0.0.1:${address.port}/connections/save`, {
+      const response: Response = await fetch(`http://127.0.0.1:${address.port}/connections/save`, {
         method: 'POST',
         headers: { Origin: origin, Authorization: `Bearer ${token}` },
         body: JSON.stringify(input)

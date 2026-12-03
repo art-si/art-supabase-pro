@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { prepareIsolatedSession } from './support/isolated-session'
+import { dictionaryItem } from './support/dictionary-item'
 import { assertAppearance, prepareAppearance } from './support/appearance'
 
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -393,25 +394,25 @@ for (const available of [true, false]) {
     const recordId = 'ffffffff-ffff-4fff-afff-ffffffffffff'
     await prepareIsolatedSession(page, { platformSuper: false })
     await prepareAppearance(page, appearance)
-    await page.addInitScript(() => {
-      window.formsMigrationInput = {
-        args: [],
-        admin: false,
-        permissions: [
-          'FinanceFundAccount:View',
-          'FinanceFundAccount:Add',
-          'FinanceFundAccount:Edit'
-        ],
-        dicts: {
-          fmsFundAccountType: [{ label: '银行账户', value: 'bank', status: '1' }],
-          fmsFundAccountStatus: [{ label: '启用', value: 'active', status: '1' }],
-          commonBoolean: [
-            { label: '是', value: 'true', status: '1' },
-            { label: '否', value: 'false', status: '1' }
-          ]
+    await page.addInitScript(
+      (dicts) => {
+        window.formsMigrationInput = {
+          args: [],
+          admin: false,
+          permissions: [
+            'FinanceFundAccount:View',
+            'FinanceFundAccount:Add',
+            'FinanceFundAccount:Edit'
+          ],
+          dicts
         }
+      },
+      {
+        fmsFundAccountType: [dictionaryItem('bank', '银行账户')],
+        fmsFundAccountStatus: [dictionaryItem('active', '启用')],
+        commonBoolean: [dictionaryItem('true', '是'), dictionaryItem('false', '否')]
       }
-    })
+    )
     let accountReads = 0
     let currencyReads = 0
     const unexpectedWrites: string[] = []

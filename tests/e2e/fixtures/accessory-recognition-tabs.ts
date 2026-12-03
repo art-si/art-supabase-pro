@@ -11,6 +11,7 @@ import { initializeTheme } from '@/hooks/core/useTheme'
 import { SystemThemeEnum } from '@/enums/app-enum'
 import { setupGlobDirectives } from '@/directives'
 import AccessoryProcessing from '@mdm/views/engineering/accessory-processing/index.vue'
+import { dictionaryItem } from '../support/dictionary-item'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -27,19 +28,19 @@ const router = createRouter({
 app.use(router)
 setupGlobDirectives(app)
 const user = useUserStore(store)
-user.setUserInfo({ userId: 'recognition-test', tenantId, platformSuper: true } as Api.Auth.UserInfo)
+user.setUserInfo({ userId: 'recognition-test', tenantId, platformSuper: true })
 const scope = useTenantScopeStore(store)
 scope.tenantOptions = [
-  { id: tenantId, tenantCode: 'TEST', tenantName: '验收租户', builtinType: 'business' }
+  { id: tenantId, tenantCode: 'TEST', tenantName: '验收租户', builtinType: null }
 ]
 scope.scopeOwnerUserId = 'recognition-test'
 scope.setTenantScope(tenantId)
 user.setDictMap({
-  mdmMaterialSource: [{ label: '自制', value: 'self_made' }],
+  mdmMaterialSource: [dictionaryItem('self_made', '自制')],
   mdmAccessoryCodingFilter: [
-    { label: '全部编码状态', value: 'all' },
-    { label: '待编码', value: 'pending' },
-    { label: '已编码', value: 'coded' }
+    dictionaryItem('all', '全部编码状态'),
+    dictionaryItem('pending', '待编码'),
+    dictionaryItem('coded', '已编码')
   ]
 })
 const settings = useSettingStore(store)

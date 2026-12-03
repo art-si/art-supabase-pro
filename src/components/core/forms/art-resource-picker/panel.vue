@@ -238,6 +238,7 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
   import ResourceMediaCover from './resource-media-cover.vue'
+  import { getAttachmentMediaKind } from '@/utils/file/attachment'
   import type { FileType, Resource, ResourcePanelProps } from './type.ts'
   import ArtMenuRight from '@/components/core/others/art-menu-right/index.vue'
   import type { MenuItemType } from '@/components/core/others/art-menu-right/index.vue'
@@ -472,6 +473,8 @@
     resource: {} as Resource,
     items: computed((): MenuItemType[] => {
       const resource = menu.value.resource
+      const mediaKind = getAttachmentMediaKind(resource)
+      const isPlaying = playingResourceKey.value === getResourcePlaybackKey(resource)
       const copyItems: MenuItemType[] = []
 
       if (props.showCopyActions) {
@@ -481,7 +484,7 @@
           icon: 'ri-link',
           disabled: !resource.url
         })
-        if (isImageResource(resource)) {
+        if (mediaKind === 'image') {
           copyItems.push({
             key: 'copyImage',
             label: '复制图片',
@@ -518,25 +521,12 @@
           icon: 'ri-eye-line',
           disabled: !canPreview(resource)
         },
-        ...(isPlayableMediaResource(resource)
+        ...(resource.url && (mediaKind === 'video' || mediaKind === 'audio')
           ? [
               {
-                key:
-                  playingResourceKey.value === getResourcePlaybackKey(resource)
-                    ? 'pauseMedia'
-                    : 'playMedia',
-                label:
-                  playingResourceKey.value === getResourcePlaybackKey(resource)
-                    ? isVideoResource(resource)
-                      ? '暂停视频'
-                      : '暂停音频'
-                    : isVideoResource(resource)
-                      ? '播放视频'
-                      : '播放音频',
-                icon:
-                  playingResourceKey.value === getResourcePlaybackKey(resource)
-                    ? 'ri-pause-circle-line'
-                    : 'ri-play-circle-line'
+                key: isPlaying ? 'pauseMedia' : 'playMedia',
+                label: `${isPlaying ? '暂停' : '播放'}${mediaKind === 'video' ? '视频' : '音频'}`,
+                icon: isPlaying ? 'ri-pause-circle-line' : 'ri-play-circle-line'
               }
             ]
           : []),
@@ -627,31 +617,13 @@
     return Boolean(resource?.url)
   }
 
-  function isImageResource(resource: Resource): boolean {
-    if (resource.mimeType?.toLowerCase().startsWith('image/')) return true
-    return /^(bmp|gif|ico|jpe?g|png|webp)$/i.test(resource.suffix?.trim() ?? '')
-  }
-
-  function isVideoResource(resource: Resource): boolean {
-    if (resource.mimeType?.toLowerCase().startsWith('video/')) return true
-    return /^(avi|flv|mkv|mov|mp4|webm|wmv)$/i.test(resource.suffix?.trim() ?? '')
-  }
-
-  function isAudioResource(resource: Resource): boolean {
-    if (resource.mimeType?.toLowerCase().startsWith('audio/')) return true
-    return /^(aac|ape|flac|m4a|mp3|ogg|wav|wavpack|wma)$/i.test(resource.suffix?.trim() ?? '')
-  }
-
-  function isPlayableMediaResource(resource: Resource): boolean {
-    return Boolean(resource.url && (isVideoResource(resource) || isAudioResource(resource)))
-  }
-
   function getResourcePlaybackKey(resource: Resource): string {
     return String(resource.id || resource.url || '')
   }
 
   function toggleMediaPlayback(resource: Resource): void {
-    if (!props.canView || !isPlayableMediaResource(resource)) return
+    const mediaKind = getAttachmentMediaKind(resource)
+    if (!props.canView || !resource.url || (mediaKind !== 'video' && mediaKind !== 'audio')) return
     const key = getResourcePlaybackKey(resource)
     playingResourceKey.value = playingResourceKey.value === key ? undefined : key
   }
@@ -684,7 +656,7 @@
   async function handleCopyImage(resource: Resource): Promise<void> {
     if (!props.canView) return
     const url = resource.url?.trim()
-    if (!url || !isImageResource(resource)) {
+    if (!url || getAttachmentMediaKind(resource) !== 'image') {
       ElMessage.warning('当前资源不是可复制的图片')
       return
     }

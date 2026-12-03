@@ -1,0 +1,24 @@
+diff --git a/commonjs/xlsx/features/images.js b/commonjs/xlsx/features/images.js
+--- a/commonjs/xlsx/features/images.js
++++ b/commonjs/xlsx/features/images.js
+@@ -135,7 +135,7 @@ function getImageFileName(image, _ref4) {
+     imageIndex = _ref4.imageIndex;
+   var sheetNumber = sheetIndex + 1;
+   var imageNumber = imageIndex + 1;
+-  return "sheet".concat(sheetNumber, "-image").concat(imageNumber, ".").concat((0, _getFileExtensionForContentType["default"])(image.contentType));
++  return "sheet".concat(sheetNumber, "Image").concat(imageNumber, ".").concat((0, _getFileExtensionForContentType["default"])(image.contentType));
+ }
+ function getImagesDrawingXml(_ref5) {
+   var images = _ref5.images;
+diff --git a/modules/xlsx/features/images.js b/modules/xlsx/features/images.js
+--- a/modules/xlsx/features/images.js
++++ b/modules/xlsx/features/images.js
+@@ -128,7 +128,7 @@ function getImageFileName(image, _ref4) {
+     imageIndex = _ref4.imageIndex;
+   var sheetNumber = sheetIndex + 1;
+   var imageNumber = imageIndex + 1;
+-  return "sheet".concat(sheetNumber, "-image").concat(imageNumber, ".").concat(getFileExtensionForContentType(image.contentType));
++  return "sheet".concat(sheetNumber, "Image").concat(imageNumber, ".").concat(getFileExtensionForContentType(image.contentType));
+ }
+ function getImagesDrawingXml(_ref5) {
+   var images = _ref5.images;

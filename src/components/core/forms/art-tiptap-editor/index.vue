@@ -394,8 +394,7 @@
             kind="image"
             label="插入图片"
             icon="ri:image-add-line"
-            :accept="imageUpload?.accept ?? mediaConfig.image.accept"
-            :max-size="imageUpload?.maxSize ?? mediaConfig.image.maxSize"
+            v-bind="imageLimits"
             :disabled="isActionDisabled || imageUpload?.disabled"
             :allow-url="!imageUpload"
             :upload-request="imageUpload?.upload"
@@ -412,48 +411,22 @@
             :disabled="isActionDisabled"
             @click="runCommand(() => editor?.chain().focus().deleteSelection().run())"
           />
-          <MediaPopover
-            v-if="isFeatureVisible('video')"
-            :resource-tenant-id="resourceTenantId"
-            kind="video"
-            label="插入视频"
-            icon="ri:video-add-line"
-            :accept="mediaConfig.video.accept"
-            :max-size="mediaConfig.video.maxSize"
-            :disabled="isActionDisabled"
-            url-placeholder="https://example.com/video.mp4"
-            @upload="insertUploadedVideo"
-            @url="insertVideoUrl"
-            @visibility-change="setMediaPopoverVisibility('video', $event)"
-          />
-          <MediaPopover
-            v-if="isFeatureVisible('audio')"
-            :resource-tenant-id="resourceTenantId"
-            kind="audio"
-            label="插入音频"
-            icon="ri:volume-up-line"
-            :accept="mediaConfig.audio.accept"
-            :max-size="mediaConfig.audio.maxSize"
-            :disabled="isActionDisabled"
-            url-placeholder="https://example.com/audio.mp3"
-            @upload="insertUploadedAudio"
-            @url="insertAudioUrl"
-            @visibility-change="setMediaPopoverVisibility('audio', $event)"
-          />
-          <MediaPopover
-            v-if="isFeatureVisible('file')"
-            :resource-tenant-id="resourceTenantId"
-            kind="file"
-            label="插入附件"
-            icon="ri:attachment-2"
-            :accept="mediaConfig.file.accept"
-            :max-size="mediaConfig.file.maxSize"
-            :disabled="isActionDisabled"
-            url-placeholder="https://example.com/document.pdf"
-            @upload="insertUploadedFile"
-            @url="insertFileUrl"
-            @visibility-change="setMediaPopoverVisibility('file', $event)"
-          />
+          <template v-for="tool in mediaTools" :key="tool.kind">
+            <MediaPopover
+              v-if="isFeatureVisible(tool.kind)"
+              :resource-tenant-id="resourceTenantId"
+              :kind="tool.kind"
+              :label="`插入${tool.name}`"
+              :icon="tool.icon"
+              :accept="tool.accept"
+              :max-size="tool.maxSize"
+              :disabled="isActionDisabled"
+              :url-placeholder="tool.urlPlaceholder"
+              @upload="(resource, fileName) => insertUploadedMedia(tool.kind, resource, fileName)"
+              @url="insertMediaUrl(tool.kind, $event, tool.name)"
+              @visibility-change="setMediaPopoverVisibility(tool.kind, $event)"
+            />
+          </template>
 
           <ElPopover
             v-if="isFeatureVisible('table')"
@@ -634,7 +607,7 @@
   import { isAcceptedFileType } from '@/utils/file/accept'
   import { getAttachmentNameFromUrl } from '@/utils/file/attachment'
   import { resolveFileActionUrl } from '@/utils/file/url'
-  import { normalizeEditorUrl } from './utils'
+  import { getEditorMediaKind, normalizeEditorUrl } from './utils'
 
   defineOptions({ name: 'ArtTiptapEditor' })
 
@@ -728,6 +701,34 @@
       maxSize: 50 * 1024 * 1024
     }
   } as const
+
+  const imageLimits = computed(() => ({
+    accept: props.imageUpload?.accept ?? mediaConfig.image.accept,
+    maxSize: props.imageUpload?.maxSize ?? mediaConfig.image.maxSize
+  }))
+  const mediaTools = [
+    {
+      kind: 'video',
+      name: '视频',
+      icon: 'ri:video-add-line',
+      urlPlaceholder: 'https://example.com/video.mp4',
+      ...mediaConfig.video
+    },
+    {
+      kind: 'audio',
+      name: '音频',
+      icon: 'ri:volume-up-line',
+      urlPlaceholder: 'https://example.com/audio.mp3',
+      ...mediaConfig.audio
+    },
+    {
+      kind: 'file',
+      name: '附件',
+      icon: 'ri:attachment-2',
+      urlPlaceholder: 'https://example.com/document.pdf',
+      ...mediaConfig.file
+    }
+  ] as const
 
   const refreshToolbar = () => {
     viewVersion.value += 1
@@ -1042,7 +1043,7 @@
     storagePath?: string
   }
 
-  const buildMediaNode = (kind: keyof typeof mediaConfig, resource: MediaResource): JSONContent => {
+  const buildMediaNode = (kind: ArtTiptapMediaKind, resource: MediaResource): JSONContent => {
     if (kind === 'image') {
       return {
         type: 'image',
@@ -1072,7 +1073,7 @@
   }
 
   const insertMediaNode = (
-    kind: keyof typeof mediaConfig,
+    kind: ArtTiptapMediaKind,
     resource: MediaResource,
     targetEditor: Editor | undefined = editor.value,
     position?: number
@@ -1104,7 +1105,7 @@
   }
 
   const insertUploadedMedia = (
-    kind: keyof typeof mediaConfig,
+    kind: ArtTiptapMediaKind,
     resource: Api.DataCenter.Resources.ResourceListItem,
     fileName: string
   ) => {
@@ -1121,21 +1122,9 @@
     resource: Api.DataCenter.Resources.ResourceListItem,
     fileName: string
   ) => insertUploadedMedia('image', resource, fileName)
-  const insertUploadedVideo = (
-    resource: Api.DataCenter.Resources.ResourceListItem,
-    fileName: string
-  ) => insertUploadedMedia('video', resource, fileName)
-  const insertUploadedAudio = (
-    resource: Api.DataCenter.Resources.ResourceListItem,
-    fileName: string
-  ) => insertUploadedMedia('audio', resource, fileName)
-  const insertUploadedFile = (
-    resource: Api.DataCenter.Resources.ResourceListItem,
-    fileName: string
-  ) => insertUploadedMedia('file', resource, fileName)
 
   const insertMediaUrl = (
-    kind: keyof typeof mediaConfig,
+    kind: ArtTiptapMediaKind,
     value: { url: string; name?: string },
     label: string
   ) => {
@@ -1151,25 +1140,6 @@
 
   const insertImageUrl = (value: { url: string; name?: string }) =>
     insertMediaUrl('image', value, '图片')
-  const insertVideoUrl = (value: { url: string; name?: string }) =>
-    insertMediaUrl('video', value, '视频')
-  const insertAudioUrl = (value: { url: string; name?: string }) =>
-    insertMediaUrl('audio', value, '音频')
-  const insertFileUrl = (value: { url: string; name?: string }) =>
-    insertMediaUrl('file', value, '附件')
-
-  const getMediaKind = (
-    value: Pick<File, 'name' | 'type'> | { name?: string; type?: string }
-  ): keyof typeof mediaConfig => {
-    const mimeType = value.type?.toLowerCase() || ''
-    const fileName = value.name?.toLowerCase() || ''
-    if (mimeType.startsWith('image/') || /\.(gif|jpe?g|png|svg|webp)$/.test(fileName)) {
-      return 'image'
-    }
-    if (mimeType.startsWith('video/') || /\.(mp4|ogg|webm)$/.test(fileName)) return 'video'
-    if (mimeType.startsWith('audio/') || /\.(mp3|wav|m4a)$/.test(fileName)) return 'audio'
-    return 'file'
-  }
 
   const uploadDroppedFiles = async (
     targetEditor: Editor,
@@ -1177,11 +1147,11 @@
     position?: number
   ): Promise<void> => {
     if (props.disabled || !files.length) return
-    const enabledFiles = files.filter((file) => isFeatureVisible(getMediaKind(file)))
+    const enabledFiles = files.filter((file) => isFeatureVisible(getEditorMediaKind(file)))
     if (!enabledFiles.length) return
     const validFiles = enabledFiles.filter((file) => {
-      const kind = getMediaKind(file)
-      const config = kind === 'image' && props.imageUpload ? props.imageUpload : mediaConfig[kind]
+      const kind = getEditorMediaKind(file)
+      const config = kind === 'image' ? imageLimits.value : mediaConfig[kind]
       return isAcceptedFileType(file, config.accept) && file.size <= config.maxSize
     })
     if (!validFiles.length) {
@@ -1197,7 +1167,8 @@
     try {
       let insertPosition = position
       const imageUpload = props.imageUpload
-      const usesBusinessUpload = (file: File) => !!imageUpload && getMediaKind(file) === 'image'
+      const usesBusinessUpload = (file: File) =>
+        !!imageUpload && getEditorMediaKind(file) === 'image'
       let inserted = 0
       for (const file of validFiles.filter(usesBusinessUpload)) {
         const [resource] = (await imageUpload?.upload(file)) ?? []
@@ -1216,7 +1187,7 @@
       for (const resource of resources) {
         const normalized = getUploadedResource(resource)
         if (!normalized) continue
-        const kind = getMediaKind({ name: normalized.name, type: normalized.mimeType })
+        const kind = getEditorMediaKind({ name: normalized.name, type: normalized.mimeType })
         if (insertMediaNode(kind, normalized, targetEditor, insertPosition)) {
           inserted++
           insertPosition = undefined

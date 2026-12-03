@@ -7,18 +7,10 @@ import {
   normalizeWorkflowCanvasLayout,
   updateWorkflowCanvasPosition
 } from '../../src/views/workflow/definition/modules/workflow-layout'
+import { createWorkflowNode } from '../../src/views/workflow/definition/modules/workflow-templates'
 
 function createNode(key: string, order: number): Api.Workflow.WorkflowNode {
-  return {
-    key,
-    name: `审批节点 ${order}`,
-    order,
-    approvalMode: 'any',
-    allowSelfApproval: false,
-    dueHours: 24,
-    assignee: { type: 'roles', roleCodes: [] },
-    condition: { operator: 'always' }
-  }
+  return { ...createWorkflowNode(`审批节点 ${order}`, order - 1), key }
 }
 
 const nodes = [createNode('node-a', 1), createNode('node-b', 2)]

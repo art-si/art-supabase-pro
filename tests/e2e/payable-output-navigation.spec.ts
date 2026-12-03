@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15000 })
 test.setTimeout(120000)
@@ -12,7 +13,7 @@ for (const [kind, title, permission] of [
   const purchase = kind === 'estimated' || kind === 'financial'
   for (const operation of purchase ? ['voucher', 'print', 'generate'] : ['voucher', 'print']) {
     test(`${kind} ${operation}等待期间离开或返回，不打开旧内容`, async ({ page }, info) => {
-      let release: (() => void) | undefined
+      let request = createRequestGate()
       let outputRequests = 0
       let popups = 0
       let holdOutput = true
@@ -59,10 +60,7 @@ for (const [kind, title, permission] of [
                   : 'fms_payable_settlement_voucher_secure')
         if (outputRequest) {
           outputRequests++
-          if (holdOutput)
-            await new Promise<void>((resolve) => {
-              release = resolve
-            })
+          if (holdOutput) await request.wait()
           if (failOutput)
             return route.fulfill({
               status: 409,
@@ -111,7 +109,7 @@ for (const [kind, title, permission] of [
         return route.fulfill({ json: [] })
       })
       for (const index of [1, 2]) {
-        release = undefined
+        request = createRequestGate()
         await page.goto(
           `/tests/e2e/fixtures/purchase-payable.html?kind=${kind}&navigationTest=1&keepAlive=1&permissions=${permission}:View,${permission}:Voucher,${permission}:Print,FinanceVoucherCenter:View`
         )
@@ -135,11 +133,11 @@ for (const [kind, title, permission] of [
             })
             .click()
         } else await page.getByRole('button', { name: '打印', exact: true }).click()
-        await expect.poll(() => Boolean(release)).toBe(true)
+        await request.received
         await page.getByRole('button', { name: '打开其他页面', exact: true }).click()
         await expect(page.getByRole('heading', { name: '其他业务页面' })).toBeVisible()
         if (index === 2) await page.getByRole('button', { name: '返回来源页面' }).click()
-        release?.()
+        request.release()
         await page.waitForLoadState('networkidle')
         await expect(
           page.getByRole('heading', { name: index === 1 ? '其他业务页面' : title, exact: true })

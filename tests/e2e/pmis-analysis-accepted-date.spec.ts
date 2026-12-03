@@ -96,6 +96,64 @@ const scenarios = [
   }
 ] as const
 
+test('保养分析按责任人展示，区分无任务、全豁免和真实零完成率', async ({ page }, testInfo) => {
+  await prepareIsolatedSession(page)
+  let rows: ReturnType<typeof taskRow>[] = []
+  await page.route('**/rest/v1/**', async (route) => {
+    const result = new URL(route.request().url()).pathname.endsWith('/pmis_task') ? rows : []
+    await route.fulfill({
+      json: result,
+      headers: {
+        'content-range': result.length ? `0-${result.length - 1}/${result.length}` : '*/0'
+      }
+    })
+  })
+  await page.goto('/tests/e2e/fixtures/pmis-analysis-accepted-date.html?view=maintenance', {
+    waitUntil: 'commit'
+  })
+  const root = page.locator('.pmis-analysis')
+  const metric = root.locator('.business-workspace-header__metric').filter({ hasText: '已完成' })
+  await expect(root.getByText('暂无人员统计', { exact: true })).toBeVisible({ timeout: 90_000 })
+  await expect(metric).toContainText('完成率 —')
+  const row = {
+    ...taskRow(),
+    responsible: { id: 'employee-A', employee_no: 'QA-001', employee_name: '保养责任人甲' }
+  }
+  rows = [{ ...row, status: 'exempt' }]
+  await root.getByRole('button', { name: '查询', exact: true }).click()
+  const people = root.locator('.pmis-analysis__ranking').last().locator('article')
+  const group = people.filter({ hasText: '保养责任人甲' })
+  await expect(group).toContainText('完成率 —')
+  await expect(group.getByRole('progressbar')).toHaveCount(0)
+  await expect(metric).toContainText('完成率 —')
+  await group.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: testInfo.outputPath('maintenance-exempt.png'),
+    animations: 'disabled'
+  })
+
+  rows = [row]
+  await root.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(group).toContainText('完成率 0%')
+  await expect(metric).toContainText('完成率 0%')
+  await expect(group.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+  const completed = {
+    ...taskRow('B'),
+    status: 'completed',
+    responsible: { id: 'employee-B', employee_no: 'QA-002', employee_name: '保养责任人乙' }
+  }
+  rows = [{ ...row, status: 'exempt' }, completed]
+  await root.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(metric).toContainText('完成率 100%')
+  await expect(people.first()).toContainText('保养责任人乙')
+  await expect(people.last()).toContainText('完成率 —')
+  await people.last().scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: testInfo.outputPath('maintenance-ranking.png'),
+    animations: 'disabled'
+  })
+})
+
 for (const scenario of scenarios) {
   test(`${scenario.view} 日期草稿 B 不改写已接受 A 的标题与导出`, async ({ page }, testInfo) => {
     const pageErrors: string[] = []

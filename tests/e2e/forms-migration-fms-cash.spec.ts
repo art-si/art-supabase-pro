@@ -123,6 +123,7 @@ for (const direction of ['receipt', 'payment'] as const)
             tmsCashPaymentMethod: [
               {
                 label: '银行转账',
+                name: '银行转账',
                 value: 'bank_transfer',
                 code: 'bank_transfer',
                 status: '1',

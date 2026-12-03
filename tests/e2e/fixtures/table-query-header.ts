@@ -18,6 +18,7 @@ const empty = query.has('empty')
 const toolbar = query.has('toolbar')
 const virtualSelection = query.has('virtual-selection')
 const columnFilter = query.has('column-filter')
+const fullscreenOwner = query.has('fullscreen-owner')
 const filterRows = ['A', 'B'].map((key) => ({
   id: key,
   name: `业务记录 ${key}`,
@@ -59,8 +60,17 @@ const renderQuery = () =>
     }
   )
 const app = createApp({
-  render: () =>
-    h('main', { style: { padding: '16px' } }, [
+  render: () => {
+    if (fullscreenOwner)
+      return h('main', { class: 'grid gap-4 p-4' }, [
+        h('section', { class: 'art-page-view', 'data-testid': 'first-workspace' }, renderQuery()),
+        h('section', { class: 'art-page-view', 'data-testid': 'second-workspace' }, [
+          h('button', { onClick: () => (mounted.value = !mounted.value) }, '切换表格挂载'),
+          h(KeepAlive, {}, { default: () => (mounted.value ? renderQuery() : null) })
+        ])
+      ])
+
+    return h('main', { style: { padding: '16px' } }, [
       h(
         'button',
         {
@@ -106,6 +116,7 @@ const app = createApp({
             : []
       )
     ])
+  }
 })
 app.use(store)
 app.use(router)

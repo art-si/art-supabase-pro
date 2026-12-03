@@ -162,7 +162,7 @@ test('mapping preserves preorder, readable source children and custom structural
   const custom = new TreeUtils({ idKey: 'key', childrenKey: 'nodes' })
   const tree: Entry[] = [{ key: 1, nodes: [{ key: 2 }, { key: 3 }] }]
   const seen: number[] = []
-  const mapped = custom.mapTree(tree, (node) => {
+  const mapped = custom.mapTree(tree, (node): Entry => {
     seen.push(node.key)
     return {
       ...node,
@@ -292,7 +292,7 @@ test('tree editing supports deep structures and rejects cycles before callbacks'
     () => utils.updateNode([cyclic], 1, {}),
     () => utils.addNode([cyclic], { id: 2 }),
     () => utils.addNode([], cyclic),
-    () => utils.updateNode([{ id: 2 }], 2, { children: [cyclic] }),
+    () => utils.updateNode<Node>([{ id: 2 }], 2, { children: [cyclic] }),
     () => utils.removeNode([cyclic], 1),
     () => utils.sortTree([cyclic], () => ++callbacks),
     () => utils.sortTreeByField([cyclic], 'id'),
@@ -416,10 +416,13 @@ test('field sorting supports nested paths, stable missing values and custom comp
 test('flatten preserves preorder, parent IDs, optional paths and clone isolation', () => {
   const source: Node[] = [{ id: 1, children: [{ id: 2, parentId: 1, detail: { title: 'child' } }] }]
   const result = utils.treeToList(source, { includeDepth: true, includeParentChain: true })
-  assert.deepEqual(result, [
-    { id: 1, __depth: 0, __parentChain: [] },
-    { id: 2, parentId: 1, detail: { title: 'child' }, __depth: 1, __parentChain: [1] }
-  ])
+  assert.deepEqual(
+    [...result],
+    [
+      { id: 1, __depth: 0, __parentChain: [] },
+      { id: 2, parentId: 1, detail: { title: 'child' }, __depth: 1, __parentChain: [1] }
+    ]
+  )
   result[1].detail!.title = 'edited'
   result[1].__parentChain!.push(100)
   assert.equal(source[0].children![0].detail!.title, 'child')
@@ -478,7 +481,7 @@ test('all shared read paths reject object cycles but keep shared non-cyclic bran
   ])
     assert.throws(action, { name: 'TreeDataError', code: 'TREE_CYCLE' })
   const shared: Node = { id: 3 }
-  const branches = [
+  const branches: Node[] = [
     { id: 1, children: [shared] },
     { id: 2, children: [shared] }
   ]

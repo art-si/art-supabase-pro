@@ -46,7 +46,7 @@ tenantScopeStore.tenantOptions = [
     id: businessTenantId,
     tenantCode: 'business',
     tenantName: '视觉验收业务租户',
-    builtinType: 'business',
+    builtinType: null,
     status: '1'
   }
 ]

@@ -175,7 +175,9 @@ async function expectRequiredMarkerPaint(page: Page, label: Locator, side: 'left
     expect(paint.changedPixels).toBeGreaterThan(2)
     expect(paint.maxChannelDelta).toBeGreaterThan(12)
   } finally {
-    await hidden.evaluate((element) => element.remove())
+    await hidden.evaluate((element) => {
+      element.parentNode?.removeChild(element)
+    })
     await label.evaluate((element) => element.removeAttribute('data-native-marker-paint'))
   }
 }

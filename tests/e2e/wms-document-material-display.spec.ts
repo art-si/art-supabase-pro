@@ -1,6 +1,22 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-for (const family of ['初始库存', '销售', '采购']) {
+const documentFamilies = ['初始库存', '销售', '采购'] as const
+
+test.use({ storageState: { cookies: [], origins: [] } })
+
+async function openMaterialDetails(page: Page, family: (typeof documentFamilies)[number]) {
+  await page
+    .getByRole('button', {
+      name: `查看${family}${family === '初始库存' ? '单' : '单据'}`,
+      exact: true
+    })
+    .click()
+  const drawer = page.getByRole('dialog', { name: /详情/ })
+  await drawer.getByRole('tab', { name: '物料明细', exact: true }).click()
+  return { drawer, materials: drawer.getByRole('tabpanel', { name: '物料明细', exact: true }) }
+}
+
+for (const family of documentFamilies) {
   test(`${family}详情缺失物料与仅编码显示`, async ({ page }, testInfo) => {
     let writes = 0
     await page.route('**/rest/v1/**', (route) => {
@@ -14,14 +30,8 @@ for (const family of ['初始库存', '销售', '采购']) {
     await page.goto(
       '/tests/e2e/fixtures/wms-document-serials.html?twoLines=true&missingMaterial=true'
     )
-    await page
-      .getByRole('button', {
-        name: `查看${family}${family === '初始库存' ? '单' : '单据'}`,
-        exact: true
-      })
-      .click()
-    const drawer = page.locator('.el-drawer:visible')
-    const body = drawer.locator('.el-table__body')
+    const { drawer, materials } = await openMaterialDetails(page, family)
+    const body = materials.locator('.el-table__body')
     await expect(body.getByText('物料资料不可用', { exact: true })).toBeVisible()
     await expect(body.getByText('CODE-ONLY-DOCUMENT', { exact: true }).first()).toBeVisible()
     await expect(body).not.toContainText('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa')
@@ -30,28 +40,22 @@ for (const family of ['初始库存', '销售', '采购']) {
       path: testInfo.outputPath('document-material-fallback.png'),
       animations: 'disabled'
     })
-    await drawer.getByRole('button', { name: 'Close this dialog', exact: true }).click()
+    await drawer.getByRole('button', { name: '关闭抽屉', exact: true }).click()
     await expect(drawer).toBeHidden()
     expect(writes).toBe(0)
   })
 }
 
-for (const family of ['初始库存', '销售', '采购']) {
+for (const family of documentFamilies) {
   test(`${family}详情仓位名称与缺失资料显示`, async ({ page }, testInfo) => {
     await page.route('**/rest/v1/**', (route) => route.fulfill({ json: [] }))
     await page.goto('/tests/e2e/fixtures/wms-document-serials.html?twoLines=true&binDisplay=true')
-    await page
-      .getByRole('button', {
-        name: `查看${family}${family === '初始库存' ? '单' : '单据'}`,
-        exact: true
-      })
-      .click()
-    const drawer = page.locator('.el-drawer:visible')
-    const missing = drawer.getByText('仓位资料不可用', { exact: true })
+    const { materials } = await openMaterialDetails(page, family)
+    const missing = materials.getByText('仓位资料不可用', { exact: true })
     await expect(missing).toBeVisible()
-    await expect(drawer.getByText('可识别测试仓位', { exact: true })).toBeVisible()
-    await expect(drawer).not.toContainText('bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb')
-    await expect(drawer).not.toContainText('cccccccc-1111-4111-8111-cccccccccccc')
+    await expect(materials.getByText('可识别测试仓位', { exact: true })).toBeVisible()
+    await expect(materials).not.toContainText('bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb')
+    await expect(materials).not.toContainText('cccccccc-1111-4111-8111-cccccccccccc')
     await missing.scrollIntoViewIfNeeded()
     await page.screenshot({
       path: testInfo.outputPath('stock-bin-display.png'),
@@ -60,7 +64,7 @@ for (const family of ['初始库存', '销售', '采购']) {
   })
 }
 
-for (const family of ['销售', '采购']) {
+for (const family of ['销售', '采购'] as const) {
   test(`${family}详情关联仓位从接口映射到显示`, async ({ page }, testInfo) => {
     let detailReads = 0
     await page.route('**/rest/v1/**', async (route) => {
@@ -101,12 +105,11 @@ for (const family of ['销售', '采购']) {
       return route.fulfill({ json: url.pathname.endsWith('/sys_menu') ? { id: 'test-menu' } : [] })
     })
     await page.goto('/tests/e2e/fixtures/wms-document-serials.html?loadFromApi=true')
-    await page.getByRole('button', { name: `查看${family}单据`, exact: true }).click()
-    const drawer = page.locator('.el-drawer:visible')
-    const name = drawer.getByText('接口仓位名称', { exact: true })
+    const { materials } = await openMaterialDetails(page, family)
+    const name = materials.getByText('接口仓位名称', { exact: true })
     await expect(name).toBeVisible()
-    await expect(drawer.getByText('仓位资料不可用', { exact: true })).toBeVisible()
-    await expect(drawer).not.toContainText('aaaaaaaa-1111-4111-8111-aaaaaaaaaaa')
+    await expect(materials.getByText('仓位资料不可用', { exact: true })).toBeVisible()
+    await expect(materials).not.toContainText('aaaaaaaa-1111-4111-8111-aaaaaaaaaaa')
     expect(detailReads).toBe(1)
     await name.scrollIntoViewIfNeeded()
     await page.screenshot({

@@ -84,6 +84,45 @@ for (const mode of ['data', 'compact', 'tree', 'resource', 'icon', 'catalog']) {
   })
 }
 
+test('弹窗和抽屉退出专注后恢复原有全屏状态', async ({ page }, info) => {
+  await prepareIsolatedSession(page)
+  await page.goto('/tests/e2e/fixtures/overlay-loading-viewport.html')
+
+  for (const kind of ['弹窗', '抽屉']) {
+    const open = page.getByRole('button', { name: `打开测试${kind}`, exact: true })
+    const overlay = page.getByRole('dialog', { name: `加载视口${kind}`, exact: true })
+    const surface = page.locator(kind === '弹窗' ? '.art-dialog:visible' : '.art-drawer:visible')
+    const enterFocus = overlay.getByRole('button', { name: '进入专注模式', exact: true })
+    const exitFocus = overlay.getByRole('button', { name: '退出专注模式', exact: true })
+    const exitFullscreen = overlay.getByRole('button', { name: '退出全屏', exact: true })
+    const close = overlay.getByRole('button', { name: `关闭${kind}`, exact: true })
+
+    await open.click()
+    await overlay.getByRole('button', { name: '全屏', exact: true }).click()
+    await enterFocus.click()
+    await expect(exitFocus).toHaveAttribute('aria-pressed', 'true')
+    await expect(surface).toContainClass('is-focus-mode')
+    await surface.screenshot({ path: info.outputPath(`${kind}-focus.png`) })
+    await exitFocus.click()
+    await expect(surface).toContainClass('is-fullscreen')
+    await expect(enterFocus).toHaveAttribute('aria-pressed', 'false')
+
+    await enterFocus.click()
+    await exitFullscreen.click()
+    await expect(surface).not.toContainClass('is-fullscreen')
+    await expect(enterFocus).toHaveAttribute('aria-pressed', 'false')
+
+    await enterFocus.click()
+    await close.click()
+    await expect(overlay).toBeHidden()
+    await open.click()
+    await expect(enterFocus).toHaveAttribute('aria-pressed', 'false')
+    await expect(surface).not.toContainClass('is-fullscreen')
+    await close.click()
+    await expect(overlay).toBeHidden()
+  }
+})
+
 test('全屏长正文仍能滚动到底部，整体加载层覆盖可见正文', async ({ page }, info) => {
   await prepareIsolatedSession(page)
   await page.goto('/tests/e2e/fixtures/overlay-loading-viewport.html')

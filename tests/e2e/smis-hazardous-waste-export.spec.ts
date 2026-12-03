@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import ExcelJS from 'exceljs'
+import { installDictionaryOptions } from './support/dictionary-options'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { mockApplicationMenus } from './support/menu-rpc'
 import { assertTableFocusContract } from './support/table-focus'
@@ -79,26 +80,28 @@ for (const scenario of [
           }))
         ]
       })
-      const dictionaries = [
-        { code: 'commonEnabledDisabledStatus', value: 'enabled', label: '启用' },
-        { code: 'smisHazardousWasteDocumentStatus', value: 'draft', label: '草稿' },
-        { code: 'smisMaterialUnit', value: 'kg', label: '千克' },
-        { code: 'smisHazardousWasteSafetyMeasure', value: 'sealed', label: '密闭贮存' },
-        { code: 'smisHazardousWasteCharacteristic', value: 'toxic', label: '有毒性' }
-      ].map((item) => ({
-        id: item.code,
-        value: item.value,
-        label: item.label,
-        status: '1',
-        sort: 1,
-        dict_type_table: { code: item.code, name: item.code }
-      }))
-      await page.route('**/rest/v1/sys_dictionary?*', (route) =>
-        route.fulfill({
-          headers: { 'content-range': '0-4/5', 'access-control-expose-headers': 'content-range' },
-          json: dictionaries
+      await installDictionaryOptions(page, {
+        commonEnabledDisabledStatus: [{ value: 'enabled', label: '启用' }],
+        smisHazardousWasteDocumentStatus: [{ value: 'draft', label: '草稿' }],
+        smisHazardousWasteSafetyMeasure: [{ value: 'sealed', label: '密闭贮存' }],
+        smisHazardousWasteCharacteristic: [{ value: 'toxic', label: '有毒性' }]
+      })
+      await page.route('**/rest/v1/rpc/material_unit_compatibility_options', (route) => {
+        const code = route.request().postDataJSON().p_source_code
+        return route.fulfill({
+          json:
+            code == null || code === 'smisMaterialUnit'
+              ? [
+                  {
+                    value: 'kg',
+                    label: '千克',
+                    sort: 1,
+                    dict_type_table: { code: 'smisMaterialUnit', name: '计量单位' }
+                  }
+                ]
+              : []
         })
-      )
+      })
       const category = {
         id: 'category-1',
         tenantId: tenant.id,
@@ -204,8 +207,11 @@ for (const scenario of [
             exact: true
           })
         ).toBeVisible()
-        if (scenario.kind !== 'document')
-          await expect(firstRow.getByRole('button', { name: '删除', exact: true })).toBeVisible()
+        if (scenario.kind !== 'document') {
+          await firstRow.getByRole('button', { name: '更多操作', exact: true }).press('Enter')
+          await expect(page.getByRole('menuitem', { name: '删除', exact: true })).toBeEnabled()
+          await page.keyboard.press('Escape')
+        }
         await assertTableFocusContract(
           page,
           testInfo,

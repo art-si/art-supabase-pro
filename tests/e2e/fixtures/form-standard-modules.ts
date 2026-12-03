@@ -7,6 +7,7 @@ import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
 import { useTenantScopeStore } from '@/store/modules/tenant-scope'
+import { dictionaryMap } from '../support/dictionary-item'
 import { useSettingStore } from '@/store/modules/setting'
 import { initializeTheme } from '@/hooks/core/useTheme'
 import { SystemThemeEnum } from '@/enums/app-enum'
@@ -952,11 +953,11 @@ if (ordinary) {
 }
 const scope = useTenantScopeStore(store)
 scope.tenantOptions = [
-  { id: tenantId, tenantCode: 'TEST', tenantName: '验收租户', builtinType: 'business' }
+  { id: tenantId, tenantCode: 'TEST', tenantName: '验收租户', builtinType: null }
 ]
 scope.scopeOwnerUserId = 'form-standard-test'
 scope.setTenantScope(tenantId)
-user.setDictMap(formStandardDictionaries)
+user.setDictMap(dictionaryMap(formStandardDictionaries))
 const settings = useSettingStore(store)
 const theme = params.get('theme') === 'dark' ? SystemThemeEnum.DARK : SystemThemeEnum.LIGHT
 settings.setGlobalTheme(theme, theme)

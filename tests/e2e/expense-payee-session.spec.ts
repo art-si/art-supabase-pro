@@ -9,7 +9,8 @@ for (const documentType of ['loan', 'reimbursement']) {
       page
     }, info) => {
       let delayed = 1
-      let release: (() => void) | undefined
+      let requestStarted = false
+      let resumeRequest: PromiseWithResolvers<void>
       await page.route('**/rest/v1/**', async (route) => {
         const url = new URL(route.request().url())
         const name = url.pathname.split('/').at(-1)
@@ -40,15 +41,15 @@ for (const documentType of ['loan', 'reimbursement']) {
           const employee =
             documentType === 'loan' ? input.p_borrower_employee_id : input.p_applicant_employee_id
           const index = employee.endsWith('1') ? 1 : 2
-          if (index === delayed)
-            await new Promise<void>((resolve) => {
-              release = resolve
-            })
-          if (index === delayed && failed)
-            return route.fulfill({
-              status: 503,
-              json: { code: 'P0001', message: '旧会话资料加载失败' }
-            })
+          if (index === delayed) {
+            requestStarted = true
+            await resumeRequest.promise
+            if (failed)
+              return route.fulfill({
+                status: 503,
+                json: { code: 'P0001', message: '旧会话资料加载失败' }
+              })
+          }
           return route.fulfill({
             json: [
               {
@@ -65,21 +66,22 @@ for (const documentType of ['loan', 'reimbursement']) {
       const theme = info.project.use.colorScheme === 'dark' ? 'dark' : 'light'
       for (const old of [1, 2]) {
         delayed = old
-        release = undefined
+        requestStarted = false
+        resumeRequest = Promise.withResolvers<void>()
         const current = old === 1 ? 2 : 1
         await page.goto(
           `/tests/e2e/fixtures/receivable-workspace.html?kind=expense_payee_editor&documentType=${documentType}&theme=${theme}`
         )
         await page.getByRole('button', { name: `编辑员工${old}收款`, exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '编辑收款明细', exact: true })
-        await expect.poll(() => Boolean(release)).toBe(true)
+        await expect.poll(() => requestStarted).toBe(true)
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
         await expect(dialog).toBeHidden()
         await page.getByRole('button', { name: `编辑员工${current}收款`, exact: true }).click()
         await expect(
           dialog.getByText(`验收收款人${current} · 验收银行 · 1234`, { exact: true })
         ).toBeVisible()
-        release?.()
+        resumeRequest.resolve()
         await page.waitForLoadState('networkidle')
         await expect(page.locator('.el-message')).toHaveCount(0)
         await expect(dialog).not.toContainText('旧会话资料加载失败')

@@ -15,6 +15,8 @@ import { pmisPlanPermissions } from '@pmis/views/components/business-permissions
 import PmisTaskEditorDialog, {
   type TaskEditorOpenData
 } from '@pmis/views/components/task-editor-dialog.vue'
+import { dictionaryMap } from '../support/dictionary-item'
+import { dictionaries } from './form-standard-wms-pmis-dictionaries'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -174,4 +176,5 @@ initializeTheme()
 useTheme().switchThemeStyles(theme)
 await router.push('/')
 await router.isReady()
+if (writeMode) user.setDictMap(dictionaryMap(dictionaries))
 app.mount('#app')

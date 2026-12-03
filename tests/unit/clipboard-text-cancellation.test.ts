@@ -130,17 +130,13 @@ test('an already aborted compatibility copy never creates selection DOM or execu
 test('aborting a pending native acknowledgement rejects its later success without fallback', async () => {
   const controller = new AbortController()
   const reason = new DOMException('Reopened preview', 'AbortError')
-  let finish = () => {
-    throw new Error('Native writer did not start')
-  }
+  const acknowledgement = Promise.withResolvers<void>()
   let writes = 0
   await withClipboardEnvironment(
     {
       writeText: () => {
         writes++
-        return new Promise<void>((resolve) => {
-          finish = resolve
-        })
+        return acknowledgement.promise
       }
     },
     async (fixture) => {
@@ -148,7 +144,7 @@ test('aborting a pending native acknowledgement rejects its later success withou
       const rejected = assert.rejects(pending, (cause: unknown) => cause === reason)
       assert.equal(writes, 1)
       controller.abort(reason)
-      finish()
+      acknowledgement.resolve()
       await rejected
       assert.equal(fixture.created, 0)
       assert.deepEqual(fixture.commands, [])

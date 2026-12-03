@@ -79,7 +79,7 @@ useUserStore(store).setUserInfo({
   tenant: {
     tenantCode: 'A',
     tenantName: '租户 A',
-    builtinType: isPlatformSuper ? 'platform' : 'business'
+    builtinType: isPlatformSuper ? 'platform' : null
   },
   platformSuper: isPlatformSuper
 } as Api.Auth.UserInfo)
@@ -97,7 +97,7 @@ scope.tenantOptions =
     ? []
     : [
         { id: tenantA, tenantCode: 'A', tenantName: '租户 A', builtinType: 'platform' },
-        { id: tenantB, tenantCode: 'B', tenantName: '租户 B', builtinType: 'business' }
+        { id: tenantB, tenantCode: 'B', tenantName: '租户 B', builtinType: null }
       ]
 scope.scopeOwnerUserId = 'smis-safety-write-tenant-test'
 scope.setTenantScope(initialScope)

@@ -6,6 +6,7 @@ import {
   buildSpecsFromMap,
   camelToSnake,
   convertKeysToSnake,
+  type Filters,
   type FilterValue,
   type Op
 } from '../../src/utils/supabase/filters'

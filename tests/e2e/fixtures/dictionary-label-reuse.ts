@@ -8,6 +8,7 @@ import Supplier from '@mdm/views/purchase-master/supplier/modules/supplier-detai
 import Service from '@hr/views/operations/self-service/modules/service-request-drawer.vue'
 import type { PurchaseSupplier } from '@mdm/api'
 import { getProcessRouteSequenceLabel } from '@mdm/domain/process-route-display'
+import { dictionaryItem } from '../support/dictionary-item'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -16,17 +17,17 @@ const userStore = useUserStore(store)
 userStore.setUserInfo({ userId: 'dictionary-test', tenantId: 'test-tenant', platformSuper: false })
 userStore.setDictMap({
   mdmProcessRouteSequenceType: [
-    { label: '配置的并行序列', value: 'parallel' },
-    { label: '', name: '备用序列名称', value: 'named' }
+    dictionaryItem('parallel', '配置的并行序列'),
+    dictionaryItem('named', '备用序列名称', '')
   ],
   labelContract: [
-    { label: '已配置标签', name: '备用名称', value: 'known' },
-    { label: '', name: '空标签名称', value: 'blank' },
-    { label: '零值标签', value: '0' }
+    dictionaryItem('known', '备用名称', '已配置标签'),
+    dictionaryItem('blank', '空标签名称', ''),
+    dictionaryItem('0', '零值标签')
   ],
-  supplierCategory: [{ label: '测试供应商类别', value: 'known' }],
-  hrServiceRequestStatus: [{ label: '测试工单状态', value: 'draft' }],
-  hrServicePriority: [{ label: '测试优先级', value: 'high' }]
+  supplierCategory: [dictionaryItem('known', '测试供应商类别')],
+  hrServiceRequestStatus: [dictionaryItem('draft', '测试工单状态')],
+  hrServicePriority: [dictionaryItem('high', '测试优先级')]
 })
 const supplier: PurchaseSupplier = {
   id: 'supplier-test',
@@ -106,8 +107,8 @@ const app = createApp({
             onClick: () =>
               userStore.setDictMap({
                 ...userStore.getDictMap,
-                mdmProcessRouteSequenceType: [{ label: '配置的标准序列', value: 'main' }],
-                labelContract: [{ label: '更新标签', value: 'known' }]
+                mdmProcessRouteSequenceType: [dictionaryItem('main', '配置的标准序列')],
+                labelContract: [dictionaryItem('known', '更新标签')]
               })
           },
           '更新字典标签'

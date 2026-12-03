@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { formStandardDictionaries } from './fixtures/form-standard-modules-data'
+import { dictionaryItem } from './support/dictionary-item'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 test.setTimeout(120_000)
@@ -26,7 +27,12 @@ test('合规延迟读取只回填当前操作，当前失败可以重新加载',
         dicts: { hrContractType: contractTypes }
       }
     },
-    { id: ids.a, contractTypes: formStandardDictionaries.hrContractType }
+    {
+      id: ids.a,
+      contractTypes: formStandardDictionaries.hrContractType.map(({ value, label }) =>
+        dictionaryItem(value, label)
+      )
+    }
   )
   const writes: string[] = []
   const errors: string[] = []

@@ -46,14 +46,14 @@
   &__stage {
     position: relative;
     display: grid;
-    grid-template-rows: 72px minmax(0, 1fr);
+    grid-template-rows: var(--command-screen-header-height, 72px) minmax(0, 1fr);
     width: 100%;
     min-width: 0;
     height: 100vh;
     padding: 0 24px;
 
     &.has-refresh-error {
-      grid-template-rows: 72px auto minmax(0, 1fr);
+      grid-template-rows: var(--command-screen-header-height, 72px) auto minmax(0, 1fr);
     }
   }
 
@@ -202,6 +202,7 @@
 
   & &__metric-rail {
     display: grid;
+    grid-template-columns: repeat(var(--command-screen-metric-count, 4), minmax(0, 1fr));
     gap: 12px;
     min-width: 0;
   }
@@ -476,10 +477,10 @@
 
   @media (height <= 850px) and (width > 1280px) {
     &__stage {
-      grid-template-rows: 62px minmax(0, 1fr);
+      grid-template-rows: var(--command-screen-header-height, 62px) minmax(0, 1fr);
 
       &.has-refresh-error {
-        grid-template-rows: 62px auto minmax(0, 1fr);
+        grid-template-rows: var(--command-screen-header-height, 62px) auto minmax(0, 1fr);
       }
     }
 
@@ -534,6 +535,14 @@
     & &__content {
       grid-template-rows: auto auto;
     }
+
+    & &__metric-rail {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+
+      > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
+    }
   }
 
   @media (width <= 640px) {
@@ -552,6 +561,12 @@
 
     & &__metric-content strong {
       font-size: 23px;
+    }
+
+    & &__metric-content > span,
+    & &__metric-content strong {
+      overflow-wrap: anywhere;
+      white-space: normal;
     }
   }
 }

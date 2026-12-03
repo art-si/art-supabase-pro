@@ -33,10 +33,17 @@
     isEmpty: false
   })
   const { rootRef, readScreenColor } = useScreenChartTheme()
+  const hasSecondary = computed(() => props.points.some((point) => point.secondary !== undefined))
   const chartSummary = computed(
     () =>
       `${props.primaryLabel}趋势：${props.points
-        .map((point) => `${point.label} ${point.primary}${props.unit}`)
+        .map((point) => {
+          const primary = `${point.label} ${point.primary}${props.unit}`
+          if (!hasSecondary.value) return primary
+          const secondary =
+            point.secondary === undefined ? '暂无数据' : `${point.secondary}${props.unit}`
+          return `${primary}，${props.secondaryLabel} ${secondary}`
+        })
         .join('，')}`
   )
 
@@ -46,6 +53,7 @@
       () => props.points,
       () => props.primaryLabel,
       () => props.secondaryLabel,
+      () => props.unit,
       () => props.variant
     ],
     generateOptions: (): EChartsOption => {
@@ -55,7 +63,6 @@
       const strong = readScreenColor('--screen-text-strong', '#f4f8ff')
       const muted = readScreenColor('--screen-text-muted', '#84a0b8')
       const gridLine = readScreenColor('--screen-chart-grid', 'rgba(120, 157, 187, 0.13)')
-      const hasSecondary = props.points.some((point) => point.secondary !== undefined)
       const isBar = props.variant === 'bar'
       const isStep = props.variant === 'step'
       const showArea = props.variant === 'area'
@@ -69,7 +76,9 @@
           itemWidth: 8,
           itemHeight: 3,
           textStyle: { color: muted, fontSize: 11 },
-          data: hasSecondary ? [props.primaryLabel, props.secondaryLabel] : [props.primaryLabel]
+          data: hasSecondary.value
+            ? [props.primaryLabel, props.secondaryLabel]
+            : [props.primaryLabel]
         },
         tooltip: {
           trigger: 'axis',
@@ -92,7 +101,7 @@
         },
         yAxis: {
           type: 'value',
-          minInterval: 1,
+          minInterval: props.unit === '元' ? 0.01 : 1,
           axisLine: { show: false },
           axisTick: { show: false },
           axisLabel: { color: muted, fontSize: 11 },
@@ -129,7 +138,7 @@
               : undefined,
             ...getAnimationConfig(100, 900)
           },
-          ...(hasSecondary
+          ...(hasSecondary.value
             ? [
                 {
                   name: props.secondaryLabel,
@@ -139,7 +148,7 @@
                   symbol: 'circle',
                   symbolSize: 4,
                   barMaxWidth: 14,
-                  data: props.points.map((point) => point.secondary ?? 0),
+                  data: props.points.map((point) => point.secondary ?? '-'),
                   lineStyle: { width: 1.5, color: danger },
                   itemStyle: { color: danger, borderRadius: isBar ? [4, 4, 0, 0] : 0 },
                   emphasis: { disabled: true },

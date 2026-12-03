@@ -1233,12 +1233,12 @@ for (const [feature, panes] of [
     page.on('pageerror', (error) => errors.push(error.message))
     const root = await open(page, feature)
     await expect(root.getByRole('tab')).toHaveCount(panes.length)
-    for (const pane of panes) {
+    for (const [index, pane] of panes.entries()) {
       await root.getByRole('tab', { name: pane, exact: true }).click()
       await expect(root.locator('.el-tab-pane:visible')).toHaveCount(1)
       await expect(root.locator('.el-tab-pane')).toHaveCount(panes.length)
       await page.screenshot({
-        path: info.outputPath(`${feature}-${panes.indexOf(pane)}-light.png`)
+        path: info.outputPath(`${feature}-${index}-light.png`)
       })
     }
     await page.setViewportSize({ width: 390, height: 844 })
@@ -1246,10 +1246,10 @@ for (const [feature, panes] of [
       document.documentElement.classList.add('dark')
       document.documentElement.dataset.boxMode = 'shadow-mode'
     })
-    for (const pane of panes) {
+    for (const [index, pane] of panes.entries()) {
       await root.getByRole('tab', { name: pane, exact: true }).click()
       expect(await root.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
-      await page.screenshot({ path: info.outputPath(`${feature}-${panes.indexOf(pane)}-dark.png`) })
+      await page.screenshot({ path: info.outputPath(`${feature}-${index}-dark.png`) })
     }
     await root.getByRole('button', { name: '关闭抽屉', exact: true }).click()
     await expect(root).not.toBeVisible()

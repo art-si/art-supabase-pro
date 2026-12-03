@@ -177,7 +177,7 @@ test('JavaScript snippet sends exact captured values and URL without executing e
     injected: false,
     fetch: async (receivedUrl: unknown, options: unknown) => {
       const request = toObjectRecord(options)
-      assert.equal(typeof request.body, 'string')
+      assert.ok(typeof request.body === 'string')
       calls.push({
         url: receivedUrl,
         method: request.method,

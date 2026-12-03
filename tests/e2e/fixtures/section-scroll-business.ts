@@ -1,4 +1,4 @@
-import { createApp, defineAsyncComponent, h, ref } from 'vue'
+import { createApp, defineAsyncComponent, h, ref, type Component } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import language from '@/locales'
 import { store } from '@/store'
@@ -6,6 +6,7 @@ import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
 import { useTenantScopeStore } from '@/store/modules/tenant-scope'
 import { useSettingStore } from '@/store/modules/setting'
+import { dictionaryItem } from '../support/dictionary-item'
 import { SystemThemeEnum } from '@/enums/app-enum'
 import { initializeTheme } from '@/hooks/core/useTheme'
 import { setupGlobDirectives } from '@/directives'
@@ -51,7 +52,7 @@ const pages = {
     import('../../../modules/art-supabase-fms/src/views/accounting/accounting-auxiliary/index.vue')
 }
 if (!Object.hasOwn(pages, mode)) throw new Error('Unknown scroll fixture')
-const target = defineAsyncComponent(pages[mode as keyof typeof pages])
+const target = defineAsyncComponent<Component>(pages[mode as keyof typeof pages])
 const selectedCenter = ref(''),
   selectedWorkshop = ref('shop-1'),
   saved = ref(0),
@@ -150,20 +151,16 @@ user.setUserInfo({
   platformSuper: false
 })
 user.setDictMap({
-  mesMoldRepairType: [{ label: '常规保养', value: 'repair-1', status: '1', sort: 1 }],
-  mesExecutionEventStatus: [{ label: '待处理', value: 'open', status: '1', sort: 1 }],
-  hrEmploymentStatus: [{ label: '在职', value: 'active', status: '1', sort: 1 }],
-  fmsAuxiliarySourceType: [{ label: '手工', value: 'manual', status: '1', sort: 1 }],
+  mesMoldRepairType: [{ ...dictionaryItem('repair-1', '常规保养'), sort: 1 }],
+  mesExecutionEventStatus: [{ ...dictionaryItem('open', '待处理'), sort: 1 }],
+  hrEmploymentStatus: [{ ...dictionaryItem('active', '在职'), sort: 1 }],
+  fmsAuxiliarySourceType: [{ ...dictionaryItem('manual', '手工'), sort: 1 }],
   vehicleOwnership: Array.from({ length: 35 }, (_, index) => ({
-    label: `车辆归属${String(index + 1).padStart(2, '0')}`,
-    value: `owner-${index + 1}`,
-    status: '1',
+    ...dictionaryItem(`owner-${index + 1}`, `车辆归属${String(index + 1).padStart(2, '0')}`),
     sort: index
   })),
-  vehicleType: [{ label: '验收车型', value: 'type-1', status: '1', sort: 1 }],
-  fmsPayableWriteoffRelation: [
-    { label: '应付核销付款', value: 'payable_payment', status: '1', sort: 1 }
-  ]
+  vehicleType: [{ ...dictionaryItem('type-1', '验收车型'), sort: 1 }],
+  fmsPayableWriteoffRelation: [{ ...dictionaryItem('payable_payment', '应付核销付款'), sort: 1 }]
 })
 useTenantScopeStore(store).selectedTenantId = '11111111-1111-4111-8111-111111111111'
 useMenuStore(store).setButtonList(
@@ -194,7 +191,7 @@ useMenuStore(store).setButtonList(
           )
         )
       : [])
-  ].map((name) => ({ name, path: '', type: 'button' }))
+  ].map((name) => ({ name, path: '', type: 'button' as const, meta: { title: name } }))
 )
 const theme = params.get('theme') === 'dark' ? SystemThemeEnum.DARK : SystemThemeEnum.LIGHT
 useSettingStore(store).setGlobalTheme(theme, theme)

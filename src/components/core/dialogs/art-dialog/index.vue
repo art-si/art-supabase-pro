@@ -193,8 +193,8 @@
   import { preventOverlayTabArrowScroll } from '@/utils/ui/overlay-tab-keyboard'
   import { handoffVerticalWheel } from '@/utils/ui/wheel-scroll'
   import {
-    artFormFocusKey,
-    createArtFormValidationFocusScope
+    createArtFormValidationFocusScope,
+    useArtFormOverlayFocus
   } from '@/components/core/forms/art-form/focus'
 
   defineOptions({
@@ -257,14 +257,6 @@
   const dialogRef = shallowRef<DialogInstance>()
   const scrollbarRef = shallowRef<ScrollbarInstance>()
   const contentRef = ref<HTMLElement>()
-  const formCount = ref(0)
-  const hadFormInSession = ref(false)
-  const isFocusMode = ref(false)
-  const wasFullscreenBeforeFocus = ref(false)
-  const focusButtonLabel = computed(() => {
-    const mode = formCount.value || hadFormInSession.value ? '专注填单' : '专注模式'
-    return `${isFocusMode.value ? '退出' : '进入'}${mode}`
-  })
 
   const getDefaultOptions = (): ArtDialogOptions<T> => ({
     title: props.title,
@@ -335,18 +327,6 @@
     }
   })
   const validationFocus = createArtFormValidationFocusScope(overlay.requestScope)
-
-  provide(artFormFocusKey, {
-    focusMode: readonly(isFocusMode),
-    captureValidationFocus: validationFocus.captureValidationFocus,
-    registerForm: () => {
-      formCount.value += 1
-      hadFormInSession.value = true
-      return () => {
-        formCount.value = Math.max(0, formCount.value - 1)
-      }
-    }
-  })
 
   provide(artOverlayRequestScopeKey, overlay.requestScope)
 
@@ -454,27 +434,13 @@
     setFullscreen(!isFullscreen.value)
   }
 
-  const setFocusMode = (value: boolean) => {
-    if (isFocusMode.value === value) return
-    if (value) {
-      wasFullscreenBeforeFocus.value = isFullscreen.value
-      isFocusMode.value = true
-      setFullscreen(true)
-    } else {
-      isFocusMode.value = false
-      setFullscreen(wasFullscreenBeforeFocus.value)
-    }
-    emit('focus-change', value)
-  }
-
-  const toggleFocusMode = () => setFocusMode(!isFocusMode.value)
-
-  watch(isFullscreen, (fullscreen) => {
-    if (!fullscreen && isFocusMode.value) {
-      isFocusMode.value = false
-      emit('focus-change', false)
-    }
-  })
+  const { isFocusMode, focusButtonLabel, setFocusMode, toggleFocusMode, resetFocusMode } =
+    useArtFormOverlayFocus(
+      isFullscreen,
+      setFullscreen,
+      (value) => emit('focus-change', value),
+      validationFocus.captureValidationFocus
+    )
 
   watch(
     () => props.loading,
@@ -583,12 +549,7 @@
   }
 
   const handleClosed = () => {
-    if (isFocusMode.value) {
-      isFocusMode.value = false
-      emit('focus-change', false)
-    }
-    wasFullscreenBeforeFocus.value = false
-    hadFormInSession.value = false
+    resetFocusMode()
     overlay.handleClosed()
     emit('closed')
   }
@@ -599,7 +560,7 @@
     confirmLoading: readonly(confirmLoading),
     data: readonly(openData) as Readonly<Ref<T>>,
     fullscreen: readonly(isFullscreen),
-    focusMode: readonly(isFocusMode),
+    focusMode: isFocusMode,
     options: readonly(options) as Readonly<Ref<ArtDialogOptions<T>>>,
     dialogRef: readonly(dialogRef),
     scrollbarRef: readonly(scrollbarRef),

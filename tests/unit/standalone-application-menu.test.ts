@@ -84,6 +84,25 @@ test('rebuilds authorized menu trees in sorted order without adding ungranted si
   assert.equal('children' in flat[0], false)
 })
 
+test('uses shipped Remix equivalents for retired icon names in saved menus', () => {
+  const savedIcons = ['ri:book-mark-line', 'ri:clipboard-check-line', 'ri:dashboard-line']
+  const flat = savedIcons.map((icon, idx) => ({
+    id: String(idx),
+    name: `Menu${idx}`,
+    path: `/menu-${idx}`,
+    meta: { title: `Menu ${idx}`, icon }
+  }))
+
+  assert.deepEqual(
+    buildApplicationMenuTree(flat).map((entry) => entry.meta.icon),
+    ['ri:book-marked-line', 'ri:task-line', 'ri:dashboard-line']
+  )
+  assert.deepEqual(
+    flat.map((entry) => entry.meta.icon),
+    savedIcons
+  )
+})
+
 test('keeps an absolute WMS URL when the menu is grouped under SCM', () => {
   const flat: AppRouteRecord[] = [
     {

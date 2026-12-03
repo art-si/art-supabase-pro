@@ -119,7 +119,8 @@ test('两条核销单凭证预览、失败重试和待配置反馈', async ({ pa
     await expect(dialog).toContainText('尚无可预览分录')
     if (index === 2)
       await dialog.screenshot({ path: info.outputPath('writeoff-voucher-pending.png') })
-    await dialog.getByRole('button', { name: '关闭此对话框' }).click()
+    await dialog.getByRole('button', { name: '关闭弹窗', exact: true }).click()
+    await expect(dialog).toBeHidden()
     await row.getByRole('button', { name: '生成凭证', exact: true }).click()
     await expect(page.locator('.el-message--warning').last()).toContainText(
       `核销规则待配置：voucher-${index}`

@@ -276,6 +276,12 @@
     "goLogin": "返回登录"
   },
   "menus": {
+    "examples": {
+      "permission": {
+        "buttonAuth": "按钮权限",
+        "pageVisibility": "页面可见性"
+      }
+    },
     "login": {
       "title": "登录"
     },

@@ -57,7 +57,7 @@ test('reference labels omit absent names and codes without changing identity or 
     { id: 3, name: '  原始名称  ', code: '' }
   ]
   const before = structuredClone(references)
-  assert.deepEqual(references.map(toNameCodeOption), [
+  assert.deepEqual(references.map(toNameCodeOption<string | number>), [
     { label: '白班 · DAY', value: 'shift-a' },
     { label: '未编码班次', value: 0 },
     { label: 'NIGHT', value: 1 },

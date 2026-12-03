@@ -23,6 +23,7 @@ test('compact production URLs preserve every lazy-capability budget boundary', (
   for (const name of [
     'monaco',
     'exceljs.bare.min',
+    'xlsx-export',
     'pdf.worker',
     'pdf',
     'charts',
@@ -46,10 +47,23 @@ test('compact production URLs preserve every lazy-capability budget boundary', (
   }
 })
 
+test('Mermaid layout engines retain a lazy filename without hiding mixed application chunks', () => {
+  const engine = 'C:\\work\\node_modules\\@file-viewer\\capability-mermaid\\dist\\engine.js'
+  const layout = '/app/node_modules/@file-viewer/capability-mermaid/dist/elk.js'
+  const output = platformChunkFileName({ name: 'layout', moduleIds: [engine, layout] })
+  assert.equal(isLazyCapabilityAsset(output), true)
+  assert.equal(shouldPreloadHtmlDependency(output), false)
+  assert.equal(
+    platformChunkFileName({ name: 'workbench', moduleIds: [layout, '/app/src/workbench.vue'] }),
+    'assets/[hash].js'
+  )
+})
+
 test('heavy capabilities remain outside ordinary application chunk budgets', () => {
   for (const asset of [
     'assets/3d-runtime.123.js',
     'assets/exceljs.123.js',
+    'assets/xlsx-export.123.js',
     'assets/file-viewer.123.js',
     'assets/monaco.123.js',
     'assets/local-ocr.123.js'

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
-test.use({ storageState: { cookies: [], origins: [] } })
+test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 })
 test.setTimeout(300_000)
 
 const tenantId = '11111111-1111-4111-8111-111111111111'
@@ -207,7 +207,13 @@ test('客户内嵌电子合同在当前页打开详情且不改客户路由', as
   expect(mock.detailRequests()).toBe(1)
 })
 
-test('两条电子合同可预览、编辑结算约定并提交审批', async ({ page }) => {
+async function openRowActions(row: Locator, hasTouch: boolean) {
+  const trigger = row.getByRole('button', { name: '更多操作', exact: true })
+  if (hasTouch) await trigger.click()
+  else await trigger.hover()
+}
+
+test('两条电子合同可预览、编辑结算约定并提交审批', async ({ page, hasTouch }, testInfo) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const mock = await openFixture(page)
@@ -228,7 +234,10 @@ test('两条电子合同可预览、编辑结算约定并提交审批', async ({
   await expect(page.getByText('编辑电子合同')).toBeVisible()
   await expect(page.getByText('11 月 15 日')).toBeVisible()
   await expect(page.getByText('按月', { exact: true })).toBeVisible()
-  await page.screenshot({ path: '.artifacts/electronic-contract-edit.png', fullPage: true })
+  await page.screenshot({
+    path: testInfo.outputPath('electronic-contract-edit.png'),
+    fullPage: true
+  })
   await page
     .locator('.el-form-item')
     .filter({ hasText: '账期（天）' })
@@ -242,19 +251,19 @@ test('两条电子合同可预览、编辑结算约定并提交审批', async ({
     payment_term_days: 60,
     tax_rate: 0.09
   })
-  await firstRow.getByRole('button', { name: '更多操作' }).hover()
+  await openRowActions(firstRow, hasTouch)
   await page.getByText('提交审批', { exact: true }).click()
   await expect.poll(mock.wasSubmitted).toBe(true)
   await expect(firstRow.getByRole('button', { name: '编辑' })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
-test('已通过审批的第二条合同可完成手写签署并预览签署信息', async ({ page }) => {
+test('已通过审批的第二条合同可完成手写签署并预览签署信息', async ({ page, hasTouch }, testInfo) => {
   const mock = await openFixture(page)
   const secondRow = page.locator('.el-table__row').filter({ hasText: '季度城市配送合同' })
   await expect(secondRow).toBeVisible()
   await expect(secondRow.getByRole('button', { name: '编辑' })).toHaveCount(0)
-  await secondRow.getByRole('button', { name: '更多操作' }).hover()
+  await openRowActions(secondRow, hasTouch)
   await page.getByText('签署合同', { exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('canvas')).toHaveCount(2)
@@ -301,10 +310,10 @@ test('已通过审批的第二条合同可完成手写签署并预览签署信�
       .toBeGreaterThan(0)
   }
   await page.getByText('签署日期：2026-11-04', { exact: true }).last().scrollIntoViewIfNeeded()
-  await dialog.screenshot({ path: '.artifacts/electronic-contract-signed-footer.png' })
+  await dialog.screenshot({ path: testInfo.outputPath('electronic-contract-signed-footer.png') })
 })
 
-test('仅查看权限隐藏写入动作，窄屏长内容无页面横向溢出', async ({ page }) => {
+test('仅查看权限隐藏写入动作，窄屏长内容无页面横向溢出', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1024, height: 768 })
   await openFixture(page, true)
   await expect(page.getByText('季度城市配送合同')).toBeVisible()
@@ -315,12 +324,18 @@ test('仅查看权限隐藏写入动作，窄屏长内容无页面横向溢出',
     inner: innerWidth
   }))
   expect(width.scroll).toBeLessThanOrEqual(width.inner)
-  await page.screenshot({ path: '.artifacts/electronic-contract-limited-1024.png', fullPage: true })
+  await page.screenshot({
+    path: testInfo.outputPath('electronic-contract-limited-1024.png'),
+    fullPage: true
+  })
   await page.getByRole('switch', { name: '进入专注模式', exact: true }).locator('..').click()
   await expect(page.locator('.art-table-query')).toHaveClass(/is-focus-mode/)
   await expect(page.getByText('月度干线运输合同')).toBeVisible()
   await expect(page.getByText('电子合同', { exact: true })).toBeHidden()
-  await page.screenshot({ path: '.artifacts/electronic-contract-focus-1024.png', fullPage: true })
+  await page.screenshot({
+    path: testInfo.outputPath('electronic-contract-focus-1024.png'),
+    fullPage: true
+  })
   await page.getByRole('button', { name: '退出专注模式', exact: true }).click()
   await expect(page.locator('.art-table-query')).not.toHaveClass(/is-focus-mode/)
   await page.getByRole('switch', { name: '进入专注模式', exact: true }).locator('..').click()

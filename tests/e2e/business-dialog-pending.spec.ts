@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { dictionaryItem } from './support/dictionary-item'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { assertAppearance, prepareAppearance } from './support/appearance'
 import { captureBusinessEvidence } from './support/capture-business-evidence'
@@ -19,18 +20,18 @@ const groupId = '66666666-6666-4666-8666-666666666666'
 const categoryId = '77777777-7777-4777-8777-777777777777'
 const departmentId = '88888888-8888-4888-8888-888888888888'
 const dictionaries = {
-  sex: [{ label: '未知', value: 'unknown', status: '1' }],
-  mdmCurrency: [{ label: '人民币', value: 'CNY', status: '1' }],
-  pmisRepairUrgency: [{ label: '普通', value: 'normal', status: '1' }],
-  pmisRepairStatus: [{ label: '已报修', value: 'reported', status: '1' }],
-  supplierCategory: [{ label: '物料供应商', value: 'material', status: '1' }],
-  supplierType: [{ label: '普通供应商', value: 'general', status: '1' }],
-  enterpriseNature: [{ label: '民营企业', value: 'private', status: '1' }],
-  supplierIndustry: [{ label: '制造业', value: 'manufacturing', status: '1' }],
-  commonEnabledStatus: [{ label: '启用', value: 'enabled', status: '1' }],
-  mdmEquipmentOperationStatus: [{ label: '正常', value: 'normal', status: '1' }],
-  commonEnabledDisabledStatus: [{ label: '启用', value: 'enabled', status: '1' }],
-  scmExpenseTagStyle: [{ label: '朴素', value: 'plain', status: '1' }]
+  sex: [dictionaryItem('unknown', '未知')],
+  mdmCurrency: [dictionaryItem('CNY', '人民币')],
+  pmisRepairUrgency: [dictionaryItem('normal', '普通')],
+  pmisRepairStatus: [dictionaryItem('reported', '已报修')],
+  supplierCategory: [dictionaryItem('material', '物料供应商')],
+  supplierType: [dictionaryItem('general', '普通供应商')],
+  enterpriseNature: [dictionaryItem('private', '民营企业')],
+  supplierIndustry: [dictionaryItem('manufacturing', '制造业')],
+  commonEnabledStatus: [dictionaryItem('enabled', '启用')],
+  mdmEquipmentOperationStatus: [dictionaryItem('normal', '正常')],
+  commonEnabledDisabledStatus: [dictionaryItem('enabled', '启用')],
+  scmExpenseTagStyle: [dictionaryItem('plain', '朴素')]
 }
 const scenarios = [
   {

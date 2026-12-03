@@ -214,7 +214,7 @@ const app = createApp({
                   onClick: () => {
                     scope.setTenantScope(mode === 'tenant-b' ? tenantB : tenantA)
                     // Copy/reference edit the newly returned record; RPC creation is verified by database tests.
-                    const extensionValues =
+                    const extensionValues: WorkOrderExtensionValues =
                       mode === 'manual'
                         ? {
                             core: '77777777-7777-4777-8777-777777777777',
@@ -268,7 +268,7 @@ scope.tenantOptions = tenantOptions.map((option) => ({
   id: option.value,
   tenantCode: option.value === tenantA ? 'A' : 'B',
   tenantName: option.label,
-  builtinType: option.value === tenantA ? 'platform' : 'business'
+  builtinType: option.value === tenantA ? 'platform' : null
 }))
 scope.scopeOwnerUserId = 'work-order-bom-test'
 scope.setTenantScope(tenantA)

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { prepareIsolatedSession } from './support/isolated-session'
+import { dictionaryItem } from './support/dictionary-item'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 test.setTimeout(120_000)
@@ -410,7 +411,7 @@ async function openScenario(page: Page, scenario: Scenario, mutations: Record<st
         'waybill_cost:confirmed',
         'draft',
         'credit'
-      ].map((value, sort) => ({ id: value, label: value, value, sort }))
+      ].map((value, sort) => ({ ...dictionaryItem(value, value), id: value, sort }))
     ])
   )
   await page.addInitScript(
@@ -589,8 +590,8 @@ test('银行对账流水跨页校验使用红框与红星，余额一致后真�
       args: [],
       dicts: {
         fmsFundLedgerDirection: [
-          { label: '流入', value: 'inflow' },
-          { label: '流出', value: 'outflow' }
+          dictionaryItem('inflow', '流入'),
+          dictionaryItem('outflow', '流出')
         ]
       }
     }
@@ -677,7 +678,7 @@ for (const formula of [false, true])
       },
       {
         args: [item, [source], subjects, true],
-        dicts: { fmsStatementMappingDirection: [{ label: '借方净额', value: 'net_debit' }] }
+        dicts: { fmsStatementMappingDirection: [dictionaryItem('net_debit', '借方净额')] }
       }
     )
     await page.goto(

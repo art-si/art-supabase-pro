@@ -1,4 +1,5 @@
 import { computed, reactive, type Ref } from 'vue'
+import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
 import type { DictMap } from '@/types/store'
 import type { AiPlannerCapabilities, AiPlannerState } from '@/types/ai-project-planner'
 import {
@@ -23,15 +24,15 @@ interface UseProjectPlannerViewOptions {
 
 export function useProjectPlannerView(options: UseProjectPlannerViewOptions) {
   const filters = reactive<ProjectPlannerFilters>(createProjectPlannerFilters())
-  const categoryOptions = computed(() => options.dictMap.value.aiSuggestionCategory ?? [])
+  const categoryOptions = useDictionaryOptions('aiSuggestionCategory')
+  const effortOptions = useDictionaryOptions('aiSuggestionEffort')
+  const statusOptions = useDictionaryOptions('aiSuggestionStatus')
   const effortFilterOptions = computed(() =>
-    (options.dictMap.value.aiSuggestionEffort ?? []).filter((option) => option.value !== 'mixed')
+    effortOptions.filter((option) => option.value !== 'mixed')
   )
   const statusFilterOptions = computed(() => [
     { label: '全部', value: 'all' },
-    ...(options.dictMap.value.aiSuggestionStatus ?? [])
-      .filter((item) => item.value !== 'expired')
-      .map((item) => ({ label: String(item.label), value: String(item.value) }))
+    ...statusOptions.filter((item) => item.value !== 'expired')
   ])
   const batchView = computed(() => createProjectPlannerBatchView(options.state, filters.batchId))
   const filteredSuggestions = computed(() =>
@@ -81,6 +82,7 @@ export function useProjectPlannerView(options: UseProjectPlannerViewOptions) {
     batchOptions: computed(() => batchView.value.batchOptions),
     categoryOptions,
     effortFilterOptions,
+    effortOptions,
     filteredSuggestions,
     filters,
     hasActiveFilters,

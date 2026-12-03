@@ -21,11 +21,17 @@ overrides:
   'shpjs@6.2.0>proj4': 2.22.0
   '@ljheee/xmind-parser>@xmldom/xmldom': 0.9.12
   '@fast-csv/parse@4.3.1': 4.3.6
-  'brace-expansion@1.1.16': 1.1.18
-  'dompurify@3.2.7': 3.4.16
+  'brace-expansion@1.1.16': 1.1.21
+  'dompurify@>=3 <3.4.17': 3.5.0
+  'fast-xml-parser@>=5 <5.12.1': 5.12.1
+  'source-map-js@>=1 <1.2.2': 1.2.3
+  'ws@>=8 <8.23.0': 8.23.1
   'fast-csv@4.3.1': 4.3.6
   'nanoid@3.3.16': 3.3.18
   'postcss@<8.5.29': 8.5.29
   'exceljs>uuid': 11.1.1
+  'minimatch@>=10 <11.0.8': 11.0.10
 patchedDependencies:
   element-plus@2.14.7: patches/element-plus@2.14.7.patch
+  # ExcelJS 4.x only reads embedded images with alphanumeric media filenames.
+  write-excel-file@4.1.1: patches/write-excel-file@4.1.1.patch

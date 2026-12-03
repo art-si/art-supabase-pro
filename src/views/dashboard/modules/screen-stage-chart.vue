@@ -145,7 +145,56 @@
 
   @media (width <= 640px) {
     .screen-stage-chart {
-      min-width: 560px;
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+
+      &__item {
+        display: grid;
+        grid-template:
+          'step label value' auto
+          'step caption value' auto
+          'step track value' auto / 22px minmax(0, 1fr) auto;
+        gap: 2px 8px;
+        align-content: center;
+        padding: 6px 0;
+        border-right: 0;
+
+        &::before {
+          display: none;
+        }
+
+        + .screen-stage-chart__item {
+          border-top: 1px solid var(--screen-line);
+        }
+      }
+
+      &__step {
+        grid-area: step;
+        align-self: center;
+        margin: 0;
+      }
+
+      &__label {
+        grid-area: label;
+        margin: 0;
+      }
+
+      small {
+        grid-area: caption;
+        margin: 0;
+        white-space: normal;
+      }
+
+      strong {
+        grid-area: value;
+        align-self: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      i {
+        grid-area: track;
+        margin-top: 2px;
+      }
     }
   }
 </style>

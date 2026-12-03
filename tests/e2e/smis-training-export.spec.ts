@@ -6,6 +6,7 @@ import { mockApplicationMenus } from './support/menu-rpc'
 import { assertTableFocusContract } from './support/table-focus'
 
 test.use({ storageState: { cookies: [], origins: [] } })
+test.describe.configure({ timeout: 180_000 })
 
 for (const scenario of [
   {
@@ -29,7 +30,6 @@ for (const scenario of [
 ] as const) {
   for (const mode of ['complete', 'filtered', 'incomplete', 'tenant_change']) {
     test(`${scenario.title}分页导出 ${mode}`, async ({ page }) => {
-      test.setTimeout(180_000)
       test.skip(
         mode === 'tenant_change' && (page.viewportSize()?.width ?? 1440) < 1024,
         '租户切换入口在桌面布局展示，此交互用桌面项目验证'
@@ -113,13 +113,19 @@ for (const scenario of [
       }))
       const requests: Array<{ p_from: number; p_to: number; [key: string]: unknown }> = []
       let releaseExport: (() => void) | undefined
+      let pendingExportError: string | undefined
       await page.route(`**/rest/v1/rpc/${scenario.rpc}`, async (route) => {
         const params: (typeof requests)[number] = route.request().postDataJSON()
         requests.push(params)
-        if (mode === 'tenant_change' && params.p_from === 0 && params.p_to === 499)
+        if (mode === 'tenant_change' && params.p_from === 0 && params.p_to === 499) {
           await new Promise<void>((resolve) => {
             releaseExport = resolve
           })
+          if (pendingExportError) {
+            await route.fulfill({ status: 400, json: { message: pendingExportError } })
+            return
+          }
+        }
         await route.fulfill({
           json: {
             records:
@@ -158,24 +164,70 @@ for (const scenario of [
       if (mode === 'tenant_change') {
         const downloads: string[] = []
         page.on('download', (download) => downloads.push(download.suggestedFilename()))
+        const scopeNotice = page.getByText('租户范围已变化，请刷新后重试', { exact: true })
+        const finishPendingExport = async () => {
+          if (!releaseExport) throw new Error('导出请求尚未开始')
+          const response = page.waitForResponse(
+            (candidate) =>
+              candidate.url().endsWith(`/rpc/${scenario.rpc}`) &&
+              candidate.request().postDataJSON()?.p_to === 499
+          )
+          releaseExport()
+          releaseExport = undefined
+          await (await response).finished()
+          await expect(button).toBeEnabled()
+        }
         await button.click()
         await expect.poll(() => Boolean(releaseExport)).toBe(true)
         await page.getByRole('button', { name: '当前租户范围：全部租户', exact: true }).click()
-        await page.getByRole('menuitem').filter({ hasText: '另一测试租户' }).click()
+        await Promise.all([
+          expect(scopeNotice).toHaveCount(1),
+          expect(scopeNotice).toBeVisible(),
+          page.getByRole('menuitem').filter({ hasText: '另一测试租户' }).click()
+        ])
+        await page.screenshot({ path: test.info().outputPath('tenant-export-cancelled.png') })
         await expect(
           page.getByRole('button', { name: '当前租户范围：另一测试租户', exact: true })
         ).toBeVisible()
-        if (!releaseExport) throw new Error('导出请求尚未开始')
-        releaseExport()
-        await expect(page.getByText('租户范围已变化，请刷新后重试', { exact: true })).toBeVisible()
+        await finishPendingExport()
         expect(
           requests
             .filter((request) => request.p_to - request.p_from === 499)
             .map((request) => request.p_from)
         ).toEqual([0])
         expect(downloads).toEqual([])
-        await expect(button).toBeEnabled()
-        await page.screenshot({ path: test.info().outputPath('tenant-export-cancelled.png') })
+        if (scenario.name === 'SmisSafetyTrainingPlan') {
+          await expect(scopeNotice).toHaveCount(0)
+          pendingExportError = '上个范围的导出错误'
+          requests.length = 0
+          await button.click()
+          await expect.poll(() => Boolean(releaseExport)).toBe(true)
+          await page.goto(`#${path}?tab=plan`)
+          await expect(page).toHaveURL(/tab=plan$/)
+          await page
+            .getByRole('button', { name: '当前租户范围：另一测试租户', exact: true })
+            .click()
+          await page.getByRole('menuitem').filter({ hasText: '全部租户' }).click()
+          await expect(
+            page.getByRole('button', { name: '当前租户范围：全部租户', exact: true })
+          ).toBeVisible()
+          expect(await scopeNotice.count()).toBe(0)
+          await finishPendingExport()
+          expect(await page.getByText('上个范围的导出错误', { exact: true }).count()).toBe(0)
+          expect(await scopeNotice.count()).toBe(0)
+          expect(requests.filter((request) => request.p_to - request.p_from === 499)).toHaveLength(
+            1
+          )
+          expect(downloads).toEqual([])
+          pendingExportError = '培训导出暂时不可用'
+          await button.click()
+          await expect.poll(() => Boolean(releaseExport)).toBe(true)
+          await Promise.all([
+            expect(page.getByText(pendingExportError, { exact: true })).toHaveCount(1),
+            finishPendingExport()
+          ])
+          expect(downloads).toEqual([])
+        }
         return
       }
       if (mode === 'incomplete') {

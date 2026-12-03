@@ -4,6 +4,7 @@ import path from 'node:path'
 import { normalizePath, type Plugin } from 'vite'
 
 const HANGUL_CFB_DYNAMIC_IMPORT = "const CFB = await import('cfb');"
+const PDF_WORKER_PATH = './vendor/pdfjs/legacy/build/pdf.worker.mjs'
 
 const DOCUMENT_PARSERS = [
   {
@@ -41,14 +42,19 @@ export function matchFileViewerIworkParser(id: string): boolean {
 
 export function createFileViewerParserWorkersPlugin(packageRequire: NodeJS.Require): Plugin {
   const presetRequire = createRequire(packageRequire.resolve('@file-viewer/preset-all'))
+  const pdfManifest = presetRequire.resolve('@file-viewer/renderer-pdf/package.json')
+  const pdfRenderer =
+    JSON.parse(readFileSync(pdfManifest, 'utf8')).version === '3.3.3'
+      ? normalizePath(path.join(path.dirname(pdfManifest), 'dist/pdf.js'))
+      : undefined
   const renderers = DOCUMENT_PARSERS.flatMap((config) => {
     const packageName = `@file-viewer/renderer-${config.format}`
     const rendererManifest = presetRequire.resolve(`${packageName}/package.json`)
     const rendererVersion: { version?: unknown } = JSON.parse(
       readFileSync(rendererManifest, 'utf8')
     )
-    // These internal source paths and message contracts were verified in 3.1.2.
-    if (rendererVersion.version !== '3.1.2') return []
+    // These internal source paths and message contracts were verified in 3.3.3.
+    if (rendererVersion.version !== '3.3.3') return []
 
     const parserEntry = `${packageName}/parser`
     const bundledParser = normalizePath(presetRequire.resolve(parserEntry))
@@ -97,6 +103,15 @@ export function createFileViewerParserWorkersPlugin(packageRequire: NodeJS.Requi
       }
     },
     transform(code, id) {
+      const pdfImport = `import('${PDF_WORKER_PATH}')`
+      if (normalizePath(id) === pdfRenderer && code.includes(pdfImport)) {
+        // The SDK's fallback imports the very same module its real Worker runs.
+        // Let Vite resolve the deployment base for both modes, including relative builds.
+        return {
+          code: `import pdfWorkerUrl from '${PDF_WORKER_PATH}?url';\n${code.replace(pdfImport, 'import(/* @vite-ignore */ pdfWorkerUrl)')}`,
+          map: null
+        }
+      }
       const hangul = renderers.find(({ format }) => format === 'hangul')
       if (normalizePath(id) !== hangul?.parser || !code.includes(HANGUL_CFB_DYNAMIC_IMPORT)) return
       // Vite's dynamic-import preload helper accesses document. Bind the same CFB

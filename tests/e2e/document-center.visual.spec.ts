@@ -405,6 +405,12 @@ for (const scenario of [
     const child = node(archivedCategory.categoryName)
     await expect(child).toBeVisible()
     if (!library) await expect(child).toContainText('已停用')
+    const narrowLibrary = library && (page.viewportSize()?.width ?? 1440) <= 760
+    if (narrowLibrary) {
+      await child.scrollIntoViewIfNeeded()
+      await expect(child).toBeInViewport()
+      await navigator.screenshot({ path: info.outputPath('library-category-tree-390.png') })
+    }
 
     const initialRequests = requests.length
     await parent.press('ArrowLeft')
@@ -422,6 +428,12 @@ for (const scenario of [
     await expect(workspace.getByText(archivedTitle, { exact: true })).toBeVisible()
     await expect(workspace.getByText(currentTitle, { exact: true })).toHaveCount(0)
     await expect(child).toBeFocused()
+    if (narrowLibrary) {
+      const result = workspace.getByRole('link', { name: archivedTitle, exact: true })
+      await result.scrollIntoViewIfNeeded()
+      await expect(result).toBeInViewport()
+      await page.screenshot({ path: info.outputPath('library-filtered-document-390.png') })
+    }
     await parent.press('Space')
     await expect.poll(() => requests.at(-1)).toEqual([parentCategory.id, scenario.context[1]])
     await expect(workspace.getByText(currentTitle, { exact: true })).toBeVisible()

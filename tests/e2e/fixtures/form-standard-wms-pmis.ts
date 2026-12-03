@@ -8,6 +8,7 @@ import { initializeTheme } from '@/hooks/core/useTheme'
 import { setupGlobDirectives } from '@/directives'
 import Fixture from './form-standard-wms-pmis.vue'
 import { dictionaries } from './form-standard-wms-pmis-dictionaries'
+import { dictionaryMap } from '../support/dictionary-item'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -33,7 +34,7 @@ scope.tenantOptions = [
 ]
 scope.scopeOwnerUserId = 'form-standard-test'
 scope.setTenantScope('11111111-1111-4111-8111-111111111111')
-user.setDictMap(dictionaries)
+user.setDictMap(dictionaryMap(dictionaries))
 await router.push('/')
 await router.isReady()
 app.mount('#app')

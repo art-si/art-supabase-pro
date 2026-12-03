@@ -1,3 +1,10 @@
+export function getMediaKindFromMime(mimeType?: string): 'image' | 'video' | 'audio' | undefined {
+  const type = mimeType?.toLowerCase()
+  if (type?.startsWith('image/')) return 'image'
+  if (type?.startsWith('video/')) return 'video'
+  if (type?.startsWith('audio/')) return 'audio'
+}
+
 export function isAcceptedFileType(file: Pick<File, 'name' | 'type'>, accept: string): boolean {
   const acceptedTypes = accept
     .split(',')

@@ -160,7 +160,7 @@ test('unauthorized and weak-password attempts never create an account', async ()
     throw new AccountAdminError('42501', '无管理权限', 403)
   }
   assert.equal((await handler(post(creation))).status, 403)
-  assert.deepEqual(calls, [])
+  assert.equal(calls.length, 0)
   services.authorize = async () => {
     calls.push('authorize')
   }

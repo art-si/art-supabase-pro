@@ -28,7 +28,7 @@ function resolveRtfPackage(root: string) {
   const codepageManifest = rtfRequire.resolve('codepage/package.json')
 
   if (
-    readPackageVersion(capabilityManifest) !== '3.1.2' ||
+    readPackageVersion(capabilityManifest) !== '3.3.3' ||
     readPackageVersion(rtfManifest) !== '3.0.9' ||
     readPackageVersion(codepageManifest) !== '1.15.0'
   ) {

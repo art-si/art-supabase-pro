@@ -6,6 +6,7 @@ import { setupGlobDirectives } from '@/directives'
 import language from '@/locales'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useSettingStore } from '@/store/modules/setting'
 import { initializeTheme } from '@/hooks/core/useTheme'
 import { SystemThemeEnum } from '@/enums/app-enum'
@@ -71,7 +72,7 @@ useUserStore(store).setUserInfo({
 })
 const settings = useSettingStore(store)
 useUserStore(store).setDictMap({
-  tmsCustomerLevel: [{ label: '验收重点客户', value: 'key', tagType: 'primary' }]
+  tmsCustomerLevel: [{ ...dictionaryItem('key', '验收重点客户'), tagType: 'primary' }]
 })
 const theme = params.get('theme') === 'dark' ? SystemThemeEnum.DARK : SystemThemeEnum.LIGHT
 settings.setGlobalTheme(theme, theme)

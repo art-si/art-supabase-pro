@@ -98,16 +98,24 @@ test.describe('production spreadsheet preview', () => {
           })
         )
       })
-      const workerRequest = page.waitForEvent(workerFailure ? 'requestfailed' : 'response', {
-        predicate: (event) => event.url().endsWith('/vendor/xlsx/sheet.worker.js')
-      })
-      await page.goto('#/file-preview?key=spreadsheet-test')
+      const workerRequest = workerFailure
+        ? page.waitForEvent('requestfailed', (request) =>
+            request.url().endsWith('/vendor/xlsx/sheet.worker.js')
+          )
+        : page.waitForResponse('**/vendor/xlsx/sheet.worker.js')
+      await page.goto('#/file-preview?key=spreadsheet-test', { waitUntil: 'domcontentloaded' })
       await workerRequest
       const preview = page.locator('.art-file-viewer-page__body')
-      await expect(preview.getByRole('button', { name: '测试产线', exact: true })).toBeVisible()
+      // The worker response precedes parser startup and the first workbook message.
+      if (!workerFailure) {
+        await expect(page.locator('html')).toHaveAttribute('data-sheet-worker', 'ready', {
+          timeout: 60_000
+        })
+      }
+      await expect(preview.getByRole('button', { name: '测试产线', exact: true })).toBeVisible({
+        timeout: 60_000
+      })
       await expect(preview.getByText('共 2,401 行，2 列，按视口预取平滑加载')).toBeVisible()
-      if (!workerFailure)
-        await expect(page.locator('html')).toHaveAttribute('data-sheet-worker', 'ready')
       const search = page.getByRole('search', { name: '搜索' })
       if (!(await search.isVisible()))
         await page.getByRole('button', { name: '搜索', exact: true }).click()

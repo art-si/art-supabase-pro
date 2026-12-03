@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { prepareIsolatedSession } from './support/isolated-session'
 import { mockApplicationMenus } from './support/menu-rpc'
+import { createRequestGate } from './support/request-gate'
 
 async function openWorkCenter(page: Page) {
   // Browser-only route/permission fixtures; never grant privileges in the database.
@@ -40,6 +42,78 @@ async function openWorkCenter(page: Page) {
   await mockApplicationMenus(page, { platform: flat, mdm: flat })
   await page.goto('#/mdm/production/work-center', { waitUntil: 'domcontentloaded' })
 }
+
+test.describe('工作中心列表人员查询', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('筛选后旧的人员查询不会覆盖当前工作中心', async ({ page }) => {
+    test.setTimeout(180_000)
+    const tenant = await prepareIsolatedSession(page, { platformSuper: false })
+    const oldPerson = '00000000-0000-4000-8000-000000000101'
+    const currentPerson = '00000000-0000-4000-8000-000000000102'
+    const initialRead = createRequestGate()
+    const headers = { 'content-range': '0-0/1', 'access-control-expose-headers': 'content-range' }
+    await page.route('**/rest/v1/mdm_work_center?*', (route) => {
+      const filtered = new URL(route.request().url()).searchParams.get('or')?.includes('CENTER-B')
+      return route.fulfill({
+        headers,
+        json: [
+          {
+            id: filtered ? 'center-b' : 'center-a',
+            tenant_id: tenant.id,
+            code: filtered ? 'CENTER-B' : 'CENTER-A',
+            name: filtered ? '当前工作中心' : '原工作中心',
+            personnel_mode: '指定人员',
+            person_ids: [filtered ? currentPerson : oldPerson],
+            policy: {}
+          }
+        ]
+      })
+    })
+    await page.route('**/rest/v1/rpc/mdm_work_center_people?*', async (route) => {
+      const old = new URL(route.request().url()).searchParams.get('id')?.includes(oldPerson)
+      if (old) await initialRead.wait()
+      await route.fulfill({
+        headers,
+        json: [
+          {
+            id: old ? oldPerson : currentPerson,
+            tenant_id: tenant.id,
+            name: old ? '原人员' : '当前人员',
+            employee_no: old ? 'STAFF-A' : 'STAFF-B',
+            enabled: true
+          }
+        ]
+      })
+    })
+    try {
+      await openWorkCenter(page)
+      await initialRead.received
+      await page.getByPlaceholder('编号 / 名称').fill('CENTER-B')
+      await page.getByRole('button', { name: '查询', exact: true }).click()
+      const currentRow = page.getByRole('row').filter({ hasText: '当前工作中心' })
+      await expect(currentRow.getByText('当前人员 · STAFF-B', { exact: true })).toBeVisible()
+
+      const previousResponse = page.waitForResponse(
+        (response) =>
+          response.url().includes('/rpc/mdm_work_center_people') &&
+          new URL(response.url()).searchParams.get('id')?.includes(oldPerson) === true
+      )
+      initialRead.release()
+      await (await previousResponse).finished()
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          )
+      )
+      await expect(currentRow.getByText('当前人员 · STAFF-B', { exact: true })).toBeVisible()
+      await expect(currentRow.getByText('原人员 · STAFF-A', { exact: true })).toHaveCount(0)
+    } finally {
+      initialRead.release()
+    }
+  })
+})
 
 test('work-center people use the minimal RPC and preserve arbitrary range offsets', async ({
   page

@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import language from '@/locales'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { setupGlobDirectives } from '@/directives'
 import CategoryDialog from '../../../modules/art-supabase-vms/src/views/basic-info/parts-category/modules/parts-category-dialog.vue'
 import { fetchPartsCategoryTree } from '../../../modules/art-supabase-vms/src/api/providers/supabase/vehicle/basic-info'
@@ -58,12 +59,9 @@ useUserStore(store).setUserInfo({
   userId: '00000000-0000-4000-8000-000000000001',
   userName: '测试用户',
   tenantId: '11111111-1111-4111-8111-111111111111',
-  roles: ['R_USER']
+  platformSuper: false
 })
 useUserStore(store).setDictMap({
-  status: [
-    { label: '启用', value: '1' },
-    { label: '停用', value: '0' }
-  ]
+  status: [dictionaryItem('1', '启用'), dictionaryItem('0', '停用')]
 })
 app.mount('#category-preview')

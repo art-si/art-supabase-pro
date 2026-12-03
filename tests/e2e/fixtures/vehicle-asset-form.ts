@@ -7,6 +7,7 @@ import {
 } from 'vue-router'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import language from '@/locales'
@@ -49,7 +50,7 @@ userStore.setDictMap(
   Object.fromEntries(
     Object.entries(dictionaries).map(([code, values]) => [
       code,
-      values.map(([value, label], sort) => ({ value, label, code: value, status: '1', sort }))
+      values.map(([value, label], sort) => ({ ...dictionaryItem(value, label), sort }))
     ])
   )
 )

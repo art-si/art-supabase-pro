@@ -508,6 +508,21 @@
     }
   }
 
+  .smart-preset-card[data-appearance-preview='silver-mist'] {
+    .smart-preset-card__preview {
+      background: #f2f3f5;
+    }
+
+    .smart-preset-card__sidebar {
+      background: #e1e5eb;
+    }
+
+    .smart-preset-card__panel {
+      background: #fff;
+      border: 1px solid #d8dce3;
+    }
+  }
+
   @media (width <= 400px) {
     html:not([data-workspace-appearance='silver-mist']) .smart-preset-card {
       grid-template-columns: 64px minmax(0, 1fr) 12px;

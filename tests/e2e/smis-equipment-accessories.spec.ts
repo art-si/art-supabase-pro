@@ -48,8 +48,11 @@ for (const missingInitially of [false, true]) {
       missing = false
       await dialog.getByRole('button', { name: '重新加载', exact: true }).click()
     }
+    await dialog.getByRole('tab', { name: '档案资料', exact: true }).click()
     await expect(dialog.getByText('测试压力表', { exact: true })).toHaveCount(1)
     await expect(dialog.getByText('测试安全阀', { exact: true })).toHaveCount(1)
+    await expect(dialog.getByText('测试压力表', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('测试安全阀', { exact: true })).toBeVisible()
     expect(
       requests.filter((path) => path.endsWith('/rpc/smis_list_equipment_ledger_secure'))
     ).toHaveLength(0)

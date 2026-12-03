@@ -73,7 +73,7 @@ async function saved(response: Response, kind: string, currency: string) {
   expect(document.tenant_id).toBe(payableAcceptanceTenantId)
   expect(document.currency_code).toBe(currency)
   expect(document.account_set_id).toBe('cf3eeddd-49b0-4e62-97a9-cab2769cb633')
-  assert.equal(typeof document.document_no, 'string')
+  assert.ok(typeof document.document_no === 'string')
   const record = { id: acceptanceIdentifier(document), documentNo: document.document_no }
   appendFileSync(journal, JSON.stringify({ purpose, kind, currency, ...record }) + '\n')
   return record
@@ -92,7 +92,7 @@ function previous(kind: string, currency: string): { id: string; documentNo: str
   )
   const record = entries.at(-1)
   if (!record) return undefined
-  assert.equal(typeof record.documentNo, 'string')
+  assert.ok(typeof record.documentNo === 'string')
   return { id: acceptanceIdentifier(record), documentNo: record.documentNo }
 }
 

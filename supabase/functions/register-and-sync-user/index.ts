@@ -1,5 +1,4 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.35.0'
-import { v4 as uuidv4 } from 'npm:uuid@9.0.0'
 
 const allowedOrigins = [
   'http://localhost:3006',
@@ -99,7 +98,8 @@ const loadRegistrationRuntime = async (): Promise<RegistrationRuntime> => {
     .in('param_key', ['registration.default_role_id', 'registration.auto_enable_user'])
   if (parameterError) throw new Error('注册策略读取失败')
 
-  const paramMap = new Map((parameters ?? []).map((item) => [item.param_key, item.param_value]))
+  const policyRows: { param_key: string; param_value: string | null }[] = parameters ?? []
+  const paramMap = new Map(policyRows.map((row) => [row.param_key, row.param_value]))
   const configuredRoleId = paramMap.get('registration.default_role_id')
 
   let roleQuery = supabaseAdmin
@@ -148,7 +148,7 @@ Deno.serve(async (req: Request) => {
   if (origin && !allowedOrigins.includes(origin))
     return jsonResponse(origin, 403, { ok: false, error: '当前来源不允许注册' })
 
-  const requestId = uuidv4()
+  const requestId = crypto.randomUUID()
   const body = await readJson(req)
   const email = String(body.email ?? '')
     .trim()
@@ -203,7 +203,7 @@ Deno.serve(async (req: Request) => {
     }
 
     await supabaseAdmin.from('sync_user_audit').insert({
-      id: uuidv4(),
+      id: crypto.randomUUID(),
       request_id: requestId,
       action: 'register',
       input: { email },

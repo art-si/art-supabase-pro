@@ -78,7 +78,8 @@ useMenuStore().setButtonList(
     .map((action) => ({
       name: `${pageName}:${action}`,
       path: '',
-      type: 'button'
+      type: 'button' as const,
+      meta: { title: action }
     }))
 )
 const dictionaries: Record<string, [string, string][]> = {

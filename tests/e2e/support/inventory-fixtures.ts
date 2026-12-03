@@ -23,7 +23,26 @@ const pages = [
 ] as const
 
 const meta = (title: string) => ({ title, roles: ['R_SUPER'], is_enable: true, is_hide: false })
-const dictionaryItems: Record<string, [string, string, string][]> = {
+const wmsIssueStatuses: [value: string, label: string, tag: string][] = [
+  ['draft', '暂存', 'info'],
+  ['submitted', '待审核', 'info'],
+  ['approved', '待领料', 'primary'],
+  ['partially_issued', '部分领料', 'warning'],
+  ['fulfilled', '已领完', 'success'],
+  ['rejected', '已驳回', 'info'],
+  ['cancelled', '已取消', 'info']
+]
+const wmsIssueReasons: [value: string, label: string][] = [
+  ['damage_outbound', '货损出库'],
+  ['consumables_outbound', '耗材出库'],
+  ['scrap_outbound', '报废出库'],
+  ['welfare_use', '福利领用'],
+  ['office_supplies_use', '办公用品领用'],
+  ['labor_protection_use', '劳保用品领用']
+]
+const dictionaryItems: Record<string, [string, string, string | null][]> = {
+  wmsIssueRequestStatus: wmsIssueStatuses,
+  wmsIssueReason: wmsIssueReasons.map(([value, label]) => [value, label, null]),
   wmsAdjustmentType: wmsAdjustmentTypePairs.map(([value, label]): [string, string, string] => [
     value,
     label,
@@ -62,7 +81,7 @@ const dictionaryItems: Record<string, [string, string, string][]> = {
     ['true', '是', 'success']
   ],
   commonDocumentReviewStatus: [
-    ['draft', '草稿', 'info'],
+    ['draft', '暂存', 'info'],
     ['submitted', '已提交', 'warning'],
     ['approved', '已审核', 'success']
   ],
@@ -725,5 +744,7 @@ export {
   bin,
   material,
   installFixtures,
-  dictionaryRows
+  dictionaryRows,
+  wmsIssueStatuses,
+  wmsIssueReasons
 }

@@ -35,13 +35,17 @@ const row: Api.Fms.OpeningBalanceRecord = {
   fiscalYear: 2026,
   subjectId: 'test-subject',
   subject,
-  openingDebit: mode === 'missing' ? null : mode === 'zero' ? 0 : '12.50',
+  openingDebit: mode === 'zero' ? 0 : '12.50',
   yearToDateDebit: mode === 'missing' ? undefined : mode === 'zero' ? 0 : '12.50',
   yearToDateCredit: mode === 'missing' ? '' : mode === 'zero' ? 0 : '12.50',
   fieldAccess: {
     balanceAmounts: mode === 'readonly' || mode === 'auxiliary-only' ? 'read' : 'edit',
     auxiliaryDetails: mode === 'auxiliary-only' ? 'edit' : 'hidden'
   }
+}
+if (mode === 'missing') {
+  // @ts-expect-error 模拟违反 RPC 非空约定的金额，覆盖弹窗收到 null 时的显示行为。
+  row.openingDebit = null
 }
 const app = createApp(
   defineComponent({

@@ -40,29 +40,35 @@ setup('登录并保存视觉回归会话', async ({ page }) => {
   )
   expect(identityError, '服务器登录身份校验失败').toBeNull()
   expect(identity.user?.id, '登录会话与服务器身份不一致').toBe(session.user.id)
-  const [{ data: userData, error: userError }, { data: dictionaryData, error: dictionaryError }] =
-    await Promise.all([
-      authClient
-        .from('sys_user')
-        .select('*, tenant:sys_tenant!sys_user_tenant_id_fkey(tenant_code, tenant_name)')
-        .eq('auth_user_id', session.user.id)
-        .single(),
-      fetchAllRangePages(async ({ from, to }) => {
-        const { data, error } = await authClient
-          .from('sys_dictionary')
-          .select(
-            'id,type_id,code,label,value,sort,color,tag_type,remark,parent_id,cascade_parent_id,dict_type_table:sys_dict_type!inner(code,name)'
-          )
-          .eq('status', '1')
-          .eq('dict_type_table.status', '1')
-          .order('sort', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
-        return { data, error }
-      })
-    ])
+  const [
+    { data: userData, error: userError },
+    { data: dictionaryData, error: dictionaryError },
+    { data: platformSuper, error: permissionError }
+  ] = await Promise.all([
+    authClient
+      .from('sys_user')
+      .select('*, tenant:sys_tenant!sys_user_tenant_id_fkey(tenant_code, tenant_name)')
+      .eq('auth_user_id', session.user.id)
+      .single(),
+    fetchAllRangePages(async ({ from, to }) => {
+      const { data, error } = await authClient
+        .from('sys_dictionary')
+        .select(
+          'id,type_id,code,label,value,sort,color,tag_type,remark,parent_id,cascade_parent_id,dict_type_table:sys_dict_type!inner(code,name)'
+        )
+        .eq('status', '1')
+        .eq('dict_type_table.status', '1')
+        .order('sort', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+      return { data, error }
+    }),
+    authClient.rpc('current_is_super')
+  ])
   expect(userError?.message, 'Supabase 测试账号资料加载失败').toBeUndefined()
   expect(dictionaryError, 'Supabase 测试字典加载失败').toBeNull()
+  expect(permissionError, 'Supabase 测试账号权限读取失败').toBeNull()
+  expect(typeof platformSuper, 'Supabase 测试账号权限返回无效').toBe('boolean')
 
   const camelUser = keysToCamelDeep(userData) as Record<string, unknown>
   const expectedTenantCode = process.env.E2E_EXPECTED_TENANT_CODE
@@ -124,7 +130,7 @@ setup('登录并保存视觉回归会话', async ({ page }) => {
       storageKey: `sb-${projectRef}-auth-token`,
       userStoreKey: `sys-v${env.VITE_VERSION || packageVersion}-user`,
       sessionData: session,
-      hydratedUserInfo: { userId, email, ...userInfo },
+      hydratedUserInfo: { userId, email, ...userInfo, platformSuper },
       hydratedDictionaryMap: dictionaryMap
     }
   )

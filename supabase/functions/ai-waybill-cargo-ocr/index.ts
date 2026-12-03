@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,7 +92,7 @@ function normalizeResult(payload: Record<string, unknown>) {
 }
 
 async function loadFeatureConfig(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   tenantId: string,
 ) {
   const { data: platformTenant } = await admin

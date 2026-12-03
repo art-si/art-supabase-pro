@@ -113,7 +113,9 @@ for (const feature of [
                 total: 2
               }
             })
-          if (url.includes('get_record_delete_dependency_details')) {
+          if (
+            new URL(url).pathname.endsWith('/rpc/get_platform_record_delete_dependency_details')
+          ) {
             events.push('inspect')
             checkedIds = route.request().postDataJSON().p_ids
             expect(route.request().postDataJSON().p_table).toBe(feature.table)

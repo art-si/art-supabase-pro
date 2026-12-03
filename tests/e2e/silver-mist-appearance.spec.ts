@@ -6,6 +6,11 @@ test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 20_000 })
 
 test('银雾工作台独立换肤，刷新保留并可切回各既有方案', async ({ page, isMobile }, info) => {
   test.setTimeout(300_000)
+  const stylesheet = /\/silver-mist(?:-[\w-]+)?\.s?css(?:\?|$)/
+  let requested = 0
+  page.on('request', (request) => {
+    if (stylesheet.test(request.url())) requested++
+  })
   await prepareIsolatedSession(page)
   await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
     route.fulfill({ json: [{ code: 'platform', name: '测试平台', baseUrl: '/' }] })
@@ -28,7 +33,7 @@ test('银雾工作台独立换肤，刷新保留并可切回各既有方案', as
     const select = new URL(route.request().url()).searchParams.get('select')
     if (!select?.includes('organization:mdm_organization!')) return route.fallback()
     return route.fulfill({
-      headers: { 'content-range': '0-1/2' },
+      headers: { 'content-range': '0-1/2', 'access-control-expose-headers': 'content-range' },
       json: [
         { id: 'silver-mist-user-1', user_name: '周文青', user_nick_name: '运营组', status: '1' },
         { id: 'silver-mist-user-2', user_name: '林海', user_nick_name: '仓库调度', status: '0' }
@@ -55,24 +60,62 @@ test('银雾工作台独立换肤，刷新保留并可切回各既有方案', as
   if (info.project.use.colorScheme === 'dark') await expect(html).toHaveClass(/\bdark\b/)
   else await expect(html).not.toHaveClass(/\bdark\b/)
   await open.click()
+  await expect(silver).toBeVisible({ timeout: 60_000 })
   if (!isMobile) {
     await aurora.click()
     await expect(page.getByText('已应用「极光专注」布局', { exact: true })).not.toBeVisible()
   }
   const standardStudio = await background(studio)
   expect(standardStudio).toContain('gradient')
+  expect(requested).toBe(0)
   await page.screenshot({ path: info.outputPath('standard-studio.png') })
   await close.click()
   await expect(user).toBeVisible({ timeout: 60_000 })
   await page.screenshot({ path: info.outputPath('standard-table.png') })
 
   await open.click()
+  if (!isMobile) {
+    // A delayed stylesheet must not reactivate the preset after the user switches back.
+    const release = Promise.withResolvers<void>()
+    await page.route(
+      stylesheet,
+      async (route) => {
+        await release.promise
+        await route.continue()
+      },
+      { times: 1 }
+    )
+    try {
+      await silver.click()
+      await expect.poll(() => requested).toBe(1)
+      await aurora.click()
+      await expect(aurora).toHaveAttribute('aria-pressed', 'true')
+    } finally {
+      const downloaded = page.waitForEvent('requestfinished', (request) =>
+        stylesheet.test(request.url())
+      )
+      release.resolve()
+      await downloaded
+    }
+    await page.waitForFunction(() =>
+      [...document.styleSheets].some((sheet) => {
+        if (sheet.href) return /\/silver-mist-[\w-]+\.css$/.test(new URL(sheet.href).pathname)
+        return (sheet.ownerNode as Element | null)
+          ?.getAttribute('data-vite-dev-id')
+          ?.endsWith('/silver-mist.scss')
+      })
+    )
+    await expect(html).not.toHaveAttribute('data-workspace-appearance', 'silver-mist')
+    await expect.poll(() => background(studio)).toContain('gradient')
+  }
   await silver.click()
   await expect(html).toHaveAttribute('data-workspace-appearance', 'silver-mist')
   await expect(html).toHaveCSS('--el-color-primary', '#0088FF')
   await expect(silver).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('已应用「银雾工作台」布局', { exact: true })).toHaveCount(0)
   await expect.poll(() => background(studio)).toBe('none')
+  expect(requested).toBe(1)
+  await expect(page.getByText('已应用「极光专注」布局', { exact: true })).not.toBeVisible()
   await expect(page.locator('.setting-modal .el-drawer')).toHaveCSS('background-image', 'none')
   await expect(user).toBeVisible({ timeout: 60_000 })
   await page.screenshot({ path: info.outputPath('silver-mist-studio.png') })
@@ -111,15 +154,12 @@ test('银雾工作台独立换肤，刷新保留并可切回各既有方案', as
 test('共享输入控件、下拉层和弹窗继承银雾皮肤', async ({ page }, info) => {
   test.setTimeout(120_000)
   await prepareIsolatedSession(page)
-  await page.goto('/tests/e2e/fixtures/box-mode-surfaces.html', {
+  await page.goto('/tests/e2e/fixtures/box-mode-surfaces.html?appearance=silver-mist', {
     waitUntil: 'domcontentloaded'
   })
-  const html = page.locator('html')
   const dark = info.project.use.colorScheme === 'dark'
   await page.getByRole('button', { name: dark ? '深色主题' : '浅色主题' }).click()
-  await html.evaluate((element: HTMLElement) => {
-    element.dataset.workspaceAppearance = 'silver-mist'
-  })
+  await expect(page.locator('html')).toHaveAttribute('data-workspace-appearance', 'silver-mist')
 
   const select = page.getByRole('combobox', { name: '选择状态' })
   await select.press('ArrowDown')

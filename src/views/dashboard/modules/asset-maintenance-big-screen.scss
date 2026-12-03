@@ -16,7 +16,7 @@
 }
 
 .asset-maintenance-stage {
-  grid-template-rows: 76px minmax(0, 1fr);
+  --command-screen-header-height: 76px;
 }
 
 .asset-screen-content {
@@ -145,7 +145,7 @@
   }
 
   &--center {
-    grid-template-rows: minmax(0, 1.48fr) minmax(0, 0.62fr);
+    grid-template-rows: minmax(0, 1.48fr) minmax(min-content, 0.62fr);
   }
 
   &--right {
@@ -294,7 +294,9 @@
 }
 
 .maintenance-pipeline-panel {
-  justify-content: space-between;
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  row-gap: 8px;
 }
 
 .pipeline-rate {
@@ -303,9 +305,7 @@
 }
 
 .maintenance-pipeline-chart {
-  flex: 1;
-  min-height: 92px;
-  margin: 3px 0 1px;
+  height: auto;
 }
 
 .inspection-progress {
@@ -539,7 +539,7 @@
 
 @media (height <= 960px) and (width > 1280px) {
   .asset-maintenance-stage {
-    grid-template-rows: 68px minmax(0, 1fr);
+    --command-screen-header-height: 68px;
   }
 
   .asset-screen-content {
@@ -584,10 +584,6 @@
   .maintenance-window-chart {
     height: 104px;
   }
-
-  .maintenance-pipeline-chart {
-    min-height: 80px;
-  }
 }
 
 @media (width <= 1360px) {
@@ -602,10 +598,6 @@
 }
 
 @media (width <= 1280px) {
-  .asset-maintenance-stage {
-    grid-template-rows: auto auto;
-  }
-
   .asset-screen-content {
     grid-template-rows: auto auto;
   }
@@ -659,10 +651,6 @@
 
   .asset-vitals {
     min-height: 190px;
-  }
-
-  .maintenance-pipeline-chart {
-    min-height: 200px;
   }
 
   .asset-onboarding {

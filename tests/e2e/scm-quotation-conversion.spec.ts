@@ -294,9 +294,10 @@ test('路由离开强制关闭后不接收旧转单成功事件', async ({ page 
   await dialog.getByRole('button', { name: '生成目标单据', exact: true }).click()
   await expect.poll(() => Boolean(pending)).toBe(true)
   // Activate the fixture navigation command without testing a pointer click through the modal mask.
-  await page
-    .getByRole('button', { name: '离开报价页面', exact: true })
-    .evaluate((element) => element.click())
+  await page.getByRole('button', { name: '离开报价页面', exact: true }).evaluate((element) => {
+    if (!(element instanceof HTMLButtonElement)) throw new Error('缺少页面跳转按钮')
+    element.click()
+  })
   await expect(dialog).not.toBeVisible()
   const oldResponse = page.waitForResponse('**/rest/v1/rpc/scm_convert_quotation_lines')
   await pending!.fulfill({

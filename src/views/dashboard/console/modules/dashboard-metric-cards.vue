@@ -17,8 +17,12 @@
         :key="item.key"
         type="button"
         class="metric-card art-card-xs"
-        :class="`metric-card--${item.tone}`"
+        :class="[
+          `metric-card--${item.tone}`,
+          { 'metric-card--currency': item.key === 'today-freight' }
+        ]"
         :aria-label="`查看${item.label}详情`"
+        :aria-describedby="`${metricsId}-${item.key}`"
         @click="emit('select', item.route)"
       >
         <span class="metric-card__icon">
@@ -26,7 +30,10 @@
         </span>
         <div class="metric-card__copy">
           <p>{{ item.label }}</p>
-          <strong :title="`${item.value}${item.unit ? ` ${item.unit}` : ''}`">
+          <strong
+            :id="`${metricsId}-${item.key}`"
+            :title="`${item.value}${item.unit ? ` ${item.unit}` : ''}`"
+          >
             {{ item.value }}
             <em v-if="item.unit">{{ item.unit }}</em>
           </strong>
@@ -41,10 +48,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useId } from 'vue'
   import type { DashboardMetric } from './types'
 
   defineProps<{ items: DashboardMetric[] }>()
   const emit = defineEmits<{ select: [route: string] }>()
+  const metricsId = useId()
 </script>
 
 <style scoped lang="scss">
@@ -52,7 +61,7 @@
     display: grid;
     gap: 12px;
     min-width: 0;
-    container-type: inline-size;
+    container: dashboard-overview / inline-size;
 
     &__header {
       display: flex;
@@ -184,12 +193,10 @@
       }
 
       strong {
-        overflow: hidden;
-        text-overflow: ellipsis;
         font-size: clamp(19px, 1.35vw, 23px);
         line-height: 1.25;
         color: var(--el-text-color-primary);
-        white-space: nowrap;
+        overflow-wrap: anywhere;
 
         em {
           font-size: 12px;
@@ -204,6 +211,16 @@
         color: var(--el-text-color-placeholder);
         overflow-wrap: anywhere;
         white-space: normal;
+      }
+    }
+
+    &--currency .metric-card__copy {
+      flex: 1;
+      container-type: inline-size;
+
+      strong {
+        font-size: clamp(16px, 16cqi, 23px);
+        font-variant-numeric: tabular-nums;
       }
     }
 
@@ -237,13 +254,13 @@
     transform: translateY(-2px);
   }
 
-  @container (width <= 1100px) {
+  @container dashboard-overview (width <= 1100px) {
     .metric-cards {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 
-  @container (width <= 620px) {
+  @container dashboard-overview (width <= 620px) {
     .metric-cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -283,7 +300,7 @@
     }
   }
 
-  @container (width <= 320px) {
+  @container dashboard-overview (width <= 320px) {
     .metric-cards {
       grid-template-columns: 1fr;
     }

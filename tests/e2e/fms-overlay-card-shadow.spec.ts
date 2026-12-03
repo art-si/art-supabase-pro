@@ -382,6 +382,7 @@ for (const variant of [
               id: 'draft',
               code: 'fmsFundTransferStatus',
               value: 'draft',
+              name: '草稿',
               label: '草稿',
               sort: 1,
               status: '1'

@@ -45,7 +45,7 @@ async function openWorkspace(page: Page, theme = 'light') {
           id: tenantId,
           tenantCode: 'TEST',
           tenantName: '验收租户',
-          builtinType: 'business',
+          builtinType: null,
           tenant_code: 'TEST',
           tenant_name: '验收租户'
         }

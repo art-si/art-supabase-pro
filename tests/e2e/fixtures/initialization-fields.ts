@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import language from '@/locales'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { setupGlobDirectives } from '@/directives'
 import Stock from '@wms/views/initialization/initial-stock/index.vue'
 import Sales from '@wms/views/initialization/initial-sales/workspace.vue'
@@ -38,14 +39,11 @@ useUserStore(store).setUserInfo({
 await router.push('/')
 await router.isReady()
 useUserStore(store).setDictMap({
-  commonBoolean: [
-    { label: '是', value: 'true', status: '1' },
-    { label: '否', value: 'false', status: '1' }
-  ],
+  commonBoolean: [dictionaryItem('true', '是'), dictionaryItem('false', '否')],
   mdmStockMovementDirection: [
-    { label: '入库', value: 'inbound', status: '1' },
-    { label: '出库', value: 'outbound', status: '1' },
-    { label: '库存转移', value: 'transfer', status: '1' }
+    dictionaryItem('inbound', '入库'),
+    dictionaryItem('outbound', '出库'),
+    dictionaryItem('transfer', '库存转移')
   ]
 })
 app.mount('#initialization-fields')

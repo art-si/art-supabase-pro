@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { dictionaryItem } from './support/dictionary-item'
 import { prepareIsolatedSession } from './support/isolated-session'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 })
@@ -171,10 +172,9 @@ for (const scenario of scenarios)
       ['tmsInvoiceDirection', 'tmsInvoiceStatus', 'tmsInvoiceType', 'tmsCashPaymentMethod'].map(
         (code) => [
           code,
-          ['output', 'draft', 'vat_special', 'bank_transfer'].map((value) => ({
-            label: value,
-            value
-          }))
+          ['output', 'draft', 'vat_special', 'bank_transfer'].map((value) =>
+            dictionaryItem(value, value)
+          )
         ]
       )
     )

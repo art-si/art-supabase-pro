@@ -136,7 +136,7 @@ for (const kind of Object.keys(routes) as Kind[]) {
             )
           )
       }
-      const configured = applyColumnProfile(
+      const configured: ColumnOption[] = applyColumnProfile(
         columns,
         [{ key: 'measurementUnits', label: '配置单位', visible: true, fixed: 'right' }],
         catalog.columns

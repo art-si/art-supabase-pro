@@ -4,7 +4,7 @@
     class="enterprise-command-core"
     :class="[`is-${mode}`, `is-scene-${sceneVariant}`]"
     role="img"
-    :aria-label="`${title}，${scoreLabel} ${score} 分，${activeLabel} ${activeCount}${activeUnit}，风险事项 ${riskCount} 项`"
+    :aria-label="`${title}，${scoreLabel} ${score === null ? '暂无评分' : `${score} 分`}，${activeLabel} ${activeCount}${activeUnit}，风险事项 ${riskCount} 项`"
   >
     <div class="enterprise-command-core__scene">
       <EnterpriseCommandCanvas
@@ -58,7 +58,7 @@
 
       <div class="command-core-summary">
         <small>{{ coreEyebrow || (mode === 'business' ? '综合运行指数' : '在途任务') }}</small>
-        <strong>{{ mode === 'business' ? score : activeCount }}</strong>
+        <strong>{{ mode === 'business' ? (score ?? '—') : activeCount }}</strong>
         <span>{{ mode === 'business' ? scoreLabel : activeLabel }}</span>
       </div>
 
@@ -107,7 +107,7 @@
   interface Props {
     mode: CommandMode
     title: string
-    score: number
+    score: number | null
     activeCount: number
     riskCount: number
     nodes: CommandNode[]

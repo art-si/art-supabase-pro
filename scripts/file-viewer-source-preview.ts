@@ -14,7 +14,7 @@ export function createFileViewerSourcePreviewPlugin(packageRequire: NodeJS.Requi
   const presetRequire = createRequire(packageRequire.resolve('@file-viewer/preset-all'))
   const rendererManifest = presetRequire.resolve('@file-viewer/renderer-text/package.json')
   const rendererVersion: { version?: unknown } = JSON.parse(readFileSync(rendererManifest, 'utf8'))
-  if (rendererVersion.version !== '3.1.2') return plugin
+  if (rendererVersion.version !== '3.3.3') return plugin
 
   const renderer = normalizePath(path.join(path.dirname(rendererManifest), 'dist/code.js'))
   return {

@@ -28,7 +28,10 @@ for (const state of ['referenced', 'failed', 'clear', 'concurrent', 'zero'] as c
               total: 1
             }
           })
-        if (url.includes('get_record_delete_dependency_details')) {
+        if (new URL(url).pathname.endsWith('/rpc/get_tms_contract_delete_dependencies_secure')) {
+          const payload = route.request().postDataJSON()
+          expect(payload.p_ids).toEqual([id])
+          expect(payload).not.toHaveProperty('p_table')
           events.push('inspect')
           if (state === 'failed')
             return route.fulfill({ status: 500, json: { code: 'XX000', message: 'test failure' } })

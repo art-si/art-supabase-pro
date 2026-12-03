@@ -49,6 +49,119 @@ const crud = (
 
 export const businessButtonPermissionCatalog: BusinessMenuButtonCatalogEntry[] = [
   {
+    menuName: 'MesAndon',
+    buttons: [
+      button('Create', '新增'),
+      button('Export', '导出'),
+      button('Handle', '处理'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesDefectManagement',
+    buttons: [
+      button('AddReason', '新增原因'),
+      button('DeleteReason', '删除原因'),
+      button('EditReason', '编辑原因'),
+      button('Export', '导出'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesEquipment',
+    buttons: [
+      button('Add', '新增'),
+      button('Edit', '编辑'),
+      button('Export', '导出'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesException',
+    buttons: [
+      button('Create', '新增'),
+      button('Export', '导出'),
+      button('Handle', '处理'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesInspection',
+    buttons: [
+      button('Add', '新增'),
+      button('Edit', '编辑'),
+      button('Export', '导出'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesMiscPiecework',
+    buttons: [
+      button('Add', '新增'),
+      button('Edit', '编辑'),
+      button('Export', '导出'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesMiscReport',
+    buttons: [button('Add', '新增'), button('Export', '导出'), button('View', '查看')]
+  },
+  {
+    menuName: 'MesMold',
+    buttons: [
+      button('Add', '新增'),
+      button('Delete', '删除'),
+      button('Export', '导出'),
+      button('Repair', '维修'),
+      button('Unload', '下模'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesMoldDetail',
+    buttons: [button('Export', '导出'), button('View', '查看')]
+  },
+  {
+    menuName: 'MesPacking',
+    buttons: [
+      button('Auto', '自动排包'),
+      button('Manual', '手动排包'),
+      button('Print', '打印'),
+      button('Publish', '发布'),
+      button('Repack', '重排包'),
+      button('Save', '保存'),
+      button('Spec', '包装参数'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesPackRule',
+    buttons: [button('Add', '新增'), button('Edit', '编辑'), button('View', '查看')]
+  },
+  {
+    menuName: 'MesProductionReport',
+    buttons: [
+      button('Clock', '打卡'),
+      button('Feed', '投料'),
+      button('Report', '报工'),
+      button('Start', '开始加工'),
+      button('View', '查看')
+    ]
+  },
+  {
+    menuName: 'MesReportApproval',
+    buttons: [button('Approve', '审批'), button('Edit', '编辑'), button('Reject', '驳回')]
+  },
+  {
+    menuName: 'ElectricCardArchive',
+    buttons: [button('View', '查看'), button('Add', '新增'), button('Edit', '编辑/启停')]
+  },
+  {
+    menuName: 'OwnVehicleTask',
+    buttons: [button('OpenOrderList', '进入运单列表'), button('OpenWaybill', '查看运单')]
+  },
+  {
     menuName: 'FuelCardArchive',
     buttons: [
       button('View', '查看'),
@@ -60,6 +173,8 @@ export const businessButtonPermissionCatalog: BusinessMenuButtonCatalogEntry[] =
   {
     menuName: 'FuelCardLedger',
     buttons: [
+      button('Import', '导入对账单'),
+      button('Reconcile', '重新核对'),
       button('View', '查看'),
       button('Recharge', '充值'),
       button('Consume', '消费'),
@@ -741,7 +856,8 @@ export const businessButtonPermissionCatalog: BusinessMenuButtonCatalogEntry[] =
     buttons: [
       button('View', '查看挂车', 'TrailerManage:View'),
       button('Add', '新增挂车', 'TrailerManage:Add'),
-      button('Edit', '编辑挂车', 'TrailerManage:Edit')
+      button('Edit', '编辑挂车', 'TrailerManage:Edit'),
+      button('Delete', '删除挂车', 'TrailerManage:Delete')
     ]
   },
   {
@@ -770,10 +886,14 @@ export const businessButtonPermissionCatalog: BusinessMenuButtonCatalogEntry[] =
   },
   {
     menuName: 'VehiclePartsManage',
-    buttons: crud({ view: true }).map((item) => ({
-      ...item,
-      code: `VehiclePartUsage:${item.action}`
-    }))
+    buttons: [
+      ...crud({ view: true }).map((item) => ({ ...item, code: `VehiclePartUsage:${item.action}` })),
+      button('ViewInventory', '查看库存', 'VmsPartInventory:View'),
+      button('ReceiveInventory', '配件入库', 'VmsPartInventory:Receipt'),
+      button('ViewIssue', '查看领用', 'VmsPartIssue:View'),
+      button('AddIssue', '登记领用', 'VmsPartIssue:Add'),
+      button('ReturnIssue', '登记归还与损坏', 'VmsPartIssue:Return')
+    ]
   },
   {
     menuName: 'VehicleRoutineInspection',

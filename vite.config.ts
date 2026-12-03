@@ -13,6 +13,7 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import tailwindcss from '@tailwindcss/vite'
 import { createBuildLogPolicy } from './scripts/build-log-policy.mjs'
 import { createViteWatchPolicy } from './scripts/vite-watch-policy.mjs'
+import { createMonacoWorkersPlugin } from './scripts/monaco-workers.mjs'
 import { createSourceTransformPattern } from './scripts/module-vite-config.mjs'
 import { createSqlGatewayPlugin } from './scripts/sql-gateway-vite-plugin.ts'
 import { withSharedScssGlobals } from './scripts/scss-globals.mjs'
@@ -23,13 +24,15 @@ import {
 import { platformChunkFileName, shouldPreloadHtmlDependency } from './scripts/bundle-boundaries.ts'
 import {
   createFileViewerAssetSyncPlugin,
-  REDUNDANT_FILE_VIEWER_ASSETS
+  REDUNDANT_FILE_VIEWER_ASSETS,
+  platformAssetFileName
 } from './scripts/file-viewer-asset-sync.ts'
 import {
   createFileViewerParserWorkersPlugin,
   matchFileViewerIworkParser
 } from './scripts/file-viewer-parser-workers.ts'
 import { createFileViewerSourcePreviewPlugin } from './scripts/file-viewer-source-preview.ts'
+import { createFileViewerSpreadsheetWorkerPlugin } from './scripts/file-viewer-spreadsheet-worker.ts'
 import { createFileViewerRtfCompactPlugin } from './scripts/file-viewer-rtf-compact.ts'
 import {
   hostedApplicationSourceDirectories,
@@ -42,7 +45,7 @@ import { createNoJekyllPlugin } from './src/plugins/nojekyll.ts'
 const configDirectory = path.dirname(fileURLToPath(import.meta.url))
 const sourceTransformPattern = createSourceTransformPattern(configDirectory)
 const packageRequire = createRequire(path.join(configDirectory, 'package.json'))
-const excelRequire = createRequire(packageRequire.resolve('exceljs/package.json'))
+const docxRequire = createRequire(packageRequire.resolve('docx-preview'))
 
 const normalizeModuleId = (id: string) => id.replace(/\\/g, '/')
 
@@ -89,6 +92,7 @@ export default async ({ mode }: { mode: string }) => {
     env
   const isProduction = mode === 'production' || mode === 'cloudbase'
   const isE2E = mode === 'e2e'
+  const port = Number(isE2E ? process.env.E2E_SERVER_PORT || VITE_PORT : VITE_PORT)
   const enableGeneratedDeclarations = !isProduction && !isE2E
   const enableBuildCompression = env.VITE_BUILD_COMPRESS === 'true'
   const enableBundleAnalyzer =
@@ -122,7 +126,8 @@ export default async ({ mode }: { mode: string }) => {
     process.env.VITE_OUT_DIR || (isE2E ? '.artifacts/e2e-build' : VITE_OUT_DIR || 'dist')
   const fileViewerAssetStageDir = path.resolve(
     root,
-    'node_modules/.cache/art-supabase-pro/file-viewer-assets'
+    'node_modules/.cache/art-supabase-pro',
+    `file-viewer-assets-${packageRequire('@file-viewer/vite-plugin/package.json').version}`
   )
   const elementPlusStyleDeps = getElementPlusStyleDeps(root)
   const buildLogPolicy = createBuildLogPolicy()
@@ -152,14 +157,15 @@ export default async ({ mode }: { mode: string }) => {
   console.log(`[vite] outDir=${outDir}`)
 
   return defineConfig({
-    cacheDir: path.resolve(root, 'node_modules/.vite', mode),
+    // Playwright servers on different ports must not replace each other's optimized modules.
+    cacheDir: path.resolve(root, 'node_modules/.vite', isE2E ? `${mode}-${port}` : mode),
     define: {
       __APP_VERSION__: JSON.stringify(VITE_VERSION),
       __CLOUDBASE_BUILD__: JSON.stringify(enableCloudBaseSdk)
     },
     base: VITE_BASE_URL,
     server: {
-      port: Number(VITE_PORT),
+      port,
       // 提前转换静态依赖，避免浏览器逐层请求造成首屏转换瀑布。
       preTransformRequests: !isE2E,
       // 浏览器回归期间固定页面，避免并发文件修改导致弹窗与测试输入丢失。
@@ -196,15 +202,10 @@ export default async ({ mode }: { mode: string }) => {
                 replacement: resolvePath('src/plugins/cloudbase-sdk-disabled.ts')
               }
             ]),
-        // ES2020 supplies the native APIs omitted by ExcelJS's official bare build.
-        {
-          find: /^exceljs$/,
-          replacement: packageRequire.resolve('exceljs/dist/exceljs.bare.min.js')
-        },
-        // Both current consumers use JSZip 3.10.2; resolve their browser runtime once.
+        // Use one browser build of JSZip for DOCX and the other document renderers.
         {
           find: /^jszip(?:\/dist\/jszip(?:\.min)?\.js)?$/,
-          replacement: excelRequire.resolve('jszip/dist/jszip.min.js')
+          replacement: docxRequire.resolve('jszip/dist/jszip.min.js')
         },
         ...Object.entries({
           ...hostedApplicationAliases,
@@ -235,12 +236,20 @@ export default async ({ mode }: { mode: string }) => {
       rolldownOptions: {
         ...buildLogPolicy.rolldownOptions,
         output: {
+          assetFileNames: platformAssetFileName,
           chunkFileNames: (chunk) =>
             chunk.moduleIds.some(matchFileViewerIworkParser)
               ? 'assets/iwork.parser-[hash].js'
               : platformChunkFileName(chunk),
           codeSplitting: {
             groups: [
+              {
+                // The spreadsheet worker and the preview page share the same text decoder.
+                name: 'file-viewer-text-encoding',
+                test: (id) =>
+                  normalizeModuleId(id).endsWith('/@file-viewer/core/dist/source/textEncoding.js'),
+                priority: 105
+              },
               {
                 name: 'build-runtime',
                 test: matchBuildRuntime,
@@ -276,6 +285,11 @@ export default async ({ mode }: { mode: string }) => {
               {
                 name: 'media',
                 test: (id) => matchPackages(id, ['xgplayer', 'hls.js']),
+                priority: 45
+              },
+              {
+                name: 'xlsx-export',
+                test: (id) => matchPackages(id, ['write-excel-file/']),
                 priority: 45
               },
               {
@@ -366,6 +380,8 @@ export default async ({ mode }: { mode: string }) => {
       vueJsx(),
       tailwindcss(),
       createFileViewerParserWorkersPlugin(packageRequire),
+      createFileViewerSpreadsheetWorkerPlugin(packageRequire),
+      createMonacoWorkersPlugin(),
       createFileViewerSourcePreviewPlugin(packageRequire),
       {
         name: 'share-document-compression',
@@ -477,6 +493,9 @@ export default async ({ mode }: { mode: string }) => {
         'three',
         'xgplayer',
         'crypto-js',
+        // The lazily mounted screen lock imports these entries directly.
+        'crypto-js/aes',
+        'crypto-js/enc-utf8',
         'file-saver',
         'vue-draggable-plus',
         'ohash',

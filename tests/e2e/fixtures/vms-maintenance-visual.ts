@@ -5,6 +5,7 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import language from '@/locales'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import MaintenanceRecordDialog from '@vms/views/vehicle-manage/maintenance-record/modules/maintenance-record-dialog.vue'
@@ -24,17 +25,15 @@ userStore.setUserInfo({
 userStore.setLoginStatus(true)
 userStore.setDictMap({
   vehicleMaintenanceType: [
-    { value: 'routine', label: '常规保养', code: 'routine', status: '1', sort: 1 },
-    { value: 'repair', label: '故障维修', code: 'repair', status: '1', sort: 2 },
-    { value: 'accident', label: '事故维修', code: 'accident', status: '1', sort: 3 }
+    { ...dictionaryItem('routine', '常规保养'), sort: 1 },
+    { ...dictionaryItem('repair', '故障维修'), sort: 2 },
+    { ...dictionaryItem('accident', '事故维修'), sort: 3 }
   ],
   commonBoolean: [
-    { value: 'false', label: '否', code: 'false', status: '1', sort: 1 },
-    { value: 'true', label: '是', code: 'true', status: '1', sort: 2 }
+    { ...dictionaryItem('false', '否'), sort: 1 },
+    { ...dictionaryItem('true', '是'), sort: 2 }
   ],
-  vehicleOperationStatus: [
-    { value: 'operating', label: '营运', code: 'operating', status: '1', sort: 1 }
-  ]
+  vehicleOperationStatus: [{ ...dictionaryItem('operating', '营运'), sort: 1 }]
 })
 useMenuStore(store).setButtonList(
   ['VehicleMaintenance:Add', 'VehicleMaintenance:Edit', 'VehicleMaintenance:View'].map((name) => ({

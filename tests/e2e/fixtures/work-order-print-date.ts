@@ -35,7 +35,7 @@ const record: MesWorkOrder = {
   source: '测试',
   urgency: 'normal',
   status: 'pending',
-  orderStatus: 'pending',
+  orderStatus: 'CRTD',
   statusReason: null,
   remark: '测试',
   specialRequirement: null,

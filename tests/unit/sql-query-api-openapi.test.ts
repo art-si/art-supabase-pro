@@ -290,7 +290,8 @@ test('literal prototype and constructor parameter names remain own schema and ex
   assert.ok(properties)
   assert.equal(Object.getPrototypeOf(properties), Object.prototype)
   assert.equal(Object.hasOwn(properties, '__proto__'), true)
-  assert.equal(properties.constructor.type, 'boolean')
+  const constructorField = Object.entries(properties).find(([name]) => name === 'constructor')
+  assert.equal(constructorField?.[1].type, 'boolean')
   const example = Object.values(document.paths)[0].post.requestBody.content['application/json']
     .example.params
   assert.deepEqual(Object.keys(example), ['__proto__', 'constructor', '__v_raw'])

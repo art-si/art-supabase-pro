@@ -47,8 +47,8 @@
             :search-items="table.searchItems"
             :api-fn="fetchTableData"
             :data-transformer="transformDictTree"
-            :columns-factory="table.columnsFactory"
-            :header-actions="table.headerActions"
+            :columns-factory="dictionaryColumns"
+            :header-actions="userStore.isPlatformSuper ? table.headerActions : []"
             header-actions-placement="workspace"
             :immediate="false"
             :search-bar-props="table.searchBarProps"
@@ -68,7 +68,7 @@
       </ArtWorkspaceSplitter>
     </div>
 
-    <DictDialog ref="dictDialogRef" @success="handleSaveSuccess" />
+    <DictDialog v-if="userStore.isPlatformSuper" ref="dictDialogRef" @success="handleSaveSuccess" />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSaveSuccess" />
   </div>
 </template>
@@ -315,20 +315,33 @@
         children: 'children'
       },
       emptyText: '该类型下暂无字典项',
-      emptyDescription: '可新增首个字典项，或调整筛选条件后重新查询。'
+      get emptyDescription() {
+        return userStore.isPlatformSuper
+          ? '可新增首个字典项，或调整筛选条件后重新查询。'
+          : '可调整筛选条件后重新查询。'
+      }
     }
   })
+
+  const dictionaryColumns = computed(() =>
+    userStore.isPlatformSuper
+      ? table.columnsFactory
+      : () =>
+          table
+            .columnsFactory()
+            .filter((column) => column.type !== 'selection' && column.prop !== 'operation')
+  )
 
   const isDictionarySelected = computed(
     () => table.currentDictType?.nodeType === 'dictionary' && Boolean(table.currentDictType.id)
   )
-  const dictWorkspaceTitle = computed(() => table.currentDictType?.name || '字典项维护')
+  const dictWorkspaceTitle = computed(() => table.currentDictType?.name || '字典项')
   const dictWorkspaceDescription = computed(() => {
     const item = table.currentDictType
-    if (!item) return '管理业务表单和列表使用的选项、编码及展示方式。'
+    if (!item) return '业务表单和列表使用的选项、编码及展示方式。'
     if (item.remark) return item.remark
     return item.nodeType === 'dictionary'
-      ? '维护该类型下的字典项、启用状态及展示方式。'
+      ? '查看该类型下的字典项、启用状态及展示方式。'
       : '按业务分类组织字典类型。'
   })
   const dictWorkspaceTags = computed(() => {
@@ -347,7 +360,7 @@
   )
   const selectionEmptyDescription = computed(() =>
     table.currentDictType?.nodeType === 'directory'
-      ? `在左侧展开「${table.currentDictType.name}」，选择要维护的字典类型。`
+      ? `在左侧展开「${table.currentDictType.name}」，选择字典类型。`
       : '在左侧选择字典类型。也可以先按名称或编码搜索。'
   )
 
@@ -443,7 +456,7 @@
 
   const handleDelete = (row: DictListItem): Promise<void> => removeDictionaryRows([row])
   async function removeDictionaryRows(rows: DictListItem[]): Promise<void> {
-    if (deleteBusy.value || !rows.length) return
+    if (!userStore.isPlatformSuper || deleteBusy.value || !rows.length) return
     const resources = rows.map((row) => ({
       id: row.id || '',
       label: row.label || row.name || row.code
@@ -478,6 +491,7 @@
       )
       assertScope()
       try {
+        if (!userStore.isPlatformSuper) return
         if (rows.length === 1) await deleteDict(rows[0]!)
         else
           await deleteDictBatch(

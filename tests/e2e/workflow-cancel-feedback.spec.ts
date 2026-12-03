@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { prepareIsolatedSession } from './support/isolated-session'
 import { assertAppearance, prepareAppearance } from './support/appearance'
 
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -6,22 +7,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 test('终止原因校验与服务拒绝分别给出一次反馈', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   await prepareAppearance(page, { theme: 'light', boxBorderMode: true })
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'sb-ckbftoopuyophiebamwy-auth-token',
-      JSON.stringify({
-        access_token: 'a.b.c',
-        refresh_token: 'test-refresh-token',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        token_type: 'bearer',
-        user: {
-          id: '00000000-0000-0000-0000-000000000000',
-          aud: 'authenticated',
-          role: 'authenticated'
-        }
-      })
-    )
-  })
+  await prepareIsolatedSession(page, { platformSuper: false })
 
   let requests = 0
   await page.route('**/rest/v1/rpc/cancel_workflow_instance', async (route) => {

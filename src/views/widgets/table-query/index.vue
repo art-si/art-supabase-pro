@@ -318,8 +318,7 @@
       help: '通过 SearchFormItem 配置分段选项。',
       props: {
         options: priorityOptions,
-        block: true,
-        class: '[&_.el-segmented\\_\\_item]:px-0.5!'
+        block: true
       }
     },
     {

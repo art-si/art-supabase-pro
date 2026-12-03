@@ -365,7 +365,9 @@ test('every main tab is registered in approval, governance, project warehouse an
       route
     )
     for (const [group, requiredKeys] of Object.entries(groups)) {
-      const columns = catalog.columns.filter((column) => column.groups?.includes(group))
+      const columns: typeof catalog.columns = catalog.columns.filter((column) =>
+        column.groups?.includes(group)
+      )
       for (const key of requiredKeys)
         assert.ok(
           columns.some((column) => column.key === key),
@@ -373,7 +375,9 @@ test('every main tab is registered in approval, governance, project warehouse an
         )
     }
     for (const child of catalog.columns.filter((column) => column.parentKey)) {
-      const parent = catalog.columns.find((column) => column.key === child.parentKey)
+      const parent: (typeof catalog.columns)[number] | undefined = catalog.columns.find(
+        (column) => column.key === child.parentKey
+      )
       assert.ok(parent, `${route}: ${child.key} parent`)
       for (const group of parent.groups ?? [])
         assert.ok(child.groups?.includes(group), `${route}: ${child.key}: ${group}`)

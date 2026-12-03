@@ -237,7 +237,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, nextTick, onUnmounted, reactive, ref, useId, watch } from 'vue'
+  import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, useId, watch } from 'vue'
   import { useEventListener } from '@vueuse/core'
   import { storeToRefs } from 'pinia'
   import { TableSizeEnum } from '@/enums/form-enum'
@@ -541,31 +541,31 @@
   /** 加载中 */
   const isFullScreen = ref(false)
 
-  /** 保存原始的 overflow 样式，用于退出全屏时恢复 */
-  const originalOverflow = ref('')
+  let fullscreenTarget: HTMLElement | undefined
+  let originalOverflow = ''
 
-  /**
-   * 切换全屏状态
-   * 进入全屏时会隐藏页面滚动条，退出时恢复原状态
-   */
+  const exitFullScreen = () => {
+    if (!fullscreenTarget) return
+    fullscreenTarget.classList.remove('el-full-screen')
+    fullscreenTarget = undefined
+    document.body.style.overflow = originalOverflow
+    isFullScreen.value = false
+    tableStore.setIsFullScreen(false)
+  }
+
   const toggleFullScreen = () => {
-    const el = document.querySelector(`.${props.fullClass}`)
-    if (!el) return
-
-    isFullScreen.value = !isFullScreen.value
-
     if (isFullScreen.value) {
-      // 进入全屏：保存原始样式并隐藏滚动条
-      originalOverflow.value = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-      el.classList.add('el-full-screen')
-      tableStore.setIsFullScreen(true)
-    } else {
-      // 退出全屏：恢复原始样式
-      document.body.style.overflow = originalOverflow.value
-      el.classList.remove('el-full-screen')
-      tableStore.setIsFullScreen(false)
+      exitFullScreen()
+      return
     }
+    const target = rootRef.value?.closest<HTMLElement>(`.${CSS.escape(props.fullClass)}`)
+    if (!target) return
+    fullscreenTarget = target
+    originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    target.classList.add('el-full-screen')
+    isFullScreen.value = true
+    tableStore.setIsFullScreen(true)
   }
 
   /**
@@ -574,23 +574,14 @@
    */
   const handleEscapeKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && isFullScreen.value) {
-      toggleFullScreen()
+      exitFullScreen()
     }
   }
 
   useEventListener(document, 'keydown', handleEscapeKey)
 
-  /** 组件卸载时清理资源 */
-  onUnmounted(() => {
-    // 如果组件在全屏状态下被卸载，恢复页面滚动状态
-    if (isFullScreen.value) {
-      document.body.style.overflow = originalOverflow.value
-      const el = document.querySelector(`.${props.fullClass}`)
-      if (el) {
-        el.classList.remove('el-full-screen')
-      }
-    }
-  })
+  onDeactivated(exitFullScreen)
+  onUnmounted(exitFullScreen)
 
   defineExpose({
     rootRef,

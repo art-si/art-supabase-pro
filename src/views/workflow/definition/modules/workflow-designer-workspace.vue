@@ -239,8 +239,9 @@
           </ArtSectionCard>
 
           <KeepAlive>
-            <WorkflowCanvasEditor
-              v-if="activeStep === 3"
+            <component
+              :is="canvasEditor"
+              v-if="activeStep === 3 && canvasEditor"
               ref="workflowCanvasRef"
               v-model="form.data.config"
               :tenant-id="form.data.tenantId"
@@ -248,6 +249,15 @@
               @request-step="activeStep = $event"
             />
           </KeepAlive>
+          <ArtAsyncState
+            v-if="activeStep === 3 && !canvasEditor"
+            size="compact"
+            :loading="!canvasLoadError"
+            aria-label="流程画布"
+            :error="canvasLoadError"
+            error-title="流程画布加载失败"
+            @retry="openCanvas"
+          />
 
           <ArtSectionCard
             v-show="activeStep === 4"
@@ -427,7 +437,7 @@
     type WorkflowDiagnostic,
     type WorkflowDiagnosticSeverity
   } from '../../modules/workflow-simulator'
-  import WorkflowCanvasEditor from './workflow-canvas-editor.vue'
+  import { useLazyComponent } from '@/hooks/core/useLazyComponent'
   import WorkflowSimulatorDialog from './workflow-simulator-dialog.vue'
   import WorkflowVersionHistoryDialog from './workflow-version-history-dialog.vue'
   import { normalizeWorkflowCanvasLayout } from './workflow-layout'
@@ -492,12 +502,19 @@
   const baseFormRef = ref<FormExpose>()
   const businessTypeSelectRef = ref<SelectExpose>()
   const workflowCanvasRef = ref<WorkflowCanvasExpose>()
+  const { component: canvasEditor, load: loadCanvas } = useLazyComponent(
+    () => import('./workflow-canvas-editor.vue')
+  )
+  const canvasLoadError = shallowRef<Error>()
   const simulatorDialogRef = ref<SimulatorDialogExpose>()
   const versionHistoryRef = ref<VersionHistoryExpose>()
   const activeStep = ref<1 | 2 | 3 | 4>(1)
   const { focusMode } = useWorkspaceFocus({ autoFocus: computed(() => activeStep.value === 3) })
   watch(focusMode, async (focused) => {
-    if (focused) activeStep.value = 3
+    if (focused) {
+      activeStep.value = 3
+      await openCanvas()
+    }
     await nextTick()
     // Vue Flow receives the resized canvas through ResizeObserver after the first frame.
     requestAnimationFrame(() => {
@@ -505,7 +522,8 @@
     })
   })
   watch(activeStep, (step) => {
-    if (step !== 3) focusMode.value = false
+    if (step === 3) void openCanvas()
+    else focusMode.value = false
   })
   const identityLocked = ref(false)
   const currentDefinition = shallowRef<Api.Workflow.WorkflowDefinitionRecord>()
@@ -718,9 +736,18 @@
     businessTypeSelectRef.value?.focus()
   }
 
+  async function openCanvas(): Promise<void> {
+    canvasLoadError.value = undefined
+    try {
+      await loadCanvas()
+    } catch (error) {
+      canvasLoadError.value = error instanceof Error ? error : new Error('请检查网络并重新加载')
+    }
+  }
+
   async function locateDiagnosticNode(nodeKey: string): Promise<void> {
     activeStep.value = 3
-    await nextTick()
+    await openCanvas()
     workflowCanvasRef.value?.selectNode(nodeKey)
   }
 

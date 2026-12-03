@@ -592,7 +592,7 @@ test('真实付款冲退款记录的主题窄屏、金额可见与无加载刷�
   for (const record of rows(stored.data)) {
     expect(record.relation).toBe('payment_refund')
     expect(record.status).toBe('reversed')
-    assert.equal(typeof record.record_no, 'string')
+    assert.ok(typeof record.record_no === 'string')
     const row = panel.locator('tbody tr').filter({ hasText: record.record_no })
     await expect(row).toBeVisible()
     const amount = row

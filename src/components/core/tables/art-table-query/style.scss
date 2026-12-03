@@ -60,7 +60,7 @@ $flow-table-viewport-height: clamp(320px, 60vh, 480px);
   display: flex !important;
   flex-direction: column !important;
   gap: 0 !important;
-  height: var(--art-full-height) !important;
+  height: var(--art-full-height, calc(100dvh - var(--art-page-vertical-inset, 28px))) !important;
   min-height: 0 !important;
   overflow: hidden !important;
 }

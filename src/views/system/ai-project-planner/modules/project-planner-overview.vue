@@ -13,17 +13,23 @@
           <ElOption label="综合平衡" value="balanced" />
           <ElOption
             v-for="item in categoryOptions"
-            :key="String(item.value)"
-            :label="String(item.label)"
-            :value="String(item.value)"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
           />
         </ElSelect>
-        <ElSelect v-model="effort" class="ai-planner__select" placeholder="工作量">
+        <ElSelect
+          :model-value="effortOptions.length ? effort : undefined"
+          :disabled="!effortOptions.length"
+          class="ai-planner__select"
+          placeholder="工作量"
+          @update:model-value="effort = $event"
+        >
           <ElOption
             v-for="item in effortOptions"
-            :key="String(item.value)"
-            :label="String(item.label)"
-            :value="String(item.value)"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
           />
         </ElSelect>
         <ElButton
@@ -100,18 +106,14 @@
     type BusinessWorkspaceTag
   } from '@/components/business/business-workspace-header/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import type { DictMap } from '@/types/store'
+  import type { DictionarySelectOption } from '@/hooks/core/useDictionaryOptions'
   import type {
     AiPlannerCapabilities,
     AiPlannerEffort,
     AiProjectSuggestion,
     AiSuggestionCategory
   } from '@/types/ai-project-planner'
-  import {
-    getProjectPlannerDictLabel,
-    type ProjectPlannerMetric,
-    type SuggestionPendingAction
-  } from './project-planner-view-model'
+  import type { ProjectPlannerMetric, SuggestionPendingAction } from './project-planner-view-model'
 
   interface Props {
     capabilities: AiPlannerCapabilities | null
@@ -120,7 +122,8 @@
     prioritySuggestion?: AiProjectSuggestion
     pendingAction?: SuggestionPendingAction
     metrics: ProjectPlannerMetric[]
-    dictMap: DictMap
+    categoryOptions: readonly DictionarySelectOption[]
+    effortOptions: readonly DictionarySelectOption[]
   }
 
   const props = defineProps<Props>()
@@ -132,8 +135,6 @@
     accept: [suggestion: AiProjectSuggestion]
   }>()
 
-  const categoryOptions = computed(() => props.dictMap.aiSuggestionCategory ?? [])
-  const effortOptions = computed(() => props.dictMap.aiSuggestionEffort ?? [])
   const workspaceTags = computed<BusinessWorkspaceTag[]>(() => [
     {
       label: props.canManageWorkflow
@@ -152,14 +153,10 @@
       tone: metric.tone
     }))
   )
-  const effortLabel = computed(() =>
-    props.prioritySuggestion
-      ? getProjectPlannerDictLabel(
-          props.dictMap,
-          'aiSuggestionEffort',
-          props.prioritySuggestion.effort
-        )
-      : '—'
+  const effortLabel = computed(
+    () =>
+      props.effortOptions.find(({ value }) => value === props.prioritySuggestion?.effort)?.label ??
+      '—'
   )
 </script>
 

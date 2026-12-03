@@ -190,6 +190,30 @@ test('复制 A 使用 Add 载荷与原创建反馈', async ({ page }) => {
   expect(await readActionFeedbackHistory(page)).toEqual([{ kind: 'success', text: '方案已创建' }])
 })
 
+for (const kind of ['maintenance', 'patrol', 'preventive'] as const) {
+  test(`复制 ${kind} 方案保留业务类型、设备和负责人`, async ({ page }) => {
+    await page.goto(`${fixture}?kind=${kind}&schedule=monthly17`)
+    await installActionFeedbackHistory(page)
+    await page.getByTestId('open-copy').click()
+    await expect(page.getByTestId('open-state')).toHaveText('ready')
+    await save(page)
+    await expect.poll(() => state.get(page)?.writes.length).toBe(1)
+    expect(state.get(page)?.writes[0]).toMatchObject({
+      p_id: null,
+      p_payload: {
+        plan_kind: kind,
+        plan_name: '验收方案 A（副本）',
+        frequency: 'monthly',
+        frequency_value: 17,
+        equipment_ids: ['equipment-1'],
+        responsible_employee_ids: ['employee-1']
+      }
+    })
+    await expect(page.getByTestId('success-count')).toHaveText('1')
+    expect(await readActionFeedbackHistory(page)).toEqual([{ kind: 'success', text: '方案已创建' }])
+  })
+}
+
 for (const outcome of ['success', 'error'] as const) {
   test(`A 写入晚到${outcome === 'success' ? '成功' : '失败'}不向新 B 发反馈或成功事件`, async ({
     page

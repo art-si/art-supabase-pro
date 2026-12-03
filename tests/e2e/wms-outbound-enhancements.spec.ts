@@ -460,11 +460,69 @@ for (const { kind, recovery } of [
         animations: 'disabled'
       })
     } else {
+      if (kind === 'outbound' || kind === 'return' || kind === 'other') {
+        const documents = {
+          outbound: {
+            title: '销售出库单',
+            sources: [
+              ['销售订单', 'sales_order'],
+              ['发货通知单', 'shipping_notice']
+            ]
+          },
+          return: {
+            title: '销售退货单',
+            sources: [
+              ['销售出库单', 'outbound'],
+              ['销售退货单', 'return_request']
+            ]
+          },
+          other: { title: '其他出库单', sources: [['出库申请单', 'issue_request']] }
+        } as const
+        const document = documents[kind]
+        await page.getByRole('button', { name: `新增${document.title}`, exact: true }).click()
+        const drawer = page.locator('.el-drawer:visible')
+        if (kind === 'outbound') {
+          await drawer.getByRole('combobox', { name: /仓库号/ }).click()
+          await page.getByRole('option', { name: /测试仓库/ }).click()
+        }
+        await drawer.getByRole('tab', { name: '物料明细', exact: true }).click()
+        for (const [label, sourceKind] of document.sources) {
+          await test.step(`从${label}选单`, async () => {
+            await drawer.getByRole('button', { name: '选单', exact: true }).click()
+            const menu = page.getByRole('menu', { name: '选单', exact: true })
+            await expect(menu.getByRole('menuitem')).toHaveText(
+              document.sources.map(([name]) => name)
+            )
+            const [request] = await Promise.all([
+              page.waitForRequest((req) =>
+                new URL(req.url()).pathname.endsWith('/rpc/wms_sales_choices_secure')
+              ),
+              menu.getByRole('menuitem', { name: label, exact: true }).click()
+            ])
+            expect(request.postDataJSON()).toMatchObject({
+              p_kind: sourceKind,
+              p_organization_id: org,
+              p_tenant_id: tenant
+            })
+            const picker = page.getByRole('dialog', { name: '选择来源明细', exact: true })
+            await expect(
+              picker.locator('.el-table__body').getByText('MAT-001', { exact: true })
+            ).toHaveCount(2)
+            await picker.getByRole('button', { name: '取消', exact: true }).click()
+            await expect(picker).toBeHidden()
+          })
+        }
+        await drawer.getByRole('button', { name: '关闭抽屉', exact: true }).click()
+        await expect(drawer).toBeHidden()
+      }
       await table.locator('.el-table__body .el-checkbox').first().click()
       await expect(page.getByRole('button', { name: '批量打印', exact: true })).toBeVisible()
       await page.getByRole('button', { name: '下推', exact: true }).click()
       await expect(
-        page.getByText(kind === 'other' ? '其他出库退回' : '普通发票', { exact: true })
+        page.getByRole('menu', { name: '下推', exact: true }).getByRole('menuitem', {
+          name: kind === 'other' ? '其他出库退回' : '普通发票',
+          exact: true
+        })
       ).toBeVisible()
       await page.screenshot({
         path: testInfo.outputPath(`${kind}-selected-actions.png`),

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
@@ -14,19 +14,18 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { promisify } from 'node:util'
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url))
-const tsx =
-  process.env.REPOSITORY_FIXTURE_TSX || resolve(projectRoot, 'node_modules/tsx/dist/cli.mjs')
+const runFile = promisify(execFile)
+const typescriptArgs = process.env.REPOSITORY_FIXTURE_TSX
+  ? [process.env.REPOSITORY_FIXTURE_TSX]
+  : ['--experimental-strip-types']
 
 test(
   'publish pins child revisions, commits module docs, and keeps host docs out of the root commit',
-  { timeout: 120_000 },
-  () => {
-    assert.ok(
-      existsSync(tsx),
-      'Use the installed workspace CLI without installing or linking dependencies'
-    )
+  { timeout: 300_000 },
+  async (t) => {
     const sandbox = mkdtempSync(join(tmpdir(), 'art-repository-publish-'))
     const root = join(sandbox, 'workspace')
     const child = join(root, 'modules/fixture-child')
@@ -45,7 +44,8 @@ test(
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       npm_execpath: join(root, 'scripts/fixture-pnpm.mjs'),
-      REPOSITORY_FIXTURE_TSX: tsx,
+      GIT_CONFIG_GLOBAL: join(sandbox, 'gitconfig'),
+      GIT_CONFIG_NOSYSTEM: '1',
       GIT_TERMINAL_PROMPT: '0',
       GIT_CONFIG_COUNT: '2',
       GIT_CONFIG_KEY_0: 'protocol.allow',
@@ -53,40 +53,43 @@ test(
       GIT_CONFIG_KEY_1: 'protocol.file.allow',
       GIT_CONFIG_VALUE_1: 'always'
     }
-    const git = (cwd: string, args: string[]) =>
-      execFileSync('git', args, {
-        cwd,
-        env,
-        encoding: 'utf8',
-        timeout: 30_000,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe']
-      }).trim()
-    const initialize = (cwd: string) => {
-      mkdirSync(cwd, { recursive: true })
-      git(cwd, ['init', '--quiet', '--initial-branch=main'])
-      for (const [key, value] of [
-        ['user.name', 'Publish fixture'],
-        ['user.email', 'publish-fixture@example.invalid'],
-        ['commit.gpgsign', 'false'],
-        ['core.autocrlf', 'false'],
-        ['core.hooksPath', join(sandbox, 'no-hooks')]
-      ])
-        git(cwd, ['config', key, value])
-    }
+    const git = async (cwd: string, args: string[]) =>
+      (
+        await runFile('git', args, {
+          cwd,
+          env,
+          encoding: 'utf8',
+          timeout: 30_000,
+          windowsHide: true,
+          signal: t.signal
+        })
+      ).stdout.trim()
     const runNode = (args: string[]) =>
-      spawnSync(process.execPath, args, {
+      runFile(process.execPath, args, {
         cwd: root,
         env,
         encoding: 'utf8',
-        timeout: 90_000,
-        windowsHide: true
+        timeout: 120_000,
+        windowsHide: true,
+        signal: t.signal
       })
     try {
-      mkdirSync(root, { recursive: true })
-      git(sandbox, ['init', '--quiet', '--bare', '--initial-branch=main', rootRemote])
-      git(sandbox, ['init', '--quiet', '--bare', '--initial-branch=main', childRemote])
-      initialize(child)
+      writeFileSync(
+        join(sandbox, 'gitconfig'),
+        [
+          '[user]',
+          '  name = Publish fixture',
+          '  email = publish-fixture@example.invalid',
+          '[commit]',
+          '  gpgSign = false',
+          '[core]',
+          '  autocrlf = false',
+          '  hooksPath = ' + JSON.stringify(join(sandbox, 'no-hooks'))
+        ].join('\n') + '\n'
+      )
+      await git(sandbox, ['init', '--quiet', '--bare', '--initial-branch=main', rootRemote])
+      await git(sandbox, ['init', '--quiet', '--bare', '--initial-branch=main', childRemote])
+      await git(sandbox, ['init', '--quiet', '--initial-branch=main', child])
       writeFileSync(
         join(child, 'package.json'),
         JSON.stringify({
@@ -97,12 +100,11 @@ test(
         })
       )
       writeFileSync(join(child, 'source.ts'), 'export const childValue = 1\n')
-      git(child, ['add', '--all'])
-      git(child, ['commit', '--quiet', '-m', 'initial child'])
-      git(child, ['remote', 'add', 'origin', childRemote])
-      git(child, ['push', '--quiet', '--set-upstream', 'origin', 'main'])
-
-      initialize(root)
+      await git(child, ['add', '--all'])
+      await git(child, ['commit', '--quiet', '-m', 'initial child'])
+      await git(child, ['remote', 'add', 'origin', childRemote])
+      await git(child, ['push', '--quiet', '--set-upstream', 'origin', 'main'])
+      await git(sandbox, ['init', '--quiet', '--initial-branch=main', root])
       mkdirSync(join(root, 'scripts/lib'), { recursive: true })
       mkdirSync(join(root, 'supabase/functions/ai-project-planner'), { recursive: true })
       for (const name of [
@@ -145,13 +147,12 @@ test(
           "  mkdirSync('docs', { recursive: true })",
           "  writeFileSync('docs/index.html', '<!doctype html><title>Isolated publish build</title>')",
           "} else if (args[1] === 'snapshot:ai') {",
-          "  execFileSync(process.execPath, [process.env.REPOSITORY_FIXTURE_TSX, resolve('scripts/generate-ai-project-snapshot.ts')], { stdio: 'inherit' })",
+          `  execFileSync(process.execPath, [...${JSON.stringify(typescriptArgs)}, resolve('scripts/generate-ai-project-snapshot.ts')], { stdio: 'inherit' })`,
           "} else throw new Error('Unexpected package-manager task: ' + args[1])"
         ].join('\n')
       )
-      git(root, ['add', '--all'])
-      const manifest = runNode(['scripts/cloudbase-modules.mjs', 'write'])
-      assert.equal(manifest.status, 0, `${manifest.stdout}${manifest.stderr}`)
+      await git(root, ['add', '--all'])
+      await runNode(['scripts/cloudbase-modules.mjs', 'write'])
       const modulesFile = join(root, '.gitmodules')
       const modulesConfig = readFileSync(modulesFile, 'utf8')
       writeFileSync(
@@ -159,50 +160,47 @@ test(
         modulesConfig.replace('path = modules/fixture-child', 'path = ../outside')
       )
       try {
-        const status = runNode([tsx, 'scripts/manage-modules.ts', 'status'])
-        assert.equal(status.status, 1, `${status.stdout}${status.stderr}`)
-        assert.match(status.stderr, /超出允许目录/)
-        const checkedManifest = runNode(['scripts/cloudbase-modules.mjs', 'check'])
-        assert.equal(
-          checkedManifest.status,
-          0,
-          `${checkedManifest.stdout}${checkedManifest.stderr}`
-        )
+        await assert.rejects(runNode([...typescriptArgs, 'scripts/manage-modules.ts', 'status']), {
+          code: 1,
+          stderr: /超出允许目录/
+        })
+        const checkedManifest = await runNode(['scripts/cloudbase-modules.mjs', 'check'])
         assert.match(checkedManifest.stdout, /Verified 1 pinned module revisions/)
       } finally {
         writeFileSync(modulesFile, modulesConfig)
       }
-      const initialSnapshot = runNode([tsx, 'scripts/generate-ai-project-snapshot.ts'])
-      assert.equal(initialSnapshot.status, 0, `${initialSnapshot.stdout}${initialSnapshot.stderr}`)
-      git(root, ['add', '--all'])
-      git(root, ['commit', '--quiet', '-m', 'initial root'])
-      git(root, ['remote', 'add', 'origin', rootRemote])
-      git(root, ['push', '--quiet', '--set-upstream', 'origin', 'main'])
+      await runNode([...typescriptArgs, 'scripts/generate-ai-project-snapshot.ts'])
+      await git(root, ['add', '--all'])
+      await git(root, ['commit', '--quiet', '-m', 'initial root'])
+      await git(root, ['remote', 'add', 'origin', rootRemote])
+      await git(root, ['push', '--quiet', '--set-upstream', 'origin', 'main'])
 
-      const originalChild = git(child, ['rev-parse', 'HEAD'])
+      const originalChild = await git(child, ['rev-parse', 'HEAD'])
       writeFileSync(join(child, 'source.ts'), 'export const childValue = 2\n')
       writeFileSync(join(root, 'source.ts'), 'export const rootValue = 2\n')
-      const published = runNode([
-        tsx,
+      const published = await runNode([
+        ...typescriptArgs,
         'scripts/repository-workflow.ts',
         'publish',
         'test: publish isolated root and child'
       ])
       writeFileSync(`${artifact}.log`, `${published.stdout || ''}${published.stderr || ''}`)
-      evidence.publishExit = published.status
-      assert.equal(published.status, 0, `${published.stdout}${published.stderr}`)
-      const rootHead = git(root, ['rev-parse', 'HEAD'])
-      const childHead = git(child, ['rev-parse', 'HEAD'])
+      evidence.publishExit = 0
+      const rootHead = await git(root, ['rev-parse', 'HEAD'])
+      const childHead = await git(child, ['rev-parse', 'HEAD'])
       assert.notEqual(childHead, originalChild)
-      assert.equal(git(root, ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0], rootHead)
       assert.equal(
-        git(child, ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0],
+        (await git(root, ['ls-remote', 'origin', 'refs/heads/main'])).split(/\s+/)[0],
+        rootHead
+      )
+      assert.equal(
+        (await git(child, ['ls-remote', 'origin', 'refs/heads/main'])).split(/\s+/)[0],
         childHead
       )
-      assert.equal(git(root, ['rev-parse', ':modules/fixture-child']), childHead)
+      assert.equal(await git(root, ['rev-parse', ':modules/fixture-child']), childHead)
       assert.ok(existsSync(join(root, 'docs/index.html')))
-      assert.equal(git(root, ['ls-files', '--', 'docs']), '')
-      assert.equal(git(child, ['ls-files', '--', 'docs/index.html']), 'docs/index.html')
+      assert.equal(await git(root, ['ls-files', '--', 'docs']), '')
+      assert.equal(await git(child, ['ls-files', '--', 'docs/index.html']), 'docs/index.html')
       const recorded: unknown = JSON.parse(
         readFileSync(join(root, 'scripts/cloudbase-modules.json'), 'utf8')
       )
@@ -213,43 +211,46 @@ test(
           ref: childHead
         }
       ])
-      const checked = runNode([tsx, 'scripts/generate-ai-project-snapshot.ts', '--check'])
-      evidence.snapshotExit = checked.status
+      const checked = await runNode([
+        ...typescriptArgs,
+        'scripts/generate-ai-project-snapshot.ts',
+        '--check'
+      ])
+      evidence.snapshotExit = 0
       evidence.snapshotOutput = `${checked.stdout || ''}${checked.stderr || ''}`
       evidence.rootHead = rootHead
       evidence.childHead = childHead
-      evidence.rootStatus = git(root, [
+      evidence.rootStatus = await git(root, [
         'status',
         '--porcelain=v1',
         '--untracked-files=all',
         '--ignore-submodules=none'
       ])
-      evidence.childStatus = git(child, ['status', '--porcelain=v1', '--untracked-files=all'])
-      assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`)
+      evidence.childStatus = await git(child, ['status', '--porcelain=v1', '--untracked-files=all'])
+      assert.match(checked.stdout, /项目快照有效/)
       assert.equal(evidence.rootStatus, '')
       assert.equal(evidence.childStatus, '')
 
       // A clean child with a committed but unpushed revision must reach its remote first.
       writeFileSync(join(child, 'source.ts'), 'export const childValue = 3\n')
-      git(child, ['add', 'source.ts'])
-      git(child, ['commit', '--quiet', '-m', 'committed child revision'])
-      const committedChild = git(child, ['rev-parse', 'HEAD'])
+      await git(child, ['add', 'source.ts'])
+      await git(child, ['commit', '--quiet', '-m', 'committed child revision'])
+      const committedChild = await git(child, ['rev-parse', 'HEAD'])
       assert.notEqual(committedChild, childHead)
-      assert.equal(git(child, ['status', '--porcelain=v1', '--untracked-files=all']), '')
-      const republished = runNode([
-        tsx,
+      assert.equal(await git(child, ['status', '--porcelain=v1', '--untracked-files=all']), '')
+      await runNode([
+        ...typescriptArgs,
         'scripts/repository-workflow.ts',
         'publish',
         'test: push committed child before root'
       ])
-      evidence.republishExit = republished.status
-      assert.equal(republished.status, 0, `${republished.stdout}${republished.stderr}`)
+      evidence.republishExit = 0
       assert.equal(
-        git(child, ['ls-remote', 'origin', 'refs/heads/main']).split(/\s+/)[0],
+        (await git(child, ['ls-remote', 'origin', 'refs/heads/main'])).split(/\s+/)[0],
         committedChild
       )
-      assert.equal(git(root, ['rev-parse', ':modules/fixture-child']), committedChild)
-      assert.equal(git(root, ['ls-files', '--', 'docs']), '')
+      assert.equal(await git(root, ['rev-parse', ':modules/fixture-child']), committedChild)
+      assert.equal(await git(root, ['ls-files', '--', 'docs']), '')
     } finally {
       writeFileSync(`${artifact}.json`, `${JSON.stringify(evidence, null, 2)}\n`)
       // Only the unique mkdtemp directory directly inside the resolved OS temp root

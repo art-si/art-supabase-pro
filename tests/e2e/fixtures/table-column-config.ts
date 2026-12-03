@@ -54,6 +54,7 @@ const runtimeRows = parameters.has('filters')
     ]
   : [{ name: '测试业务记录', code: 'DEMO-001', amount: 128 }]
 const runtimePage = defineComponent({
+  name: parameters.has('picker') ? 'ColumnPickerDialog' : undefined,
   setup() {
     const allowed = ref(true)
     const user = useUserStore()
@@ -182,12 +183,7 @@ const router = createRouter({
     { path: '/test/empty', component: defineComponent({ render: () => h('div', '已卸载表格') }) },
     {
       path: '/system/user',
-      component:
-        realPage === 'user' && realComponent
-          ? realComponent
-          : parameters.has('picker')
-            ? defineComponent({ ...runtimePage, name: 'ColumnPickerDialog' })
-            : runtimePage
+      component: realPage === 'user' && realComponent ? realComponent : runtimePage
     },
     ...(realComponent && realPath !== '/system/user'
       ? [{ path: realPath, component: realComponent }]

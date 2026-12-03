@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { clamp, countBy } from 'lodash-es'
+import { clamp, countBy, groupBy, round, sumBy } from 'lodash-es'
 import { formatArtValue, type ArtValueFormatOptions } from '@/utils/ui/format'
 import { loadAllDocumentPages } from '@/utils/business/document-detail-list'
 import { fetchAiOperationsOverview } from '@/api/ai-operations'
@@ -79,7 +79,7 @@ export interface DomainCommandAlert {
 
 export interface DomainCommandData {
   generatedAt: string
-  score: number
+  score: number | null
   headline: string
   description: string
   activeCount: number
@@ -87,6 +87,7 @@ export interface DomainCommandData {
   metrics: DomainCommandMetric[]
   nodes: DomainCommandNode[]
   distribution: DomainCommandChartItem[]
+  distributionUnit?: string
   stages: DomainCommandChartItem[]
   trend: DomainCommandTrendPoint[]
   alerts: DomainCommandAlert[]
@@ -470,6 +471,14 @@ async function loadAiSafety(): Promise<DomainCommandData> {
     fetchAiOperationsOverview(30),
     fetchAiSecurityEvents(30)
   ])
+  if (
+    !data.totalRuns &&
+    !data.quality.totalArtifacts &&
+    !data.feedbackQuality.totalFeedback &&
+    !securityEvents.length
+  ) {
+    return createEmptyDomainCommandData()
+  }
   const activeSecurityEvents = securityEvents.filter((item) =>
     ['open', 'investigating', 'blocked'].includes(item.status)
   )
@@ -617,11 +626,20 @@ async function loadAiSafety(): Promise<DomainCommandData> {
         tone: criticalCount ? 'danger' : 'success'
       }
     ],
-    distribution: data.featureBreakdown.slice(0, 6).map((item) => ({
-      label: resolveAiFeatureLabel(item.feature),
-      value: item.total,
-      caption: `${Math.round(item.total ? (item.succeeded / item.total) * 100 : 0)}% 成功`
-    })),
+    distribution: Object.entries(
+      groupBy(data.featureBreakdown, (item) => resolveAiFeatureLabel(item.feature))
+    )
+      .map(([label, items]) => {
+        const value = sumBy(items, 'total')
+        const succeeded = sumBy(items, 'succeeded')
+        return {
+          label,
+          value,
+          caption: value ? `${Math.round((succeeded / value) * 100)}% 成功` : '暂无调用'
+        }
+      })
+      .sort((left, right) => right.value - left.value)
+      .slice(0, 6),
     stages: [
       { label: '待审核', value: data.quality.pendingArtifacts, caption: '等待复核' },
       { label: '已审核', value: data.quality.reviewedArtifacts, caption: '完成人审' },
@@ -644,6 +662,14 @@ async function loadSafetyProduction(): Promise<DomainCommandData> {
     fetchRiskInspectionTaskList({ from: 0, to: 19 }),
     fetchRiskMapPoints()
   ])
+  if (
+    !risks.overview.total &&
+    !tasks.overview.total &&
+    !points.length &&
+    !Object.values(enterprise.safety).some((count) => count > 0)
+  ) {
+    return createEmptyDomainCommandData(enterprise.generatedAt)
+  }
   const openRisk = risks.overview.total - risks.overview.controlled
   const riskCount = risks.overview.major + tasks.overview.overdue + enterprise.safety.openHazards
   const score = rateScore(riskCount, Math.max(risks.overview.total + tasks.overview.total, 1))
@@ -812,18 +838,23 @@ async function loadFinancialRisk(): Promise<DomainCommandData> {
     fetchReceivableAgingOverview(),
     fetchFinancialExceptionOverview()
   ])
+  if (!forecast.hasRecords && !aging.totalRecords && !exceptions.totalIssues) {
+    return createEmptyDomainCommandData(exceptions.generatedAt)
+  }
   const score =
     forecast.pressureLevel === 'critical'
       ? 45
       : forecast.pressureLevel === 'attention'
         ? 72
         : forecast.pressureLevel === 'unavailable'
-          ? 0
+          ? null
           : 94
   return {
     generatedAt: exceptions.generatedAt,
     score,
-    headline: exceptions.totalIssues ? '财务异常需要按阻塞程度集中处置' : '资金与结算链路运行平稳',
+    headline: exceptions.totalIssues
+      ? '财务异常需要按阻塞程度集中处置'
+      : financialPressureLabels[forecast.pressureLevel],
     description: `当前 ${exceptions.totalIssues} 项财务异常，${aging.overdueStatementCount} 笔应收逾期，30 天预计余额 ${formatArtValue(forecast.projectedBalance30d, 'number', compactAmountOptions)} 元。`,
     activeCount: exceptions.totalIssues,
     riskCount: exceptions.totalIssues + aging.overdueStatementCount,
@@ -847,7 +878,9 @@ async function loadFinancialRisk(): Promise<DomainCommandData> {
             ? 'danger'
             : forecast.pressureLevel === 'attention'
               ? 'warning'
-              : 'success'
+              : forecast.readable
+                ? 'success'
+                : 'info'
       },
       {
         label: '应收余额',
@@ -883,13 +916,17 @@ async function loadFinancialRisk(): Promise<DomainCommandData> {
       }
     ],
     nodes: [
-      {
-        label: '资金安全',
-        score,
-        caption: `30天余额 ${formatArtValue(forecast.projectedBalance30d, 'number', compactAmountOptions)}`,
-        icon: 'ri:safe-2-line',
-        tone: score < 60 ? 'danger' : score < 80 ? 'warning' : 'success'
-      },
+      ...(score === null
+        ? []
+        : [
+            {
+              label: '资金安全',
+              score,
+              caption: `30天余额 ${formatArtValue(forecast.projectedBalance30d, 'number', compactAmountOptions)}`,
+              icon: 'ri:safe-2-line',
+              tone: score < 60 ? 'danger' : score < 80 ? 'warning' : 'success'
+            } satisfies DomainCommandNode
+          ]),
       {
         label: '应收健康',
         score: rateScore(aging.overdueStatementCount, aging.statementCount),
@@ -926,22 +963,36 @@ async function loadFinancialRisk(): Promise<DomainCommandData> {
         tone: exceptions.closeBlockingCount ? 'danger' : 'success'
       }
     ],
+    distributionUnit: aging.readable ? '元' : '笔',
     distribution: aging.buckets.map((item, index) => ({
       label: receivableAgingLabels[item.key],
       value: item.amount ?? item.statementCount,
       caption: `${item.statementCount} 笔`,
       tone: (['success', 'info', 'primary', 'warning', 'danger'] as const)[index]
     })),
-    stages: forecast.horizons.map((item) => ({
-      label: `${item.days}天`,
-      value: Math.max(0, Math.round(item.projectedBalance ?? 0)),
-      caption: '预计余额'
-    })),
-    trend: forecast.horizons.map((item) => ({
-      label: `${item.days}天`,
-      primary: Math.max(0, Math.round(item.expectedInflow ?? 0)),
-      secondary: Math.max(0, Math.round(item.expectedOutflow ?? 0))
-    })),
+    stages: forecast.horizons.flatMap((item) =>
+      item.projectedBalance === undefined
+        ? []
+        : [
+            {
+              label: `${item.days}天`,
+              value: round(item.projectedBalance, 2),
+              caption: '预计余额'
+            }
+          ]
+    ),
+    trend: forecast.horizons.flatMap((item) =>
+      item.expectedInflow === undefined
+        ? []
+        : [
+            {
+              label: `${item.days}天`,
+              primary: round(item.expectedInflow, 2),
+              secondary:
+                item.expectedOutflow === undefined ? undefined : round(item.expectedOutflow, 2)
+            }
+          ]
+    ),
     alerts: exceptions.issues.slice(0, 8).map((item) => ({
       id: item.id,
       title: item.title,
@@ -959,6 +1010,13 @@ async function loadWorkflowEfficiency(): Promise<DomainCommandData> {
     fetchWorkflowBottleneckAnalytics(30),
     fetchWorkflowCallbackOutbox(null, 20)
   ])
+  if (
+    !operations.summary.totalCount &&
+    !bottlenecks.summary.taskCount &&
+    !Object.values(callbacks.summary).some((count) => count > 0)
+  ) {
+    return createEmptyDomainCommandData(operations.generatedAt)
+  }
   const score = clampScore(bottlenecks.summary.slaComplianceRate)
   const interrupted = operations.summary.interruptedCount
   return {
@@ -1112,6 +1170,9 @@ async function loadFleetCompliance(): Promise<DomainCommandData> {
   const fleet = await fetchFleetHealthWorkspace({ from: 0, to: 49 })
   if (fleet.error) throw fleet.error
   const { overview } = fleet
+  if (!overview.total && !overview.openWorkOrders && !fleet.data.length) {
+    return createEmptyDomainCommandData()
+  }
   const riskCount = overview.critical + overview.high + overview.openWorkOrders
   const score = rateScore(overview.critical * 2 + overview.high, Math.max(overview.total * 2, 1))
   return {
@@ -1266,6 +1327,10 @@ async function loadDataGovernance(): Promise<DomainCommandData> {
     fetchMdmGovernanceOverview(),
     fetchMdmQualityIssues({ current: 1, size: 20 })
   ])
+  const { generatedAt, ...governanceCounts } = overview
+  if (!issues.data.length && !Object.values(governanceCounts).some((count) => count > 0)) {
+    return createEmptyDomainCommandData(generatedAt)
+  }
   const riskCount = overview.openIssues + overview.overdueIssues + overview.deadLetters
   const score = clampScore(
     100 - overview.overdueIssues * 7 - overview.deadLetters * 12 - overview.pendingMatches * 2
@@ -1418,6 +1483,17 @@ async function loadWorkforceInsight(): Promise<DomainCommandData> {
     risk.expiringContractCount +
     risk.expiringQualificationCount +
     risk.vacancyCount
+  if (
+    !risk.activeEmployeeCount &&
+    !riskCount &&
+    !risk.probationDueCount &&
+    !analytics.overview.openingHeadcount &&
+    !analytics.overview.endingHeadcount &&
+    !analytics.overview.hires &&
+    !analytics.overview.exits
+  ) {
+    return createEmptyDomainCommandData(analytics.generatedAt)
+  }
   const score = clampScore(
     analytics.overview.dataCompletenessRate * 0.3 +
       Math.max(0, 100 - analytics.overview.turnoverRate) * 0.25 +
@@ -1580,10 +1656,12 @@ export async function fetchDomainCommandData(kind: DomainCommandKind): Promise<D
   return await loaders[kind]()
 }
 
-export function createEmptyDomainCommandData(): DomainCommandData {
+export function createEmptyDomainCommandData(
+  generatedAt = new Date().toISOString()
+): DomainCommandData {
   return {
-    generatedAt: new Date().toISOString(),
-    score: 0,
+    generatedAt,
+    score: null,
     headline: '等待业务数据接入',
     description: '当前范围暂无可用统计数据。',
     activeCount: 0,

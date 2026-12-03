@@ -33,9 +33,10 @@ test('provider resolver keeps canonical, normalized, and fallback selections', a
       isJavaApi: boolean
       isSupabaseApi: boolean
     }
-    assert.equal(selected.apiProvider, expected, raw)
-    assert.equal(selected.isJavaApi, expected === 'java', raw)
-    assert.equal(selected.isSupabaseApi, expected === 'supabase', raw)
+    const message = `VITE_API_PROVIDER=${JSON.stringify(raw)}`
+    assert.equal(selected.apiProvider, expected, message)
+    assert.equal(selected.isJavaApi, expected === 'java', message)
+    assert.equal(selected.isSupabaseApi, expected === 'supabase', message)
   }
 })
 

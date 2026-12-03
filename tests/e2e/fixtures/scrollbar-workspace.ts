@@ -132,7 +132,9 @@ const workspace = defineComponent({
                     {
                       default: () =>
                         h('div', {}, [
-                          ...['edit', 'delete', 'view'].map((type) => h(ArtButtonTable, { type })),
+                          ...(['edit', 'delete', 'view'] as const).map((type) =>
+                            h(ArtButtonTable, { type })
+                          ),
                           h(ArtButtonMore, {
                             trigger: 'click',
                             onClick: () => {
@@ -297,9 +299,7 @@ const appointmentWorkspace = defineComponent({
         shippingAddressDetail: '',
         receivingContactName: '',
         receivingContactPhone: '',
-        receivingAddressDetail: '',
-        appointments: [],
-        appointmentStatus: 'confirming'
+        receivingAddressDetail: ''
       })
     return () =>
       h('main', {}, [
@@ -379,8 +379,7 @@ const scopeQuery = new URLSearchParams(location.search)
 useUserStore(store).setUserInfo({
   userId: 'test',
   tenantId: '11111111-1111-4111-a111-111111111111',
-  platformSuper: scopeQuery.get('ordinary') !== 'true',
-  buttons: ['TmsFavoriteRoute:Add', 'PartsCategory:Add']
+  platformSuper: scopeQuery.get('ordinary') !== 'true'
 })
 useMenuStore(store).setButtonList(
   [

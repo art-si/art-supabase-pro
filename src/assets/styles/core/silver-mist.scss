@@ -663,19 +663,3 @@ html[data-ui-scope='workspace'][data-workspace-appearance='silver-mist'] {
     }
   }
 }
-
-// The fourth preview shows its own neutral palette even before activation.
-.smart-preset-card[data-appearance-preview='silver-mist'] {
-  .smart-preset-card__preview {
-    background: #f2f3f5;
-  }
-
-  .smart-preset-card__sidebar {
-    background: #e1e5eb;
-  }
-
-  .smart-preset-card__panel {
-    background: #fff;
-    border: 1px solid #d8dce3;
-  }
-}

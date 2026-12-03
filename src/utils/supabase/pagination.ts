@@ -31,9 +31,9 @@ export function buildSupabasePageRange(page: { current: number; size: number }):
 }
 
 /** Preserve table filters while accepting either ArtTableQuery pagination key pair. */
-export function withSupabaseTableRange<
-  T extends { current?: number; page?: number; size?: number; pageSize?: number }
->(params: T): T & SupabaseRange {
+export function withSupabaseTableRange<T extends object>(
+  params: T & { current?: number; page?: number; size?: number; pageSize?: number }
+): T & SupabaseRange {
   const current = params.current ?? params.page ?? 1
   const size = params.size ?? params.pageSize ?? 20
   return { ...params, ...buildSupabasePageRange({ current, size }) }

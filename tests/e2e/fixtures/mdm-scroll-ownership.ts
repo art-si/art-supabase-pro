@@ -5,6 +5,7 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import language from '@/locales'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { useTenantScopeStore } from '@/store/modules/tenant-scope'
 import { useTheme } from '@/hooks/core/useTheme'
@@ -140,13 +141,10 @@ scope.tenantOptions = [{ id: tenantId, tenantCode: 'TEST', tenantName: '验收�
 scope.scopeOwnerUserId = 'mdm-scroll-test'
 scope.setTenantScope(tenantId)
 user.setDictMap({
-  commonBoolean: [
-    { label: '是', value: 'true' },
-    { label: '否', value: 'false' }
-  ],
+  commonBoolean: [dictionaryItem('true', '是'), dictionaryItem('false', '否')],
   mdmProcessRouteSequenceType: [
-    { label: '标准序列', value: 'main' },
-    { label: '并行序列', value: 'parallel' }
+    dictionaryItem('main', '标准序列'),
+    dictionaryItem('parallel', '并行序列')
   ]
 })
 useTheme().switchThemeStyles(

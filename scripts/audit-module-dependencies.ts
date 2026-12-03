@@ -11,6 +11,8 @@ let checkedFiles = 0
 const syncPatches = process.argv.includes('--sync-patches')
 const dependencyPatches = (await readdir('patches')).filter((name) => name.endsWith('.patch'))
 const platformWorkspaceConfig = await readFile('pnpm-workspace.yaml', 'utf8')
+// Only compiler options are needed here. The source audit enumerates Vue and TS files together.
+const optionsHost: ts.ParseConfigHost = { ...ts.sys, readDirectory: () => [] }
 for (const patchName of dependencyPatches) {
   const patchSetting = `  ${patchName.slice(0, -6)}: patches/${patchName}`
   if (!platformWorkspaceConfig.split(/\r?\n/).includes(patchSetting)) {
@@ -34,7 +36,7 @@ const platformDependencies = new Set(
 for (const publishedPath of publishedPaths) {
   if (!publishedPath.startsWith('scripts/') || !publishedPath.endsWith('.mjs')) continue
   const content = await readFile(publishedPath, 'utf8')
-  const source = ts.createSourceFile(publishedPath, content, ts.ScriptTarget.Latest, true)
+  const source = ts.createSourceFile(publishedPath, content, ts.ScriptTarget.Latest)
   for (const statement of source.statements) {
     if (
       !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
@@ -103,7 +105,7 @@ for (const sourceDirectory of Object.values(hostedApplicationSourceDirectories))
   }
   const config = ts.readConfigFile(path.join(moduleRoot, 'tsconfig.json'), ts.sys.readFile)
   if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'))
-  const parsedConfig = ts.parseJsonConfigFileContent(config.config, ts.sys, moduleRoot)
+  const parsedConfig = ts.parseJsonConfigFileContent(config.config, optionsHost, moduleRoot)
   const aliases = Object.keys(parsedConfig.options.paths ?? {})
   const entries = await readdir(path.resolve(sourceDirectory), {
     recursive: true,
@@ -128,7 +130,7 @@ for (const sourceDirectory of Object.values(hostedApplicationSourceDirectories))
         file,
         block,
         ts.ScriptTarget.Latest,
-        true,
+        false,
         ts.ScriptKind.TSX
       )
       function check(specifier: string): void {

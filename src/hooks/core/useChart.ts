@@ -61,7 +61,7 @@ import {
   usePreferredReducedMotion,
   useResizeObserver
 } from '@vueuse/core'
-import { debounce } from 'lodash-es'
+import { castArray, debounce } from 'lodash-es'
 import type { SeriesOption } from 'echarts'
 
 export function isNamedChartSeries<T extends { name: string }>(data: number[] | T[]): data is T[] {
@@ -102,8 +102,29 @@ const RESIZE_DEBOUNCE_DELAY = 100
 
 type ChartStyleConfig = Record<string, unknown>
 
+function collectChartComponentIds(options: EChartsOption): Map<string, unknown[]> {
+  const components = new Map<string, unknown[]>()
+  for (const [type, value] of Object.entries(options)) {
+    if (value != null && echarts.ComponentModel.hasClass(type)) {
+      components.set(
+        type,
+        castArray<unknown>(value).map((item) =>
+          item && typeof item === 'object' && 'id' in item ? item.id : undefined
+        )
+      )
+    }
+  }
+  return components
+}
+
 export function useChart(options: UseChartOptions = {}) {
-  const { initOptions, initDelay = 0, threshold = 0.1, autoTheme = true } = options
+  const {
+    initOptions,
+    initDelay = 0,
+    threshold = 0.1,
+    autoTheme = true,
+    completeInitOptions = false
+  } = options
 
   const settingStore = useSettingStore()
   const { isDark, menuOpen, menuType } = storeToRefs(settingStore)
@@ -113,7 +134,8 @@ export function useChart(options: UseChartOptions = {}) {
   const chartRef = ref<HTMLElement>()
   let chart: echarts.ECharts | null = null
   let latestOptions: EChartsOption | undefined
-  const applyChartOptions = (options: EChartsOption): void => {
+  let previousComponentIds = new Map<string, unknown[]>()
+  const applyChartOptions = (options: EChartsOption, replaceMerge?: string[]): void => {
     latestOptions = options
     const animation = !prefersReducedMotion.value && (options.animation ?? true)
     const series = options.series
@@ -121,17 +143,20 @@ export function useChart(options: UseChartOptions = {}) {
       ...item,
       animation: !prefersReducedMotion.value && (item.animation ?? animation)
     })
-    chart?.setOption({
-      ...options,
-      animation,
-      ...(series
-        ? {
-            series: Array.isArray(series)
-              ? series.map(applySeriesMotion)
-              : applySeriesMotion(series)
-          }
-        : {})
-    })
+    chart?.setOption(
+      {
+        ...options,
+        animation,
+        ...(series
+          ? {
+              series: Array.isArray(series)
+                ? series.map(applySeriesMotion)
+                : applySeriesMotion(series)
+            }
+          : {})
+      },
+      { replaceMerge }
+    )
   }
   watch(prefersReducedMotion, () => {
     if (latestOptions && !emptyStateDiv && !isDestroyed) applyChartOptions(latestOptions)
@@ -513,7 +538,20 @@ export function useChart(options: UseChartOptions = {}) {
       setupThemeWatcher()
     }
     if (chart && !isDestroyed) {
-      applyChartOptions(options)
+      if (completeInitOptions) {
+        const nextComponentIds = collectChartComponentIds(options)
+        const replaceMerge: string[] = []
+        for (const [type, previous] of previousComponentIds) {
+          const next = nextComponentIds.get(type) ?? []
+          if (
+            previous.length > next.length ||
+            next.some((id) => id != null && !previous.includes(id))
+          )
+            replaceMerge.push(type)
+        }
+        applyChartOptions(options, replaceMerge)
+        previousComponentIds = nextComponentIds
+      } else applyChartOptions(options)
       pendingOptions = null
     }
   }
@@ -524,7 +562,7 @@ export function useChart(options: UseChartOptions = {}) {
       pendingOptions = null
       intersectionObserver.pause()
       clearInitTimer()
-      if (!chartRef.value || emptyStateDiv) return
+      if (!chartRef.value || emptyStateDiv || isDestroyed) return
 
       emptyStateDiv = document.createElement('div')
       emptyStateDiv.style.cssText =
@@ -706,8 +744,8 @@ export function useChartComponent<T extends BaseChartProps>(options: UseChartCom
     chartOptions = {}
   } = options
 
-  const chart = useChart(chartOptions)
-  const { chartRef, initChart, isDark, emptyStateManager } = chart
+  const chart = useChart({ ...chartOptions, completeInitOptions: true })
+  const { chartRef, initChart, isDark } = chart
 
   // 检查是否为空数据
   const isEmpty = computed(() => {
@@ -716,21 +754,14 @@ export function useChartComponent<T extends BaseChartProps>(options: UseChartCom
     return false
   })
 
-  // 更新图表
+  const refreshChart = () => {
+    const empty = isEmpty.value
+    initChart(empty ? {} : generateOptions(), empty)
+  }
+
+  // 对外更新仍等待 DOM 完成布局。
   const updateChart = () => {
-    nextTick(() => {
-      if (isEmpty.value) {
-        // 处理空数据情况 - 显示自定义空状态div
-        if (chart.getChartInstance()) {
-          chart.getChartInstance()?.clear()
-        }
-        emptyStateManager.create()
-      } else {
-        // 有数据时移除空状态div并初始化图表
-        emptyStateManager.remove()
-        initChart(generateOptions())
-      }
-    })
+    void nextTick(refreshChart)
   }
 
   // 处理图表进入可视区域时的逻辑
@@ -744,47 +775,9 @@ export function useChartComponent<T extends BaseChartProps>(options: UseChartCom
 
   useEventListener(chartRef, 'chartVisible', handleChartVisible)
 
-  // 存储监听器停止函数
-  const stopHandles: (() => void)[] = []
-
-  // 设置数据监听
-  const setupWatchers = () => {
-    // 监听自定义数据源
-    if (watchSources.length > 0) {
-      const stopHandle = watch(watchSources, updateChart, { deep: true })
-      stopHandles.push(stopHandle)
-    }
-
-    // 监听主题变化
-    const themeStopHandle = watch(isDark, () => {
-      updateChart()
-    })
-    stopHandles.push(themeStopHandle)
-  }
-
-  // 清理所有监听器
-  const cleanupWatchers = () => {
-    stopHandles.forEach((stop) => stop())
-    stopHandles.length = 0
-  }
-
-  // 设置生命周期
-  const setupLifecycle = () => {
-    onMounted(() => {
-      updateChart()
-    })
-
-    onBeforeUnmount(() => {
-      // 清理所有监听器
-      cleanupWatchers()
-      // 清理空状态div
-      emptyStateManager.remove()
-    })
-  }
-
-  // 初始化
-  setupWatchers()
-  setupLifecycle()
+  // 同一轮数据、主题和空状态变化只重绘一次，组件卸载时由 Vue 停止监听。
+  watch([...watchSources, isDark, isEmpty], refreshChart, { deep: true, flush: 'post' })
+  onMounted(refreshChart)
 
   return {
     ...chart,

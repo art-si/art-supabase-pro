@@ -143,11 +143,13 @@ async function acquireMutex(scope: string): Promise<() => Promise<void>> {
         done()
       })
     )
+    // Enter-BackupReadLease already limits mutex contention to ten seconds.
+    // A cold PowerShell startup can take longer before it even attempts the mutex.
     const timer = setTimeout(() => {
       child.stdin.end()
       child.kill()
-      reject(new Error('备份目录正被其他命令使用，请等待任务结束后重试。'))
-    }, 15_000)
+      reject(new Error('本地备份保护锁启动超时，请稍后重试。'))
+    }, 60_000)
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       output += chunk
       if (!granted && output.includes('BACKUP_LOCK_ACQUIRED')) {

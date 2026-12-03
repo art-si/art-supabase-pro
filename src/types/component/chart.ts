@@ -50,6 +50,8 @@ export interface ChartThemeConfig {
 
 // 图表初始化选项
 export interface UseChartOptions {
+  /** initChart receives a full declaration and can remove omitted chart components. */
+  completeInitOptions?: boolean
   /** 初始化选项 */
   initOptions?: EChartsOption
   /** 延迟初始化时间(ms) */

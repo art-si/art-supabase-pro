@@ -32,6 +32,7 @@ const choice = (changes: Partial<ScmLoadingChoice> = {}): ScmLoadingChoice => ({
   zoneName: '库区',
   binName: '库位',
   batchNo: 'B1',
+  packNo: null,
   ...changes
 })
 

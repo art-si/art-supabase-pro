@@ -67,7 +67,11 @@ test('canonical SQL drafts preserve reactive own fields and ref-shaped JSON with
   const drafts = prepareSqlDraftRows(
     snapshot.rows,
     { mapping: {}, keys: [], reason: '仅本地编辑' },
-    (name) => ({ name, dataType: ['payload', '__v_raw'].includes(name) ? 'jsonb' : 'text' })
+    (name) => ({
+      name,
+      dataType: ['payload', '__v_raw'].includes(name) ? 'jsonb' : 'text',
+      isNullable: true
+    })
   )
   assert.equal(drafts[0].hasOwnProperty, 'literal first')
   assert.equal(drafts[0].__v_isReactive, 'literal reactive flag')
@@ -84,7 +88,10 @@ test('prototype-named literal fields produce review SQL while tenant aliases rem
   const source: SqlEditSource = {
     table: {
       ...table,
-      columns: [...table.columns, ...names.map((name) => ({ name, dataType: 'text' }))]
+      columns: [
+        ...table.columns,
+        ...names.map((name) => ({ name, dataType: 'text', isNullable: true }))
+      ]
     },
     mapping: Object.fromEntries(['id', 'tenant_id', ...names].map((name) => [name, name])),
     keys: ['id'],

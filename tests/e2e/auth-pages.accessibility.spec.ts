@@ -412,6 +412,21 @@ test('desktop Feishu login switches the card to an inline QR and back', async ({
   page
 }, testInfo) => {
   test.skip(testInfo.project.name.includes('mobile'))
+  await page.route('**/rest/v1/sys_param?*', (route) => {
+    const key = new URL(route.request().url()).searchParams.get('param_key')
+    if (key !== 'eq.website.config') return route.fallback()
+    return route.fulfill({
+      json: {
+        id: 'feishu-login-website',
+        param_key: 'website.config',
+        param_value: JSON.stringify({
+          defaultLanguage: 'zh',
+          authChannels: [{ key: 'feishu', label: '飞书', provider: 'custom:feishu', enabled: true }]
+        }),
+        enabled: true
+      }
+    })
+  })
   await page.route('**/functions/v1/oauth-provider-bridge/feishu/qr-prepare', async (route) => {
     await route.fulfill({
       status: 200,
@@ -435,12 +450,7 @@ test('desktop Feishu login switches the card to an inline QR and back', async ({
   })
   await page.goto('#/auth/login', { waitUntil: 'domcontentloaded' })
   const feishuButton = page.getByRole('button', { name: '使用飞书登录' })
-  const channelReady = await feishuButton
-    .waitFor({ state: 'visible', timeout: 10_000 })
-    .then(() => true)
-    .catch(() => false)
-  test.skip(!channelReady, '飞书渠道尚未在网站配置中启用')
-
+  await expect(feishuButton).toBeVisible()
   await feishuButton.click()
   await expect(page.getByRole('heading', { name: '飞书扫码登录' })).toBeVisible()
   await expect(page.locator('.feishu-qr__code iframe')).toBeVisible()

@@ -16,6 +16,7 @@
   import type { BaseChartProps } from '@/types/component/chart'
   import { formatCompactNumberValue, formatNumberValue } from '@/utils/ui'
   import { useScreenChartTheme } from './screen-chart-theme'
+  import { formatScreenTooltip } from './screen-format'
 
   export interface ScreenHorizontalBarItem {
     label: string
@@ -59,7 +60,12 @@
 
   const { chartRef, getAnimationConfig } = useChartComponent({
     props,
-    watchSources: [() => props.items, () => props.unit],
+    watchSources: [
+      () => props.items,
+      () => props.unit,
+      () => props.valueLabel,
+      () => props.riskLabel
+    ],
     generateOptions: (): EChartsOption => {
       const cyan = readScreenColor('--screen-cyan', '#35c7d7')
       const green = readScreenColor('--asset-green', '#20e3b2')
@@ -68,24 +74,40 @@
       const muted = readScreenColor('--screen-text-muted', '#84a0b8')
       const gridLine = readScreenColor('--screen-chart-grid', 'rgba(105, 168, 185, 0.12)')
       const captionMap = new Map(props.items.map((item) => [item.label, item.caption ?? '']))
+      const toneColors = {
+        primary: readScreenColor('--screen-accent', '#635bff'),
+        success: green,
+        warning: readScreenColor('--screen-warning', '#f4b653'),
+        danger,
+        info: cyan
+      }
 
       return {
-        grid: { left: 8, right: 88, top: 10, bottom: 8, containLabel: true },
+        grid: {
+          left: 8,
+          right: 88,
+          top: 10,
+          bottom: 8,
+          outerBoundsMode: 'same',
+          outerBoundsContain: 'axisLabel'
+        },
         tooltip: {
           trigger: 'axis',
+          confine: true,
           axisPointer: { type: 'shadow' },
           backgroundColor: 'rgba(5, 17, 29, 0.95)',
           borderColor: gridLine,
           textStyle: { color: strong, fontSize: 11 },
           formatter: (params) => {
-            const list = Array.isArray(params) ? params : [params]
-            const name =
-              list[0] && typeof list[0] === 'object' && 'name' in list[0]
-                ? String(list[0].name)
-                : ''
-            const item = props.items.find((entry) => entry.label === name)
+            const point = Array.isArray(params) ? params[0] : params
+            const item = point && props.items[point.dataIndex]
             if (!item) return ''
-            return `${name}<br/>${props.valueLabel} ${formatChartValue(item.value)}${props.riskLabel ? `<br/>${props.riskLabel} ${formatChartValue(item.riskValue ?? 0)}` : ''}${item.caption ? `<br/>${item.caption}` : ''}`
+            return formatScreenTooltip(
+              item.label,
+              `${props.valueLabel} ${formatChartValue(item.value)}`,
+              props.riskLabel && `${props.riskLabel} ${formatChartValue(item.riskValue ?? 0)}`,
+              item.caption
+            )
           }
         },
         xAxis: {
@@ -122,17 +144,7 @@
             type: 'bar',
             data: props.items.map((item) => ({
               value: item.value,
-              itemStyle: item.tone
-                ? {
-                    color: {
-                      primary: readScreenColor('--screen-accent', '#635bff'),
-                      success: green,
-                      warning: readScreenColor('--screen-warning', '#f4b653'),
-                      danger,
-                      info: cyan
-                    }[item.tone]
-                  }
-                : undefined
+              itemStyle: item.tone ? { color: toneColors[item.tone] } : undefined
             })),
             barWidth: 14,
             showBackground: true,

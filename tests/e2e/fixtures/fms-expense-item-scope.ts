@@ -43,7 +43,8 @@ useMenuStore(store).setButtonList(
   ['View', 'Add', 'Edit', 'AddChild', 'Delete'].map((action) => ({
     name: `FinanceExpenseItem:${action}`,
     path: '',
-    type: 'button'
+    type: 'button',
+    meta: { title: action }
   }))
 )
 const tenantScope = useTenantScopeStore(store)

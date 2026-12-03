@@ -2,6 +2,36 @@ import { expect, test } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
+test('表格全屏只作用于自己的工作区，退出与页面停用时恢复滚动', async ({ page }, testInfo) => {
+  test.setTimeout(90_000)
+  await page.goto('/tests/e2e/fixtures/table-query-header.html?toolbar&fullscreen-owner')
+  const firstWorkspace = page.getByTestId('first-workspace')
+  const secondWorkspace = page.getByTestId('second-workspace')
+  const toggle = secondWorkspace.getByRole('button', { name: '表格全屏', exact: true })
+  const toggleMounted = secondWorkspace.getByRole('button', { name: '切换表格挂载' })
+  const overflow = () => page.evaluate(() => document.body.style.overflow)
+  const originalOverflow = await overflow()
+
+  await toggle.press('Enter')
+  await expect(secondWorkspace).toHaveClass(/\bel-full-screen\b/)
+  await expect(firstWorkspace).not.toHaveClass(/\bel-full-screen\b/)
+  await expect.poll(overflow).toBe('hidden')
+  await page.screenshot({ path: testInfo.outputPath('active-table-fullscreen.png') })
+
+  await page.keyboard.press('Escape')
+  await expect(secondWorkspace).not.toHaveClass(/\bel-full-screen\b/)
+  await expect.poll(overflow).toBe(originalOverflow)
+
+  await toggle.press('Enter')
+  await expect(secondWorkspace.getByRole('button', { name: '退出全屏' })).toBeVisible()
+  await toggleMounted.click()
+  await expect(secondWorkspace).not.toHaveClass(/\bel-full-screen\b/)
+  await expect.poll(overflow).toBe(originalOverflow)
+  await expect(firstWorkspace.getByRole('button', { name: '表格全屏' })).toBeVisible()
+  await toggleMounted.click()
+  await expect(toggle).toBeVisible()
+})
+
 test('窄屏表格设置可直接用键盘进入并返回触发按钮', async ({ page }, testInfo) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 320, height: 740 })

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import ExcelJS from 'exceljs'
+import { installDictionaryOptions } from './support/dictionary-options'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { mockApplicationMenus } from './support/menu-rpc'
 
@@ -11,6 +12,12 @@ for (const incomplete of [false, true]) {
   }) => {
     test.setTimeout(180_000)
     await prepareIsolatedSession(page)
+    await installDictionaryOptions(page, {
+      supplierCategory: [{ value: 'inspection_agency', label: '检验机构' }],
+      supplierType: [{ value: 'key', label: '重点供应商' }],
+      enterpriseNature: [{ value: 'private', label: '民营' }],
+      supplierIndustry: [{ value: 'manufacturing', label: '生产制造业' }]
+    })
     const menu = {
       id: 'smis-supplier-menu',
       parentId: null,

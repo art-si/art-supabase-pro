@@ -2,11 +2,23 @@ import type { ApplicationCode } from '@/config/application'
 import type { AppRouteRecord } from '@/types/router'
 import { RoutesAlias } from '../routes-alias'
 
+// Map legacy values from saved menus to the corresponding Remix icons.
+const legacyRemixIcons = new Map([
+  ['book-mark-line', 'ri:book-marked-line'],
+  ['clipboard-check-line', 'ri:task-line']
+])
+
 /** 菜单 RPC 返回按 sort、id 排序的授权节点；在浏览器中线性构树，避免数据库逐节点递归查询。 */
 export function buildApplicationMenuTree(flat: AppRouteRecord[]): AppRouteRecord[] {
   const nodes = new Map<string, AppRouteRecord>()
   flat.forEach((item) => {
-    nodes.set(String(item.id), { ...item, children: [] })
+    const icon = item.meta?.icon
+    const replacement = icon?.startsWith('ri:') ? legacyRemixIcons.get(icon.slice(3)) : undefined
+    nodes.set(String(item.id), {
+      ...item,
+      ...(replacement && { meta: { ...item.meta, icon: replacement } }),
+      children: []
+    })
   })
 
   const roots: AppRouteRecord[] = []

@@ -1,3 +1,5 @@
+import { getMediaKindFromMime } from './accept'
+
 /** Derive a complete filename from the URL path without retaining signed query parameters. */
 export function getAttachmentNameFromUrl(url: string, fallback = '附件'): string {
   if (typeof url !== 'string' || !url.trim()) return fallback
@@ -21,7 +23,20 @@ export function getAttachmentDisplayName(url: string, fallback = '附件'): stri
 export function getFileExtension(fileName?: string, suffix?: string): string {
   const dotIndex = fileName?.lastIndexOf('.') ?? -1
   const inferred = dotIndex >= 0 ? fileName?.slice(dotIndex + 1) : ''
-  return (suffix || inferred || '').trim().replace(/^\./, '').toLowerCase()
+  return (suffix?.trim().replace(/^\./, '') || inferred?.trim() || '').toLowerCase()
+}
+
+export function getAttachmentMediaKind(resource: {
+  originName?: string
+  suffix?: string
+  mimeType?: string
+}) {
+  const kind = getMediaKindFromMime(resource.mimeType)
+  if (kind) return kind
+  const extension = getFileExtension(resource.originName, resource.suffix)
+  if (/^(bmp|gif|ico|jpe?g|png|svg|webp)$/.test(extension)) return 'image'
+  if (/^(avi|flv|mkv|mov|mp4|webm|wmv)$/.test(extension)) return 'video'
+  if (/^(aac|ape|flac|m4a|mp3|ogg|wav|wavpack|wma)$/.test(extension)) return 'audio'
 }
 
 /** Remove one displayed attachment even when legacy rows share a resource URL. */

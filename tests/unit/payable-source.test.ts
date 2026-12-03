@@ -108,7 +108,7 @@ test('AR deletion references navigate to the actual unified payment document onl
   ] as const) {
     const reference = metadata[code]
     assert.equal(reference.routePath, path)
-    assert.equal(reference.canNavigate?.(record), allowed)
+    assert.equal(reference.canNavigate?.(), allowed)
     assert.equal(typeof reference.routeQuery, 'function')
     assert.ok(typeof reference.routeQuery === 'function')
     assert.deepEqual(reference.routeQuery(record), { recordId: record.targetId })

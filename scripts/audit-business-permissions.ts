@@ -64,8 +64,9 @@ const businessModules = new Set<ManagedModule>([
   'scm'
 ])
 const sourceExtensions = new Set(['.ts', '.tsx', '.vue'])
-const permissionPattern =
-  /['"`]((?:SupabaseOperations|System|Workflow|Tms|Finance|Hr|Mdm|Pmis|Smis|Scm|Wms|Vehicle|Insurance|Parts|PartsCategory|Supplier)[A-Za-z0-9]*(?::[A-Za-z][A-Za-z0-9]*)+)['"`]/g
+// Permission literals use business names such as MesPacking:Save. Clock patterns like HH:mm
+// also contain a colon, but have neither a mixed-case namespace nor an uppercase action.
+const permissionPattern = /(['"`])([A-Za-z][A-Za-z0-9]*(?::[A-Za-z][A-Za-z0-9]*)+)\1/g
 const platformSuperPattern = /isPlatformSuper|平台超级管理员|仅平台|platform super administrator/i
 
 // These files use platform-super only for cross-tenant context or controlled writes where explicitly required.
@@ -416,6 +417,7 @@ function resolveBusinessCatalogOwner(menuName: string): ManagedModule {
   if (menuName.startsWith('Finance')) return 'fms'
   if (menuName.startsWith('Hr')) return 'hr'
   if (menuName.startsWith('Mdm')) return 'mdm'
+  if (menuName.startsWith('Mes')) return 'mes'
   if (menuName.startsWith('Pmis')) return 'pmis'
   if (menuName.startsWith('Smis')) return 'smis'
   if (menuName.startsWith('Scm')) return 'scm'
@@ -575,25 +577,26 @@ const availableSourceModules = new Set<ManagedModule>(
 const uncataloguedReferences: string[] = []
 const forbiddenPlatformSuperReferences: string[] = []
 const implicitActionPermissionIssues: string[] = []
-const sourceText = new Map<string, string>()
+const referencedCodes = new Set<string>()
 
 for (const { filePath, moduleName } of sourceFiles) {
   const source = readFileSync(filePath, 'utf8')
   const projectPath = toProjectPath(filePath)
-  sourceText.set(projectPath, source)
-  for (const issue of findActionPermissionIssues(
-    source,
-    filePath,
-    ['tms', 'vms', 'fms', 'hr'].includes(moduleName)
-  )) {
+  for (const issue of findActionPermissionIssues(source, filePath)) {
     implicitActionPermissionIssues.push(
       `${projectPath}: ${issue.label} (${issue.key}) — ${issue.kind}`
     )
   }
 
-  for (const match of source.matchAll(permissionPattern)) {
-    const code = match[1]
-    if (code && !catalogCodes.has(code)) uncataloguedReferences.push(`${projectPath}: ${code}`)
+  for (const [, , code] of source.matchAll(permissionPattern)) {
+    if (catalogCodes.has(code)) {
+      referencedCodes.add(code)
+    } else {
+      const [namespace, action] = code.split(':', 2)
+      if (/^[A-Z]/.test(namespace) && (/[a-z]/.test(namespace) || /^[A-Z]/.test(action))) {
+        uncataloguedReferences.push(`${projectPath}: ${code}`)
+      }
+    }
   }
 
   if (
@@ -605,14 +608,11 @@ for (const { filePath, moduleName } of sourceFiles) {
   }
 }
 
-const allManagedSource = [...sourceText.values()].join('\n')
 const missingExplicitReferences = catalogRows.filter(
   ({ code, owner }) =>
     availableSourceModules.has(owner) &&
     !sourceReferenceExemptions.has(code) &&
-    !allManagedSource.includes(`'${code}'`) &&
-    !allManagedSource.includes(`"${code}"`) &&
-    !allManagedSource.includes(`\`${code}\``)
+    !referencedCodes.has(code)
 )
 
 assert.deepEqual(

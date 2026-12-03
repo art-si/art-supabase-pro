@@ -15,6 +15,7 @@ import { vehicleEntries } from './form-standard-vehicle-data'
 import { tmsEntries } from './form-standard-tms-data'
 import { nativeDetailEntries } from './form-standard-native-detail-data'
 import { formStandardTransportDictionaries } from './form-standard-transport-dictionaries'
+import { dictionaryMap } from '../support/dictionary-item'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -231,20 +232,16 @@ user.setUserInfo({
 } as Api.Auth.UserInfo)
 const scope = useTenantScopeStore(store)
 scope.tenantOptions = [
-  { id: tenantId, tenantCode: 'TEST', tenantName: '验收租户', builtinType: 'business' }
+  { id: tenantId, tenantCode: 'TEST', tenantName: '验收租户', builtinType: null }
 ]
 scope.scopeOwnerUserId = 'form-standard-test'
 scope.setTenantScope(tenantId)
+const dictionaries = dictionaryMap(formStandardTransportDictionaries)
 if (params.has('coldCargoUnit')) {
   user.setLoginStatus(true)
-  user.setDictMap(
-    Object.fromEntries(
-      Object.entries(formStandardTransportDictionaries).filter(([code]) => code !== 'tmsCargoUnit')
-    )
-  )
-} else {
-  user.setDictMap(formStandardTransportDictionaries)
+  delete dictionaries.tmsCargoUnit
 }
+user.setDictMap(dictionaries)
 const settings = useSettingStore(store)
 const theme = params.get('theme') === 'dark' ? SystemThemeEnum.DARK : SystemThemeEnum.LIGHT
 settings.setGlobalTheme(theme, theme)

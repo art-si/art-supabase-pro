@@ -44,7 +44,10 @@ const router = createRouter({
   routes: [
     {
       path: '/analysis',
-      component: { render: () => h(AnalysisWorkspace, { kind: 'inspection' }) }
+      component: {
+        render: () =>
+          h(AnalysisWorkspace, { kind: view === 'maintenance' ? 'maintenance' : 'inspection' })
+      }
     },
     { path: '/repair', component: RepairAnalysisWorkspace },
     { path: '/other', component: { render: () => h('p', '已离开分析工作区') } }

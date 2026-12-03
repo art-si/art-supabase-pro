@@ -113,8 +113,8 @@ function comparable(value: unknown): string {
 }
 
 export function compareAiSmisHazardPayloads(
-  proposed: Record<string, unknown>,
-  finalPayload: Record<string, unknown>
+  proposed: Partial<Record<AiSmisHazardField, unknown>>,
+  finalPayload: Partial<Record<AiSmisHazardField, unknown>>
 ): { acceptedFields: string[]; correctedFields: string[] } {
   const acceptedFields: string[] = []
   const correctedFields: string[] = []

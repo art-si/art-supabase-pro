@@ -17,11 +17,13 @@ const permissions = {
   View: 'Test:View',
   Add: 'Test:Add',
   Edit: 'Test:Edit',
+  Copy: 'Test:Copy',
   Delete: 'Test:Delete',
   Import: 'Test:Import',
   Export: 'Test:Export',
   Push: 'Test:Push',
   Submit: 'Test:Submit',
+  Withdraw: 'Test:Withdraw',
   Approve: 'Test:Approve'
 }
 const router = createRouter({

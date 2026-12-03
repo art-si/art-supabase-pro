@@ -13,6 +13,7 @@ function createArtifact(
     artifactType: 'tms_invoice_draft',
     status: 'pending',
     proposedPayload: {},
+    rawOcrText: '',
     metadata,
     createTime: '2026-08-09T00:00:00Z'
   }

@@ -36,7 +36,7 @@
     </div>
   </div>
 
-  <ArtDialog ref="dialogRef">
+  <ArtDialog ref="dialogRef" :confirm-disabled="!formRef?.readyToSubmit">
     <div class="art-ai-feedback-dialog">
       <section class="art-ai-feedback-dialog__intro art-card-xs">
         <span><ArtSvgIcon icon="ri:lightbulb-flash-line" /></span>

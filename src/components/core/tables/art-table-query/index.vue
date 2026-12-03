@@ -1557,6 +1557,16 @@
       if (!scopeCurrent() || (permission && !hasAuth(permission)))
         throw new Error('导出范围或权限已变化，请重新导出')
     }
+    // 仅在用户主动切换范围时提示；晚到的旧请求仍静默丢弃。
+    const stopScopeNotice = tenantScopeStore.$onAction(({ name, after }) => {
+      if (name !== 'setTenantScope' || !routeActive || !scopeCurrent()) return
+      if (permission && !hasAuth(permission)) return
+      const revision = tenantScopeStore.revision
+      after(() => {
+        if (tenantScopeStore.revision !== revision)
+          ElMessage.warning('租户范围已变化，请刷新后重试')
+      })
+    })
     try {
       assertCanDownload()
       const rows = await fetchExportRows(action, ctx)
@@ -1597,6 +1607,8 @@
       })
     } catch (error) {
       if (scopeCurrent()) throw error
+    } finally {
+      stopScopeNotice()
     }
   }
 

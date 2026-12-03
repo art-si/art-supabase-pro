@@ -1,31 +1,30 @@
 <!-- 更多按钮 -->
 <template>
-  <div class="art-button-more" :data-trigger="resolvedTrigger">
-    <ElDropdown v-if="hasAnyAuthItem" :trigger="resolvedTrigger">
+  <div v-if="authorizedItems.length" class="art-button-more" :data-trigger="resolvedTrigger">
+    <ElDropdown :trigger="resolvedTrigger" :persistent="false">
       <slot name="trigger">
         <ArtIconButton icon="ri:more-2-fill" label="更多操作" class="art-button-more__trigger" />
       </slot>
       <template #dropdown>
         <ElDropdownMenu>
-          <template v-for="item in dropdownList" :key="item.key">
-            <ElDropdownItem
-              v-if="isItemAuthorized(item)"
-              :disabled="item.disabled"
-              @click="handleClick(item)"
+          <ElDropdownItem
+            v-for="item in authorizedItems"
+            :key="item.key"
+            :disabled="item.disabled"
+            @click="handleClick(item)"
+          >
+            <div
+              class="art-button-more__item"
+              :style="{ color: item.disabled ? undefined : item.color }"
             >
-              <div
-                class="art-button-more__item"
-                :style="{ color: item.disabled ? undefined : item.color }"
-              >
-                <ArtSvgIcon
-                  v-if="item.icon"
-                  :icon="item.icon"
-                  :style="{ color: item.disabled ? undefined : item.iconColor }"
-                />
-                <span>{{ item.label }}</span>
-              </div>
-            </ElDropdownItem>
-          </template>
+              <ArtSvgIcon
+                v-if="item.icon"
+                :icon="item.icon"
+                :style="{ color: item.disabled ? undefined : item.iconColor }"
+              />
+              <span>{{ item.label }}</span>
+            </div>
+          </ElDropdownItem>
         </ElDropdownMenu>
       </template>
     </ElDropdown>
@@ -121,11 +120,9 @@
     return !permission || hasAuth(permission)
   }
 
-  // 检查是否有任何有权限的 item
-  const hasAnyAuthItem = computed(() => {
-    if (isCrossTenantReadOnly.value) return false
-    if (props.auth && !hasAuth(props.auth)) return false
-    return dropdownList.value.some(isItemAuthorized)
+  const authorizedItems = computed(() => {
+    if (isCrossTenantReadOnly.value || (props.auth && !hasAuth(props.auth))) return []
+    return dropdownList.value.filter(isItemAuthorized)
   })
 
   const emit = defineEmits<{

@@ -6,7 +6,7 @@ test.setTimeout(300_000)
 const governanceDetail = {
   id: 'governance-test',
   hazardNo: 'HAZ-GOV-001',
-  sourceType: 'inspection',
+  sourceType: 'hidden_hazard_inspection',
   description: '隐患治理身份栏布局测试',
   location: '三号车间',
   hazardLevel: 'general',

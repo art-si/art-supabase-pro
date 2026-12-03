@@ -36,18 +36,23 @@ for (const tree of [false, true]) {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText
 
-  for (const scenario of [
-    'unavailable',
-    'blocked',
-    'check-failed',
-    'success',
-    'rejected'
-  ] as const) {
+  const expectedEvents = {
+    'ordinary-user': [],
+    unavailable: ['error'],
+    blocked: ['inspect'],
+    'check-failed': ['inspect', 'error'],
+    success: ['inspect', 'confirm', 'delete', 'success', 'refresh'],
+    rejected: ['inspect', 'confirm', 'delete', 'inspect'],
+    'revoked-during-confirmation': ['inspect', 'confirm']
+  }
+  for (const [scenario, expected] of Object.entries(expectedEvents)) {
     test(`${tree ? 'dictionary type' : 'dictionary item'} deletion: ${scenario}`, async () => {
       const events: string[] = []
       const busy = { value: false }
+      const userStore = { isPlatformSuper: scenario !== 'ordinary-user' }
       let checks = 0
       const bindings = {
+        userStore,
         deleteBusy: busy,
         deleteGuardRef: {
           value:
@@ -63,7 +68,10 @@ for (const tree of [false, true]) {
                 }
         },
         createTenantScopeReadGuard: () => () => {},
-        confirmAction: async () => events.push('confirm'),
+        confirmAction: async () => {
+          events.push('confirm')
+          if (scenario === 'revoked-during-confirmation') userStore.isPlatformSuper = false
+        },
         deleteDict: async () => {
           events.push('delete')
           if (scenario === 'rejected') throw new Error('并发引用')
@@ -90,18 +98,7 @@ for (const tree of [false, true]) {
       }
       await remove(tree ? row : [row])
       assert.equal(busy.value, false)
-      assert.deepEqual(
-        events,
-        scenario === 'unavailable'
-          ? ['error']
-          : scenario === 'blocked'
-            ? ['inspect']
-            : scenario === 'check-failed'
-              ? ['inspect', 'error']
-              : scenario === 'success'
-                ? ['inspect', 'confirm', 'delete', 'success', 'refresh']
-                : ['inspect', 'confirm', 'delete', 'inspect']
-      )
+      assert.deepEqual(events, expected)
     })
   }
 }

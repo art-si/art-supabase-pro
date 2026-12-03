@@ -62,7 +62,7 @@ test('CloudBase SDK resolves to the real adapter only in CloudBase deployments',
     const sdk = await createIdResolver(client.config)(client, '@/plugins/cloudbase-sdk')
     const file = cloudbaseEnabled ? 'cloudbase-sdk.ts' : 'cloudbase-sdk-disabled.ts'
     assert.ok(sdk?.endsWith(`/src/plugins/${file}`), `${mode} resolved SDK to ${sdk}`)
-    assert.equal(client.config.define.__CLOUDBASE_BUILD__, String(cloudbaseEnabled))
+    assert.equal(client.config.define?.__CLOUDBASE_BUILD__, String(cloudbaseEnabled))
     assert.ok(!client.config.optimizeDeps.include?.includes('@cloudbase/js-sdk'))
   }
 })

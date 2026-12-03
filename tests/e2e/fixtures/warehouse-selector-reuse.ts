@@ -26,6 +26,13 @@ const app = createApp({
     const toolPush = shallowRef<InstanceType<typeof ToolPush>>()
     const purchase = shallowRef<InstanceType<typeof PurchaseDialog>>()
     const scope = useTenantScopeStore(store)
+    const purchaseScope = () => ({
+      effectiveTenantId: scope.effectiveTenantId,
+      tenantOptions: scope.tenantOptions.map(({ id, tenantName, tenantCode }) => ({
+        value: id,
+        label: `${tenantName}（${tenantCode}）`
+      }))
+    })
     const standardRow: SmisPpeIssuanceStandard = {
       id: 'standard-test',
       tenantId: '11111111-1111-4111-8111-111111111111',
@@ -124,7 +131,12 @@ const app = createApp({
         h(
           'button',
           {
-            onClick: () => purchase.value?.handleOpen({ kind: 'receipt_notice', record: receipt })
+            onClick: () =>
+              purchase.value?.handleOpen({
+                ...purchaseScope(),
+                kind: 'receipt_notice',
+                record: receipt
+              })
           },
           '打开收料批号'
         ),
@@ -133,7 +145,11 @@ const app = createApp({
           'button',
           {
             onClick: () =>
-              purchase.value?.handleOpen({ kind: 'purchase_order', initialSourceId: 'source-test' })
+              purchase.value?.handleOpen({
+                ...purchaseScope(),
+                kind: 'purchase_order',
+                initialSourceId: 'source-test'
+              })
           },
           '打开采购加载校验'
         ),
@@ -167,7 +183,7 @@ scope.tenantOptions = [
     id: '22222222-2222-4222-8222-222222222222',
     tenantCode: 'B',
     tenantName: '租户 B',
-    builtinType: 'business'
+    builtinType: null
   }
 ]
 scope.scopeOwnerUserId = 'warehouse-selector-test'

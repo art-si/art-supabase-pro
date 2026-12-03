@@ -444,15 +444,15 @@ test('两笔真实红字应付有数据详情与图标刷新视觉验收', async
   })
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  for (const [index, document] of documents.entries()) {
-    assert.ok(typeof document.document_no === 'string')
-    const row = await openCredit(page, identifier(document), document.document_no)
+  for (const [index, credit] of documents.entries()) {
+    assert.ok(typeof credit.document_no === 'string')
+    const row = await openCredit(page, identifier(credit), credit.document_no)
     await expect(row).toContainText('红字冲减')
     const current = rows(
       record(
         await rpc(client, 'fms_purchase_payable_list_secure', {
           p_kind: 'financial',
-          p_id: identifier(document),
+          p_id: identifier(credit),
           p_limit: 1
         })
       ).data

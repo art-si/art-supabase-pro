@@ -44,6 +44,7 @@ export function typecheckProject(projectRoot, config) {
       { cwd: projectRoot, stdio: 'inherit' }
     )
     if (result.error) throw result.error
+    if (result.signal) console.error(`[typecheck] vue-tsc exited on ${result.signal}`)
     return result.status ?? 1
   } finally {
     unlinkSync(temporaryConfig)

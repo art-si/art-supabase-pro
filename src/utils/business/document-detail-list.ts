@@ -23,7 +23,7 @@ export async function loadAllDocumentPages<
   TDocument,
   TQuery extends { from?: number; to?: number }
 >(
-  fetchPage: (query: TQuery) => Promise<DocumentPage<TDocument>>,
+  fetchPage: (query: TQuery & { from: number; to: number }) => Promise<DocumentPage<TDocument>>,
   query: TQuery,
   batchSize = 500
 ): Promise<TDocument[]> {

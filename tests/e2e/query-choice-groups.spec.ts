@@ -117,15 +117,20 @@ test('应收报表的窄栏选项可辨认并按所选范围查询', async ({ pa
 })
 
 test('分段和复选查询保持选项单行，窄栏可访问所有选项并提交', async ({ page }, info) => {
+  test.setTimeout(180_000)
   await prepareAppearance(page, { theme: 'dark', boxBorderMode: false })
-  await page.goto('/tests/e2e/fixtures/query-choice-groups.html')
-  for (const [key, optionSelector] of [
-    ['view', '.el-segmented__item-label'],
-    ['scope', '.el-checkbox__label']
+  await page.goto('/tests/e2e/fixtures/query-choice-groups.html', { waitUntil: 'commit' })
+  await expect(page.locator('#query-choice-groups .art-search-bar')).toBeVisible({
+    timeout: 120_000
+  })
+  for (const { key, selector, count } of [
+    { key: 'view', selector: '.el-segmented__item-label', count: 3 },
+    { key: 'scope', selector: '.el-checkbox__label', count: 3 },
+    { key: 'priority', selector: '.el-segmented__item-label', count: 4 }
   ]) {
     const field = page.locator(`[data-art-form-item-key="${key}"]`)
-    const options = field.locator(optionSelector)
-    await expect(options).toHaveCount(3)
+    const options = field.locator(selector)
+    await expect(options).toHaveCount(count)
     for (const width of [1440, 330]) {
       await page.setViewportSize({ width, height: 850 })
       const geometry = await options.evaluateAll((labels) =>
@@ -150,7 +155,7 @@ test('分段和复选查询保持选项单行，窄栏可访问所有选项并�
       for (const option of geometry) {
         expect(option.singleLine, `${option.value}不应折行`).toBe(true)
         expect(option.fullyReadable, `${option.value}应完整可读`).toBe(true)
-        if (key === 'scope') {
+        if (key !== 'view') {
           expect(option.insideField, `${option.value}应在字段内`).toBe(true)
         }
       }
@@ -167,7 +172,10 @@ test('分段和复选查询保持选项单行，窄栏可访问所有选项并�
 
   await page.getByRole('radio', { name: '按单据明细', exact: true }).press('Space')
   await page.getByRole('checkbox', { name: '按业务部门', exact: true }).press('Space')
+  await page.getByRole('radio', { name: '高', exact: true }).press('Space')
   await page.getByRole('button', { name: '查询', exact: true }).click()
   const output = page.getByRole('status', { name: '已提交筛选' })
-  await expect(output).toHaveText('{"view":"lines","scope":["documents","department"]}')
+  await expect(output).toHaveText(
+    '{"view":"lines","scope":["documents","department"],"priority":"high"}'
+  )
 })

@@ -114,6 +114,7 @@ test('调拨申请按分类和仓储位置选择库存批次并带入明细', as
   })
   await page.getByRole('button', { name: '测试调拨申请创建', exact: true }).click()
   const drawer = page.getByRole('dialog', { name: '新增调拨申请单', exact: true })
+  await drawer.getByRole('tab', { name: '物料明细', exact: true }).click()
   await drawer.getByRole('button', { name: '添加物料', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '选择调拨库存', exact: true })
   const navigation = dialog.locator('.art-data-select-dialog__navigation')

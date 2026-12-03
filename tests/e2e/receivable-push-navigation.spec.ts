@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15000 })
 test.setTimeout(150000)
@@ -46,7 +47,7 @@ for (const config of [
       const targets: Array<Record<string, unknown>> = []
       const calls: string[] = []
       const targetReads: string[] = []
-      let release: (() => void) | undefined
+      let request = createRequestGate()
       let fail = !delayed
       await page.route('**/rest/v1/**', async (route) => {
         const name = new URL(route.request().url()).pathname.split('/').at(-1)
@@ -60,10 +61,7 @@ for (const config of [
         }
         if (name === config.rpc) {
           calls.push(input.p_estimate_id)
-          if (delayed)
-            await new Promise<void>((resolve) => {
-              release = resolve
-            })
+          if (delayed) await request.wait()
           if (fail) {
             fail = false
             return route.fulfill({
@@ -96,7 +94,7 @@ for (const config of [
       ].join(',')
       const theme = info.project.use.colorScheme === 'dark' ? 'dark' : 'light'
       for (const index of [1, 2]) {
-        release = undefined
+        request = createRequestGate()
         await page.goto(
           `/tests/e2e/fixtures/receivable-workspace.html?kind=estimate&arNavigation=1&theme=${theme}&permissions=${permissions}`
         )
@@ -115,14 +113,14 @@ for (const config of [
         }
         await invoke()
         if (delayed) {
-          await expect.poll(() => Boolean(release)).toBe(true)
+          await request.received
           await page.getByRole('button', { name: '打开其他页面', exact: true }).click()
           await expect(
             page.getByRole('heading', { name: '其他业务页面', exact: true })
           ).toBeVisible()
           if (index === 2)
             await page.getByRole('button', { name: '返回来源页面', exact: true }).click()
-          release?.()
+          request.release()
           await page.waitForLoadState('networkidle')
           await expect(
             page.getByRole('heading', {

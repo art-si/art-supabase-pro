@@ -374,7 +374,7 @@ test('only the selected own data field is read once per row and inherited or acc
           id,
           alias: value,
           get unrelated() {
-            assert.fail('another column must not be read')
+            return assert.fail('another column must not be read')
           }
         },
         {
@@ -390,12 +390,12 @@ test('only the selected own data field is read once per row and inherited or acc
   assert.equal(selectedReads, 2)
   const inherited: Record<string, unknown> = Object.create({
     get hasOwnProperty() {
-      assert.fail('inherited field must not be read')
+      return assert.fail('inherited field must not be read')
     }
   })
   const accessor = {
     get hasOwnProperty() {
-      assert.fail('accessor field must not be read')
+      return assert.fail('accessor field must not be read')
     }
   }
   const missing = sortSqlResultRows(

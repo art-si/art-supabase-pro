@@ -165,7 +165,7 @@ test('opening previews isolates storage failures, blocked popups and successful 
     ]) {
       assert.equal(openFilePreview({ url, name: '本地附件' }), 'opened')
       const latestKey = [...entries.keys()].at(-1)
-      assert.ok(latestKey?.startsWith('art-file-preview:'))
+      assert.ok(latestKey && latestKey.startsWith('art-file-preview:'))
       assert.deepEqual(getFilePreviewTarget(latestKey.slice('art-file-preview:'.length)), {
         url: expected,
         name: '本地附件'

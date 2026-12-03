@@ -1,6 +1,4 @@
-export function isOcrRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
+export { isJsonRecord as isOcrRecord } from './json-record.ts'
 
 export function normalizeOcrTextValue(value: unknown, maxLength = 500): string | null {
   if (typeof value !== 'string') return null

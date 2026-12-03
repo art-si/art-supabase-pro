@@ -2,6 +2,7 @@ import { createApp, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import language from '@/locales'
@@ -17,14 +18,14 @@ userStore.setUserInfo({
 } as Api.Auth.UserInfo)
 userStore.setLoginStatus(true)
 userStore.setDictMap({
-  vehicleType: [{ code: 'box_truck', value: 'box_truck', label: '厢式货车', status: '1' }],
+  vehicleType: [dictionaryItem('box_truck', '厢式货车')],
   tmsTransportAgreementStatus: [
-    { code: 'pending_signed', value: 'pending_signed', label: '待签署', status: '1' },
-    { code: 'signed', value: 'signed', label: '已签署', status: '1' }
+    dictionaryItem('pending_signed', '待签署'),
+    dictionaryItem('signed', '已签署')
   ],
   tmsTransportAgreementApprovalStatus: [
-    { code: 'draft', value: 'draft', label: '草稿', status: '1' },
-    { code: 'approved', value: 'approved', label: '已通过', status: '1' }
+    dictionaryItem('draft', '草稿'),
+    dictionaryItem('approved', '已通过')
   ]
 })
 useMenuStore(store).setButtonList(

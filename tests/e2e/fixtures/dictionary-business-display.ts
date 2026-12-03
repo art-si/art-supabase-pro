@@ -39,11 +39,13 @@ user.setDictMap({
     fixtureMode === 'empty' || fixtureMode === 'loading' ? [] : categoryItems
 })
 if (fixtureMode === 'loading') {
-  Object.assign(window, {
-    releaseDictionaryFixture: () => {
+  window.addEventListener(
+    'release-dictionary-fixture',
+    () => {
       user.setDictMap({ ...user.getDictMap, workflowTemplateCategory: categoryItems })
-    }
-  })
+    },
+    { once: true }
+  )
 }
 
 const router = createRouter({

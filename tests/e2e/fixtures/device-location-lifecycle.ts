@@ -79,16 +79,16 @@ const app = createApp({
                 values.address = value
               },
               longitude: values.longitude,
-              'onUpdate:longitude': (value: number | string | null) => {
-                values.longitude = value
+              'onUpdate:longitude': (value) => {
+                values.longitude = value ?? null
               },
               latitude: values.latitude,
-              'onUpdate:latitude': (value: number | string | null) => {
-                values.latitude = value
+              'onUpdate:latitude': (value) => {
+                values.latitude = value ?? null
               },
               coordinateStatus: values.status,
-              'onUpdate:coordinateStatus': (value: string) => {
-                values.status = value
+              'onUpdate:coordinateStatus': (value) => {
+                values.status = value ?? 'pending'
               },
               onLocateSuccess: () => values.successes++,
               onLocateError: () => values.failures++

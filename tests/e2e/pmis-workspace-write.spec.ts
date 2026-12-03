@@ -113,6 +113,7 @@ for (const width of [1440, 390]) {
   test(`全部租户新方案默认平台认证租户，仍可明确选 B (${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 844 })
     const capture = await mount(page)
+    await expect(page.getByText('暂无点检方案', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '新增点检方案' }).click()
     const dialog = page.locator('.el-dialog:visible')
     await expect(dialog).toContainText('新点检方案')
@@ -122,6 +123,9 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('option', { name: '租户 B' })).toBeVisible()
     await page.getByRole('option', { name: '租户 B' }).click()
     await expect(target).toContainText('租户 B')
+    await expect(dialog.locator('[data-art-form-item-key="frequency"] .el-select')).toContainText(
+      '每天'
+    )
     await noDocumentOverflow(page)
     await page.screenshot({
       path: info.outputPath(`all-root-target-${width}.png`),
@@ -137,7 +141,7 @@ for (const width of [1440, 390]) {
     expect(capture.writes).toEqual([])
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
     await expect(dialog).toBeHidden()
-    await assertTableFocusContract(page, info)
+    await assertTableFocusContract(page, info, [], '.art-empty-state')
     expect(capture.unknownRest).toEqual([])
     expect(capture.pageErrors).toEqual([])
   })
@@ -294,6 +298,16 @@ for (const invalid of [
 for (const code of ['P0001', 'session_expired']) {
   test(`第二行 RPC ${code} 仅报一次部分导入并允许核对后重试`, async ({ page }) => {
     const capture = await mount(page, 'selected')
+    let refreshAttempts = 0
+    if (code === 'session_expired') {
+      await page.route('**/auth/v1/token?grant_type=refresh_token', (route) => {
+        refreshAttempts += 1
+        return route.fulfill({
+          status: 400,
+          json: { code: 'refresh_token_not_found', msg: 'Refresh Token Not Found' }
+        })
+      })
+    }
     await page.route('**/rest/v1/rpc/pmis_save_plan_secure', async (route) => {
       capture.writes.push(route.request().postDataJSON() as Save)
       if (capture.writes.length === 2)
@@ -301,14 +315,14 @@ for (const code of ['P0001', 'session_expired']) {
       return route.fulfill({ json: '44444444-4444-4444-8444-444444444441' })
     })
     await upload(page, await workbook([{ name: '已写一行' }, { name: '失败二行' }]))
-    await expect(page.locator('.el-message--error')).toContainText(
-      '已导入 1 条方案，其余未完成；请刷新核对结果后重试'
-    )
+    const expectedFeedback = [
+      { kind: 'error', text: '已导入 1 条方案，其余未完成；请刷新核对结果后重试' }
+    ]
+    await expect.poll(() => readActionFeedbackHistory(page)).toEqual(expectedFeedback)
     await expect(page.getByRole('button', { name: '导入', exact: true })).toBeEnabled()
     expect(capture.writes).toHaveLength(2)
-    expect(await readActionFeedbackHistory(page)).toEqual([
-      { kind: 'error', text: '已导入 1 条方案，其余未完成；请刷新核对结果后重试' }
-    ])
+    expect(refreshAttempts).toBe(code === 'session_expired' ? 1 : 0)
+    expect(await readActionFeedbackHistory(page)).toEqual(expectedFeedback)
     expect(capture.unknownRest).toEqual([])
     expect(capture.pageErrors).toEqual([])
   })

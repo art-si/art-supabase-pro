@@ -6,7 +6,7 @@ test.setTimeout(60000)
 
 test('两条收款条件保存响应期间撤权保留输入并抑制旧成功反馈', async ({ page }, info) => {
   const saves: Array<{ p_payload: { id: string; name: string } }> = []
-  let held: Route | undefined
+  let saveRequest = Promise.withResolvers<Route>()
   let reads = 0
   await page.route('**/rest/v1/**', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').at(-1)
@@ -27,7 +27,7 @@ test('两条收款条件保存响应期间撤权保留输入并抑制旧成功�
     }
     if (name === 'fms_save_receipt_condition_secure') {
       saves.push(route.request().postDataJSON())
-      held = route
+      saveRequest.resolve(route)
       return
     }
     return route.fulfill({ json: [] })
@@ -44,12 +44,12 @@ test('两条收款条件保存响应期间撤权保留输入并抑制旧成功�
       .click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox', { name: '名称' }).fill(`延迟账期${index}已修改`)
-    held = undefined
+    saveRequest = Promise.withResolvers<Route>()
     await dialog.getByRole('button', { name: '保存收款条件', exact: true }).click()
-    await expect.poll(() => saves.length).toBe(index)
+    const held = await saveRequest.promise
+    expect(saves).toHaveLength(index)
     const readsBefore = reads
     await page.keyboard.press('Alt+Shift+4')
-    if (!held) throw new Error('未捕获收款条件保存请求')
     await held.fulfill({ json: `condition-${index}` })
     await expect(dialog.getByRole('button', { name: '保存收款条件', exact: true })).toBeEnabled()
     await expect(dialog.getByRole('textbox', { name: '名称' })).toHaveValue(

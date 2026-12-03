@@ -20,7 +20,7 @@ test('native-only table capabilities fall back without losing their original ren
   for (const options of [
     { hasNativeColumns: true },
     { columns: [{ label: '分组', children: base.columns }] },
-    { columns: [{ type: 'expand' }] },
+    { columns: [{ type: 'expand' as const }] },
     { lazy: true },
     { spanMethod: () => [] },
     { showSummary: true },
@@ -65,7 +65,7 @@ test('flat virtual data preserves explicit tree and other native-only capability
     { hasTreeProps: true },
     { treeChildren: 'nodes' },
     { columns: [{ label: 'group', children: base.columns }] },
-    { columns: [{ type: 'expand' }] },
+    { columns: [{ type: 'expand' as const }] },
     { spanMethod: () => [] },
     { showSummary: true }
   ]) {

@@ -1,5 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { recommendDispatchResources } from '../_shared/dispatch-recommendation-rules.ts'
+import { isJsonRecord } from '../_shared/json-record.ts'
 
 interface DispatchAdvisorRequest {
   orderId?: string
@@ -105,9 +106,11 @@ Deno.serve(async (request) => {
       }
     )
     if (contextError) throw contextError
-    const context = (contextData ?? null) as Record<string, unknown> | null
-    const order = (context?.order ?? null) as Record<string, unknown> | null
-    if (!order) return json({ code: 'order_not_found', message: '未找到可查看的订单' }, 404)
+    if (!isJsonRecord(contextData) || !isJsonRecord(contextData.order)) {
+      return json({ code: 'order_not_found', message: '未找到可查看的订单' }, 404)
+    }
+    const context = contextData
+    const order = contextData.order
     if (order.dispatch_status !== 'pending') {
       return json({ code: 'already_dispatched', message: '该订单已配载，请刷新列表后重试' }, 409)
     }
@@ -145,7 +148,7 @@ Deno.serve(async (request) => {
     const sourceVehicleCount = Number(context.vehicle_count ?? vehicleRows.length)
 
     const result = recommendDispatchResources({
-      order: order as Record<string, unknown>,
+      order,
       vehicles: vehicleRows,
       activeAssignments,
       history,

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15000 })
 test.setTimeout(150000)
@@ -19,7 +20,7 @@ for (const delayed of [true, false]) {
     const targets: Array<Record<string, unknown>> = []
     const calls: string[] = []
     const reads: string[] = []
-    let release: (() => void) | undefined
+    let request = createRequestGate()
     let fail = !delayed
     await page.route('**/rest/v1/**', async (route) => {
       const name = new URL(route.request().url()).pathname.split('/').at(-1)
@@ -36,10 +37,7 @@ for (const delayed of [true, false]) {
       if (name === 'fms_act_receivable_refund_secure') {
         expect(input.p_action).toBe('request')
         calls.push(input.p_id)
-        if (delayed)
-          await new Promise<void>((resolve) => {
-            release = resolve
-          })
+        if (delayed) await request.wait()
         if (fail) {
           fail = false
           return route.fulfill({
@@ -70,7 +68,7 @@ for (const delayed of [true, false]) {
     ].join(',')
     const theme = info.project.use.colorScheme === 'dark' ? 'dark' : 'light'
     for (const i of [1, 2]) {
-      release = undefined
+      request = createRequestGate()
       await page.goto(
         `/tests/e2e/fixtures/receivable-workspace.html?kind=refund&arNavigation=1&theme=${theme}&permissions=${grants}`
       )
@@ -85,11 +83,11 @@ for (const delayed of [true, false]) {
         .click()
       await page.getByRole('button', { name: '生成付款申请', exact: true }).click()
       if (delayed) {
-        await expect.poll(() => Boolean(release)).toBe(true)
+        await request.received
         await page.getByRole('button', { name: '打开其他页面', exact: true }).click()
         await expect(page.getByRole('heading', { name: '其他业务页面', exact: true })).toBeVisible()
         if (i === 2) await page.getByRole('button', { name: '返回来源页面', exact: true }).click()
-        release?.()
+        request.release()
         await page.waitForLoadState('networkidle')
         await expect(
           page.getByRole('heading', { name: i === 1 ? '其他业务页面' : '收款退款单', exact: true })

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { hasPlatformSuperAccess } from '../../src/utils/platform-super-access'
 
 const protectedProfile = {
+  platformSuper: undefined,
   status: '1',
   userRoles: ['R_SUPER', 'R_ADMIN'],
   tenant: { builtinType: 'platform' as const }

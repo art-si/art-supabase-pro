@@ -28,7 +28,7 @@ test('one selected property is read from all original rows without visiting othe
           Object.freeze({
             alias: value,
             get unrelated() {
-              assert.fail('profiling must not scan another column')
+              return assert.fail('profiling must not scan another column')
             }
           }),
           {
@@ -60,7 +60,7 @@ test('missing prototype-named columns are NULL while own columns with those name
   for (const property of ['toString', '__proto__', 'constructor']) {
     const inherited: Record<string, unknown> = Object.create({
       get [property]() {
-        assert.fail('inherited properties are not SQL result fields')
+        return assert.fail('inherited properties are not SQL result fields')
       }
     })
     const result = await buildSqlResultProfile([{}, inherited, { [property]: 'own value' }], {
@@ -111,7 +111,7 @@ test('objects, arrays, dates and unsupported types are classified without coerci
       assert.fail('no object coercion')
     },
     get nested() {
-      assert.fail('no property traversal')
+      return assert.fail('no property traversal')
     }
   }
   const cyclic: Record<string, unknown> = {}
@@ -366,7 +366,7 @@ test('cooperative batches can cancel an obsolete selection and do not read subse
 })
 
 test('reactive reserved numeric properties keep exact values and missing or undefined semantics', async () => {
-  const raw = [
+  const raw: Record<string, unknown>[] = [
     { hasOwnProperty: '0.1' },
     { hasOwnProperty: '0.2' },
     { hasOwnProperty: undefined },

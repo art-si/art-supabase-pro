@@ -1,5 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { assessWaybillCost } from '../_shared/waybill-cost-audit-rules.ts'
+import { isJsonRecord } from '../_shared/json-record.ts'
 
 interface WaybillCostAuditRequest {
   costId?: string
@@ -92,14 +93,8 @@ Deno.serve(async (request) => {
       { p_cost_id: costId }
     )
     if (evidenceError) throw evidenceError
-    const evidence =
-      evidenceData && typeof evidenceData === 'object'
-        ? (evidenceData as Record<string, unknown>)
-        : {}
-    const cost =
-      evidence.cost && typeof evidence.cost === 'object'
-        ? (evidence.cost as Record<string, unknown>)
-        : null
+    const evidence = isJsonRecord(evidenceData) ? evidenceData : {}
+    const cost = isJsonRecord(evidence.cost) ? evidence.cost : null
     if (!cost) return json({ code: 'cost_not_found', message: '未找到可查看的运单费用' }, 404)
 
     const waybillId = text(cost.waybill_id)
@@ -130,8 +125,7 @@ Deno.serve(async (request) => {
       cost,
       siblingCosts: Array.isArray(evidence.sibling_costs) ? evidence.sibling_costs : [],
       referenceCosts: Array.isArray(evidence.reference_costs) ? evidence.reference_costs : [],
-      profit:
-        evidence.profit && typeof evidence.profit === 'object' ? evidence.profit : null
+      profit: isJsonRecord(evidence.profit) ? evidence.profit : null
     })
 
     const { error: finishError } = await admin

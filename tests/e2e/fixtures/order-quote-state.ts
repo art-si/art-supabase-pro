@@ -14,6 +14,7 @@ const order: Api.Tms.Order.OrderRecord = {
   originStation: '测试始发站',
   destinationStation: '测试到货站',
   deliveryMethod: '自提',
+  paymentMethod: '',
   shippingContactName: '测试发货方',
   shippingContactPhone: '',
   shippingAddressDetail: '',

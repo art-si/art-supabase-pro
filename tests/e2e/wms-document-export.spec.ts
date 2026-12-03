@@ -3,7 +3,14 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import ExcelJS from 'exceljs'
 import { mockApplicationMenus } from './support/menu-rpc'
-import { tenantId, meta, material, installFixtures } from './support/inventory-fixtures'
+import {
+  tenantId,
+  meta,
+  material,
+  installFixtures,
+  wmsIssueStatuses,
+  wmsIssueReasons
+} from './support/inventory-fixtures'
 
 for (const scenario of [
   {
@@ -232,43 +239,23 @@ for (const scenario of [
       }
       const offsets: number[] = []
       const issueRequest = scenario.table === 'wms_issue_request_list'
-      const issueStatuses = [
-        ['draft', '暂存'],
-        ['submitted', '待审核'],
-        ['approved', '待领料'],
-        ['partially_issued', '部分领料'],
-        ['fulfilled', '已领完'],
-        ['rejected', '已驳回'],
-        ['cancelled', '已取消']
-      ] as const
-      const issueTypes = [
-        ['damage_outbound', '货损出库'],
-        ['consumables_outbound', '耗材出库'],
-        ['scrap_outbound', '报废出库'],
-        ['welfare_use', '福利领用'],
-        ['office_supplies_use', '办公用品领用'],
-        ['labor_protection_use', '劳保用品领用']
-      ] as const
       const records = issueRequest
         ? rows
             .filter((_, index) => index % 2 === 0)
             .map((row, index) => ({
               ...row,
               id: row.document_id,
-              status: issueStatuses[index % issueStatuses.length][0],
-              request_type: issueTypes[index % issueTypes.length][0],
+              status: wmsIssueStatuses[index % wmsIssueStatuses.length][0],
+              request_type: wmsIssueReasons[index % wmsIssueReasons.length][0],
               material_codes: '单据汇总编码',
               material_descriptions: '单据汇总物料'
             }))
         : rows
       if (issueRequest) {
-        await page.route('**/rest/v1/wms_issue_request_line?*', (route) => {
-          const params = new URL(route.request().url()).searchParams
-          const ids = new Set(
-            (params.get('request_id') || '').slice(4, -1).replaceAll('"', '').split(',')
-          )
-          const offset = Number(params.get('offset') || 0)
-          const limit = Number(params.get('limit') || 500)
+        await page.route('**/rest/v1/rpc/wms_issue_request_lines_secure', (route) => {
+          const ids = new Set<string>(route.request().postDataJSON().p_request_ids)
+          expect(ids.size).toBeGreaterThan(0)
+          expect(ids.size).toBeLessThanOrEqual(200)
           const lines = rows
             .filter((row) => ids.has(row.document_id))
             .map((row) => ({
@@ -281,7 +268,7 @@ for (const scenario of [
                 material_name: row.material_description
               }
             }))
-          return route.fulfill({ json: lines.slice(offset, offset + limit) })
+          return route.fulfill({ json: lines })
         })
       }
       let parentPageReads = 0
@@ -442,12 +429,12 @@ for (const scenario of [
           expect(sheet.getCell('C2').text).toBe('暂存')
         }
         if (issueRequest) {
-          for (const [index, [, label]] of issueStatuses.entries()) {
+          for (const [index, [, label]] of wmsIssueStatuses.entries()) {
             const rowNumber = 2 + index * (mode === '按单据' ? 1 : 2)
             expect(sheet.getCell(`D${rowNumber}`).text).toBe(label)
             if (mode === '按明细') expect(sheet.getCell(`D${rowNumber + 1}`).text).toBe(label)
           }
-          for (const [index, [, label]] of issueTypes.entries()) {
+          for (const [index, [, label]] of wmsIssueReasons.entries()) {
             const rowNumber = 2 + index * (mode === '按单据' ? 1 : 2)
             expect(sheet.getCell(`B${rowNumber}`).text).toBe(label)
             if (mode === '按明细') expect(sheet.getCell(`B${rowNumber + 1}`).text).toBe(label)
@@ -464,10 +451,33 @@ for (const scenario of [
             }[scenario.kind]
           )
           if (mode === '按明细') {
-            expect(Number(sheet.getCell('K2').text)).toBe(scenario.kind === 'return' ? -1 : 1)
-            expect(Number(sheet.getCell('L2').text)).toBe(
-              ['return', 'finished_return'].includes(scenario.kind) ? -1 : 1
+            const quantityCells: Record<string, [label: string, expected: number][]> = {
+              issue: [
+                ['申请数量', 1],
+                ['实发数量', 1]
+              ],
+              return: [
+                ['申请数量', -1],
+                ['退料数量', -1]
+              ],
+              finished_inbound: [
+                ['工单数量', 1],
+                ['入库数量', 1]
+              ],
+              finished_return: [
+                ['工单数量', 1],
+                ['退库数量', -1]
+              ]
+            }
+            const headers = Array.from(
+              { length: sheet.columnCount },
+              (_, index) => sheet.getCell(1, index + 1).text
             )
+            for (const [label, expected] of quantityCells[scenario.kind]) {
+              const column = headers.indexOf(label) + 1
+              expect(column, label).toBeGreaterThan(0)
+              expect(Number(sheet.getCell(2, column).text), label).toBe(expected)
+            }
           }
         }
         expect(sheet.getCell(`A${sheet.rowCount}`).text).toBe('EXPORT-0500')
@@ -725,15 +735,17 @@ test('初始库存单带出默认组织及多关联单据下的业务类型', as
     .filter({ hasText: '业务日期' })
     .locator('input')
     .press('Tab')
-  await expect(drawer.getByText('新增', { exact: true })).toBeVisible()
-  await expect(drawer.getByText('复制', { exact: true })).toBeVisible()
-  await expect(drawer.getByText('编制', { exact: true })).toBeVisible()
-  await expect(drawer.getByText('删除', { exact: true })).toBeVisible()
-  await expect(drawer.getByText('序列号', { exact: true })).toBeVisible()
   const visualDir = join(process.cwd(), '.artifacts', 'wms-visual', testInfo.project.name)
   mkdirSync(visualDir, { recursive: true })
-  await page.waitForTimeout(350)
-  await page.screenshot({ path: join(visualDir, 'wms-initial-stock-defaults.png'), fullPage: true })
+  await page.screenshot({
+    path: join(visualDir, 'wms-initial-stock-defaults.png'),
+    fullPage: true,
+    animations: 'disabled'
+  })
+  await drawer.getByRole('tab', { name: '物料明细', exact: true }).click()
+  for (const name of ['新增', '复制', '编制', '删除', '序列号']) {
+    await expect(drawer.getByRole('button', { name, exact: true })).toBeVisible()
+  }
   await drawer.getByRole('button', { name: '新增', exact: true }).click()
   const materialPicker = page.locator('.el-dialog:visible').last()
   await expect(materialPicker.locator('.el-table__body tr').first()).toBeVisible()

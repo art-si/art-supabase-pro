@@ -49,9 +49,9 @@ test('exact-own reads track top-level SET, DELETE and ADD without reading Vue re
   const record = reactive<Record<string, unknown>>({ hasOwnProperty: 'initial' })
   const seen: unknown[] = []
   const runner = effect(() => seen.push(getOwnRecordValue(record, 'hasOwnProperty')))
-  record.hasOwnProperty = 'changed'
-  delete record.hasOwnProperty
-  record.hasOwnProperty = 'restored'
+  Reflect.set(record, 'hasOwnProperty', 'changed')
+  Reflect.deleteProperty(record, 'hasOwnProperty')
+  Reflect.set(record, 'hasOwnProperty', 'restored')
   stop(runner)
   assert.deepEqual(seen, ['initial', 'changed', undefined, 'restored'])
   assert.equal(typeof record.hasOwnProperty, 'function')

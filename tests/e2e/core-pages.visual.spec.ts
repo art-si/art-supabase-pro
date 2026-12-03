@@ -3,12 +3,25 @@ import { prepareAppearance } from './support/appearance'
 import { blockExternalIconRequests } from './support/icons'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { mockApplicationMenus } from './support/menu-rpc'
+import {
+  mockAssistantVisualData,
+  mockCoreVisualDictionaries,
+  mockDashboardVisualData,
+  mockPlannerVisualData
+} from './support/core-visual-data'
 import { contrast } from './text-contrast'
+
+test.use({ storageState: { cookies: [], origins: [] } })
+test.describe.configure({ timeout: 120_000 })
 
 interface VisualPage {
   name: string
   path: string
   root: string
+  menuName: string
+  title: string
+  icon: string
+  mockData?: (page: Page) => Promise<void>
   captureLower?: boolean
 }
 
@@ -16,32 +29,81 @@ const visualPages: VisualPage[] = [
   {
     name: 'dashboard-console',
     path: '/dashboard/console',
-    root: '.operations-dashboard'
+    root: '.operations-dashboard',
+    menuName: 'Console',
+    title: '工作台',
+    icon: 'ri:dashboard-line',
+    mockData: mockDashboardVisualData
   },
   {
     name: 'supabase-ai-assistant',
     path: '/data-center/supabase-ai-assistant',
-    root: '.project-assistant'
+    root: '.project-assistant',
+    menuName: 'SupabaseAiAssistant',
+    title: 'Supabase AI 助手',
+    icon: 'ri:robot-2-line',
+    mockData: mockAssistantVisualData
   },
   {
     name: 'table-query-widget',
     path: '/widgets/table-query',
-    root: '.table-query-widget'
+    root: '.table-query-widget',
+    menuName: 'TableQueryWidget',
+    title: '表格查询',
+    icon: 'ri:table-line'
   },
   {
     name: 'ai-project-planner',
     path: '/system/ai-project-planner',
-    root: '.ai-planner'
+    root: '.ai-planner',
+    menuName: 'AiProjectPlanner',
+    title: 'AI 项目规划台',
+    icon: 'ri:lightbulb-flash-line',
+    mockData: mockPlannerVisualData
   },
   {
     name: 'website-config',
     path: '/system/website-config',
     root: '.website-config-page',
+    menuName: 'WebsiteConfig',
+    title: '网站配置',
+    icon: 'ri:global-line',
     captureLower: true
   }
 ]
 
 const VISUAL_TEST_TIME = new Date('2026-08-10T10:26:52.000Z')
+
+async function prepareVisualSession(page: Page): Promise<void> {
+  await prepareIsolatedSession(page)
+  await mockCoreVisualDictionaries(page)
+  await page.route('**/rest/v1/sys_param?*', (route) => {
+    const key = new URL(route.request().url()).searchParams.get('param_key')
+    if (key !== 'eq.website.config') return route.fallback()
+    return route.fulfill({
+      json: {
+        id: 'visual-website-config',
+        param_key: 'website.config',
+        param_value: JSON.stringify({ siteName: '亿企工场' })
+      }
+    })
+  })
+  await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
+    route.fulfill({ json: [{ code: 'platform', name: 'PLATFORM', baseUrl: '/' }] })
+  )
+  await mockApplicationMenus(page, {
+    platform: visualPages.map((entry, index) => ({
+      id: entry.name,
+      parentId: null,
+      name: entry.menuName,
+      path: entry.path,
+      component: entry.path,
+      type: 'menu',
+      sort: index,
+      meta: { title: entry.title, icon: entry.icon, is_enable: true, is_hide: false, roles: [] }
+    }))
+  })
+}
 
 async function waitForPageReady(page: Page, rootSelector: string): Promise<Locator> {
   const root = page.locator(rootSelector).first()
@@ -55,17 +117,19 @@ async function waitForPageReady(page: Page, rootSelector: string): Promise<Locat
   await expect(page.locator('.el-loading-mask:visible')).toHaveCount(0, { timeout: 60_000 })
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   await expect
-    .poll(() =>
-      page
-        .locator('.art-logo img')
-        .evaluateAll((images) =>
-          images.every(
-            (image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
-          )
-        )
+    .poll(
+      () =>
+        page
+          .locator('.art-logo img:visible')
+          .evaluateAll((images) =>
+            images.every(
+              (image) =>
+                image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
+            )
+          ),
+      { timeout: 30_000, message: '可见品牌图片应在截图前完成加载' }
     )
     .toBe(true)
-  await page.waitForTimeout(500)
   return root
 }
 
@@ -88,7 +152,6 @@ async function resetScrollPositions(page: Page): Promise<void> {
       if (element.scrollLeft) element.scrollLeft = 0
     }
   })
-  await page.waitForTimeout(100)
 }
 
 async function scrollMainContentToBottom(page: Page): Promise<void> {
@@ -99,17 +162,17 @@ async function scrollMainContentToBottom(page: Page): Promise<void> {
       ) ?? document.scrollingElement
     scrollContainer?.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'auto' })
   })
-  await page.waitForTimeout(200)
 }
 
 for (const visualPage of visualPages) {
   test(`${visualPage.name} 布局稳定`, async ({ page }, testInfo) => {
-    test.setTimeout(120_000)
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
     const externalIconRequests = await blockExternalIconRequests(page)
 
     await page.clock.setFixedTime(VISUAL_TEST_TIME)
+    await prepareVisualSession(page)
+    await visualPage.mockData?.(page)
     const dark = testInfo.project.name.includes('dark')
     const boxBorderMode = !testInfo.project.name.includes('shadow')
     await prepareAppearance(page, { theme: dark ? 'dark' : 'light', boxBorderMode })
@@ -122,6 +185,17 @@ for (const visualPage of visualPages) {
         timeout: 60_000
       })
       await expect(page.locator('.operations-dashboard .metric-card')).toHaveCount(6)
+      await expect(page.getByText('示例驾驶员', { exact: true })).toBeVisible()
+      const freight = page.getByRole('button', { name: '查看今日运费详情', exact: true })
+      await expect(freight).toHaveAccessibleDescription(/[¥￥]\s?12,400\.00/)
+      const layout = await freight.locator('strong').evaluate((element) => ({
+        width: element.clientWidth,
+        contentWidth: element.scrollWidth,
+        height: element.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(element).lineHeight)
+      }))
+      expect(layout.contentWidth).toBeLessThanOrEqual(layout.width + 1)
+      expect(layout.height).toBeLessThanOrEqual(layout.lineHeight + 1)
     }
     if (visualPage.name === 'ai-project-planner') {
       await expect(page.locator('.ai-planner__controls .el-select').last()).toContainText('不限', {
@@ -182,62 +256,9 @@ for (const scenario of [
     page.on('pageerror', (error) => pageErrors.push(error.message))
     const externalIconRequests = await blockExternalIconRequests(page)
     await page.clock.setFixedTime(VISUAL_TEST_TIME)
-    await prepareIsolatedSession(page)
+    await prepareVisualSession(page)
     await prepareAppearance(page, { theme: scenario.theme, boxBorderMode: true })
-    await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
-      route.fulfill({ json: [{ code: 'platform', name: '测试平台', baseUrl: '/' }] })
-    )
-    const assistantPath = '/data-center/supabase-ai-assistant'
-    await mockApplicationMenus(page, {
-      platform: [
-        {
-          id: 'assistant-menu',
-          parentId: null,
-          name: 'SupabaseAiAssistant',
-          path: assistantPath,
-          component: assistantPath,
-          type: 'menu',
-          sort: 1,
-          meta: { title: 'Supabase AI 助手', is_enable: true, is_hide: false, roles: [] }
-        }
-      ]
-    })
-    await page.route('**/functions/v1/ai-project-assistant', (route) => {
-      const request: unknown = route.request().postDataJSON()
-      const payload = request && typeof request === 'object' ? request : {}
-      const action = 'action' in payload ? payload.action : ''
-      const catalogAction = 'catalogAction' in payload ? payload.catalogAction : ''
-      if (action === 'capabilities')
-        return route.fulfill({
-          json: {
-            version: 'test',
-            features: {},
-            access: {},
-            allowedSafetyModes: ['read_only']
-          }
-        })
-      const data: Record<string, unknown> = {
-        overview: { projectRef: 'test-project', databaseVersion: 'PostgreSQL 16', tables: 1 },
-        schemas: ['public'],
-        edge_functions: { projectRef: 'test-project', source: 'management_api', functions: [] },
-        list_objects: [
-          {
-            schemaName: 'public',
-            objectName: 'test_orders',
-            objectType: 'table',
-            description: '测试订单表'
-          }
-        ],
-        object_detail: {
-          schemaName: 'public',
-          objectName: 'test_orders',
-          objectType: 'table',
-          description: '测试订单表'
-        },
-        relationships: []
-      }
-      return route.fulfill({ json: { data: data[String(catalogAction)] ?? [] } })
-    })
+    await mockAssistantVisualData(page)
     await page.goto('#/data-center/supabase-ai-assistant', { waitUntil: 'domcontentloaded' })
     await expect(page).not.toHaveURL(/#\/auth\/login/)
     await waitForPageReady(page, '.project-assistant')

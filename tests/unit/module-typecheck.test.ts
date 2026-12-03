@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
+import ts from 'typescript'
+import config from '../../tsconfig.json' with { type: 'json' }
 import { createModuleTypecheckConfig } from '../../scripts/module-typecheck.mjs'
 import { splitRepositoryTypecheckFiles } from '../../scripts/typecheck-repository.mjs'
+
+test('repository typecheck discovers every Vue and TypeScript source in its application roots', () => {
+  const root = path.resolve(import.meta.dirname, '../..')
+  const extensions = ['.ts', '.tsx', '.mts', '.cts', '.vue']
+  const businessRoots = Object.values(config.compilerOptions.paths)
+    .flat()
+    .filter((pattern) => pattern.startsWith('modules/'))
+    .map((pattern) => pattern.replace(/\/\*$/u, ''))
+  const sources = ts.sys.readDirectory(root, extensions, config.exclude, ['src', ...businessRoots])
+  const included = new Set(ts.sys.readDirectory(root, extensions, config.exclude, config.include))
+  assert.deepEqual(
+    sources.filter((file) => !included.has(file)),
+    []
+  )
+})
 
 test('module typecheck resolves platform aliases from the physical package and preserves local aliases', () => {
   const applicationRoot = path.resolve('isolated/application')

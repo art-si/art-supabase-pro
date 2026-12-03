@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15000 })
 test.setTimeout(150000)
@@ -24,16 +25,13 @@ const rows = (frozen = false) =>
 for (const unfreeze of [false, true]) {
   test(`${unfreeze ? '解冻' : '冻结'}读取期间离开及返回，不打开旧弹窗`, async ({ page }, info) => {
     const records = rows(unfreeze)
-    let release: (() => void) | undefined
+    let request = createRequestGate()
     let writes = 0
     await page.route('**/rest/v1/**', async (route) => {
       const name = new URL(route.request().url()).pathname.split('/').at(-1)
       const input = route.request().postDataJSON() || {}
       if (name === 'fms_purchase_payable_list_secure') {
-        if (input.p_id)
-          await new Promise<void>((resolve) => {
-            release = resolve
-          })
+        if (input.p_id) await request.wait()
         const data = records.filter((row) => !input.p_id || row.id === input.p_id)
         return route.fulfill({ json: { data, total: data.length } })
       }
@@ -41,7 +39,7 @@ for (const unfreeze of [false, true]) {
       return route.fulfill({ json: [] })
     })
     for (const index of [1, 2]) {
-      release = undefined
+      request = createRequestGate()
       await page.goto(
         `/tests/e2e/fixtures/purchase-payable.html?kind=financial&keepAlive=1&navigationTest=1&permissions=${permissions}`
       )
@@ -55,11 +53,11 @@ for (const unfreeze of [false, true]) {
         .filter({ hasText: `QA-FREEZE-${index}` })
         .getByRole('button', { name: unfreeze ? '解冻' : '冻结', exact: true })
         .click()
-      await expect.poll(() => Boolean(release)).toBe(true)
+      await request.received
       await page.getByRole('button', { name: '打开其他页面', exact: true }).click()
       await expect(page.getByRole('heading', { name: '其他业务页面' })).toBeVisible()
       if (index === 2) await page.getByRole('button', { name: '返回来源页面' }).click()
-      release?.()
+      request.release()
       await page.waitForLoadState('networkidle')
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(
@@ -78,7 +76,7 @@ test('两条财务应付冻结解冻，金额原因阻断、取消、读取及�
   const calls: Array<{ p_ids: string[]; p_action: string; p_reason: string; p_amount: number }> = []
   let failRead = true
   let failSave = true
-  let release: (() => void) | undefined
+  const request = createRequestGate()
   await page.route('**/rest/v1/**', async (route) => {
     const name = new URL(route.request().url()).pathname.split('/').at(-1)
     const input = route.request().postDataJSON() || {}
@@ -102,10 +100,7 @@ test('两条财务应付冻结解冻，金额原因阻断、取消、读取及�
           json: { code: 'P0001', message: '冻结保存失败，请重试' }
         })
       }
-      if (input.p_action === 'unfreeze' && input.p_ids[0] === 'freeze-1')
-        await new Promise<void>((resolve) => {
-          release = resolve
-        })
+      if (input.p_action === 'unfreeze' && input.p_ids[0] === 'freeze-1') await request.wait()
       records
         .filter((row) => input.p_ids.includes(row.id))
         .forEach((row) => {
@@ -179,12 +174,12 @@ test('两条财务应付冻结解冻，金额原因阻断、取消、读取及�
       .fill(`解冻原因${index}`)
     await unfreeze.getByRole('button', { name: '保存冻结状态', exact: true }).click()
     if (index === 1) {
-      await expect.poll(() => Boolean(release)).toBe(true)
+      await request.received
       await expect(
         unfreeze.getByRole('button', { name: '保存冻结状态', exact: true })
       ).toBeDisabled()
       expect(calls).toHaveLength(3)
-      release?.()
+      request.release()
     }
     await expect(unfreeze).not.toBeVisible()
     await expect(row.getByRole('button', { name: '冻结', exact: true })).toBeVisible()

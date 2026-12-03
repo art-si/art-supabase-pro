@@ -36,9 +36,7 @@ test('template categories appear after dictionary loading', async ({ page }) => 
   await page.getByRole('button', { name: '打开流程模板库' }).click()
   const dialog = page.getByRole('dialog', { name: '模板库' })
   await expect(dialog.locator('.workflow-template-library__categories button')).toHaveCount(1)
-  await page.evaluate(() =>
-    (window as Window & { releaseDictionaryFixture: () => void }).releaseDictionaryFixture()
-  )
+  await page.evaluate(() => window.dispatchEvent(new Event('release-dictionary-fixture')))
   await expect(dialog.getByRole('button', { name: /财务审批（字典）/ })).toBeVisible()
 })
 

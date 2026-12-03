@@ -125,7 +125,13 @@
               </article>
             </section>
 
-            <template v-if="mode === 'business'">
+            <ArtEmptyState
+              v-if="!hasBusinessActivity"
+              class="screen-empty-state"
+              title="当前范围暂无经营活动数据"
+              description="有订单、资金流水、人员或设备等业务数据后，这里会显示经营分析。"
+            />
+            <template v-else-if="mode === 'business'">
               <section class="business-layout">
                 <div class="screen-column screen-column--left">
                   <article class="screen-panel decision-panel command-screen__panel">
@@ -152,7 +158,7 @@
                   <article class="screen-panel finance-panel command-screen__panel">
                     <ScreenPanelHeading title="资金收支对比" icon="ri:bar-chart-box-line">
                       <template #aside>
-                        <span class="finance-margin">毛利率 {{ grossMarginRate }}%</span>
+                        <span class="finance-margin">毛利率 {{ grossMarginRate }}</span>
                       </template>
                     </ScreenPanelHeading>
                     <ScreenHorizontalBarChart
@@ -207,10 +213,10 @@
                         ><span class="risk-count">{{ totalRiskCount }}</span></template
                       >
                     </ScreenPanelHeading>
-                    <ElScrollbar class="screen-list-scrollbar">
+                    <ElScrollbar v-if="riskItems.length" class="screen-list-scrollbar">
                       <div class="risk-list">
                         <div
-                          v-for="item in visibleRiskItems"
+                          v-for="item in riskItems"
                           :key="item.label"
                           class="risk-item command-screen__alert"
                         >
@@ -223,6 +229,14 @@
                         </div>
                       </div>
                     </ElScrollbar>
+                    <ArtEmptyState
+                      v-else
+                      class="screen-empty-state"
+                      title="当前无待关注事项"
+                      description="新增待调度订单、到期证照或逾期巡检后会自动更新。"
+                      size="compact"
+                      :visual-size="64"
+                    />
                   </article>
                 </div>
               </section>
@@ -299,7 +313,7 @@
                       <span class="risk-count">{{ totalRiskCount }} 项</span>
                     </template>
                   </ScreenPanelHeading>
-                  <ElScrollbar class="screen-list-scrollbar">
+                  <ElScrollbar v-if="riskItems.length" class="screen-list-scrollbar">
                     <div class="risk-list risk-list--compact">
                       <div
                         v-for="item in riskItems"
@@ -315,6 +329,14 @@
                       </div>
                     </div>
                   </ElScrollbar>
+                  <ArtEmptyState
+                    v-else
+                    class="screen-empty-state"
+                    title="当前无待关注事项"
+                    description="新增待调度订单、到期证照或逾期巡检后会自动更新。"
+                    size="compact"
+                    :visual-size="64"
+                  />
                   <div class="resource-strip">
                     <div
                       ><span>车辆在线</span
@@ -473,6 +495,17 @@
   const statusTotal = computed(() =>
     Object.values(data.transport.statusCounts).reduce((sum, value) => sum + value, 0)
   )
+  const hasBusinessActivity = computed(
+    () =>
+      [data.finance, data.workforce, data.fleet, data.safety, data.transport].some((domain) =>
+        Object.values(domain).some((value) => typeof value === 'number' && value !== 0)
+      ) ||
+      statusTotal.value > 0 ||
+      data.transport.trend.some((point) => point.orderCount || point.freightAmount) ||
+      data.transport.transitOrders.length > 0 ||
+      data.transport.recentOrders.length > 0 ||
+      data.transport.reminders.length > 0
+  )
   const completionRate = computed(() =>
     statusTotal.value ? Math.round((completedCount.value / statusTotal.value) * 100) : 100
   )
@@ -507,13 +540,11 @@
     )
   )
   const grossMarginRate = computed(() => {
-    if (!transportRevenue.value) return 0
-    return clamp(
-      Math.round(
-        ((transportRevenue.value - data.finance.approvedWaybillCost) / transportRevenue.value) * 100
-      ),
-      0,
-      100
+    if (!transportRevenue.value) return '—'
+    return formatNumberValue(
+      (transportRevenue.value - data.finance.approvedWaybillCost) / transportRevenue.value,
+      'zh-CN',
+      { style: 'percent', maximumFractionDigits: 1 }
     )
   })
   const decisionHeadline = computed(() => {
@@ -551,9 +582,9 @@
           },
           {
             label: '履约完成率',
-            value: String(completionRate.value),
-            unit: '%',
-            hint: '全量订单完成占比',
+            value: statusTotal.value ? String(completionRate.value) : '—',
+            unit: statusTotal.value ? '%' : '',
+            hint: statusTotal.value ? '全量订单完成占比' : '当前范围暂无订单',
             icon: 'ri:checkbox-circle-line',
             tone: 'success'
           },
@@ -615,8 +646,8 @@
     },
     {
       label: '人员在岗率',
-      value: `${workforceRate.value}%`,
-      tone: workforceRate.value >= 90 ? 'success' : 'warning'
+      value: data.workforce.total ? `${workforceRate.value}%` : '—',
+      tone: !data.workforce.total ? 'info' : workforceRate.value >= 90 ? 'success' : 'warning'
     }
   ])
   const domainHealth = computed(() => [
@@ -663,40 +694,41 @@
       tone: scoreTone(financeHealthScore.value)
     }
   ])
-  const riskItems = computed(() => [
-    {
-      label: '待调度订单',
-      value: data.transport.pendingDispatchCount,
-      description: '等待车辆与司机资源匹配',
-      tone: 'warning'
-    },
-    {
-      label: '车辆证照临期',
-      value: data.fleet.dueDocuments,
-      description: '未来 30 天保险或年检到期',
-      tone: 'warning'
-    },
-    {
-      label: '逾期安全巡检',
-      value: data.safety.overdueInspections,
-      description: '超过计划完成时间仍未闭环',
-      tone: 'danger'
-    },
-    {
-      label: '未闭环隐患',
-      value: data.safety.openHazards,
-      description: '处于审批、整改或验收阶段',
-      tone: 'danger'
-    },
-    {
-      label: '员工合同临期',
-      value: data.workforce.expiringContracts,
-      description: '未来 30 天合同到期',
-      tone: 'info'
-    }
-  ])
+  const riskItems = computed(() =>
+    [
+      {
+        label: '待调度订单',
+        value: data.transport.pendingDispatchCount,
+        description: '等待车辆与司机资源匹配',
+        tone: 'warning'
+      },
+      {
+        label: '车辆证照临期',
+        value: data.fleet.dueDocuments,
+        description: '未来 30 天保险或年检到期',
+        tone: 'warning'
+      },
+      {
+        label: '逾期安全巡检',
+        value: data.safety.overdueInspections,
+        description: '超过计划完成时间仍未闭环',
+        tone: 'danger'
+      },
+      {
+        label: '未闭环隐患',
+        value: data.safety.openHazards,
+        description: '处于审批、整改或验收阶段',
+        tone: 'danger'
+      },
+      {
+        label: '员工合同临期',
+        value: data.workforce.expiringContracts,
+        description: '未来 30 天合同到期',
+        tone: 'info'
+      }
+    ].filter((item) => item.value > 0)
+  )
   const totalRiskCount = computed(() => riskItems.value.reduce((sum, item) => sum + item.value, 0))
-  const visibleRiskItems = computed(() => riskItems.value.slice(0, 4))
   const domainHealthChartItems = computed(() =>
     domainHealth.value.map((item) => ({
       label: item.label,
@@ -754,9 +786,9 @@
           },
           {
             label: '设备在线率',
-            value: equipmentRate.value,
-            unit: '%',
-            tone: scoreTone(equipmentRate.value)
+            value: data.safety.equipmentTotal ? equipmentRate.value : '—',
+            unit: data.safety.equipmentTotal ? '%' : '',
+            tone: data.safety.equipmentTotal ? scoreTone(equipmentRate.value) : ('info' as const)
           }
         ]
   )

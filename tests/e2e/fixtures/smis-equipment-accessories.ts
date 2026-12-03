@@ -49,6 +49,8 @@ void dialog.handleOpen({
       categoryCode: 'B',
       categoryName: '锅炉',
       profileType: 'boiler',
+      childCount: 0,
+      inspectionCategories: [],
       status: 'enabled',
       sort: 1
     },
@@ -57,6 +59,8 @@ void dialog.handleOpen({
       categoryCode: 'G',
       categoryName: '压力表',
       profileType: 'pressure_gauge',
+      childCount: 0,
+      inspectionCategories: [],
       status: 'enabled',
       sort: 2
     },
@@ -65,6 +69,8 @@ void dialog.handleOpen({
       categoryCode: 'V',
       categoryName: '安全阀',
       profileType: 'safety_valve',
+      childCount: 0,
+      inspectionCategories: [],
       status: 'enabled',
       sort: 3
     }

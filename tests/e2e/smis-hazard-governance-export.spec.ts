@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import ExcelJS from 'exceljs'
+import { installDictionaryOptions } from './support/dictionary-options'
 import { prepareIsolatedSession } from './support/isolated-session'
 import { mockApplicationMenus } from './support/menu-rpc'
 import { assertTableFocusContract } from './support/table-focus'
@@ -73,37 +74,12 @@ for (const scenario of [
           }))
         ]
       })
-      await page.route('**/rest/v1/sys_dictionary?*', (route) =>
-        route.fulfill({
-          headers: { 'content-range': '0-2/3', 'access-control-expose-headers': 'content-range' },
-          json: [
-            {
-              id: 'source',
-              label: '公众举报',
-              value: 'public_report',
-              status: '1',
-              sort: 1,
-              dict_type_table: { code: 'smisHiddenHazardSourceType', name: '来源' }
-            },
-            {
-              id: 'status',
-              label: '待核准',
-              value: 'pending_approval',
-              status: '1',
-              sort: 1,
-              dict_type_table: { code: 'smisHiddenHazardGovernanceStatus', name: '状态' }
-            },
-            {
-              id: 'level',
-              label: '一般隐患',
-              value: 'general',
-              status: '1',
-              sort: 1,
-              dict_type_table: { code: 'smisHazardLevel', name: '等级' }
-            }
-          ]
-        })
-      )
+      await installDictionaryOptions(page, {
+        smisHiddenHazardSourceType: [{ label: '公众举报', value: 'public_report' }],
+        smisHiddenHazardGovernanceStatus: [{ label: '待核准', value: 'pending_approval' }],
+        smisHazardLevel: [{ label: '一般隐患', value: 'general' }],
+        smisHazardTrendLookbackDays: [{ label: '近 30 天', value: '30' }]
+      })
       const rows = Array.from({ length: 10001 }, (_, index) => ({
         id: `report-${index}`,
         hazardNo: `HAZ-${String(index).padStart(5, '0')}`,

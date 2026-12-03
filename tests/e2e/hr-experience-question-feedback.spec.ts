@@ -1,24 +1,13 @@
 import { expect, test } from '@playwright/test'
+import { prepareIsolatedSession } from './support/isolated-session'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
 test('题目校验只在字段内提示，保存失败显示一次可读反馈', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'sb-ckbftoopuyophiebamwy-auth-token',
-      JSON.stringify({
-        access_token: 'a.b.c',
-        refresh_token: 'test-refresh-token',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        token_type: 'bearer',
-        user: {
-          id: '00000000-0000-0000-0000-000000000000',
-          aud: 'authenticated',
-          role: 'authenticated'
-        }
-      })
-    )
+  await prepareIsolatedSession(page, {
+    tenantId: '00000000-0000-0000-0000-000000000002',
+    platformSuper: false
   })
 
   let saveRequests = 0
@@ -34,6 +23,8 @@ test('题目校验只在字段内提示，保存失败显示一次可读反馈',
   await page.getByRole('button', { name: '打开题目弹窗' }).click()
   const dialog = page.getByRole('dialog', { name: '新增调查题目' })
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: '题目内容' })).toBeEditable()
+  await expect(dialog.getByText('正在加载…', { exact: true })).toHaveCount(0)
 
   await dialog.getByRole('button', { name: '添加题目' }).click()
   await expect(dialog.getByText('请输入题目内容')).toBeVisible()

@@ -41,7 +41,7 @@ const app = createApp({
             pagination: false,
             rowKey: 'id',
             height: 260,
-            virtualScroll: { enabled: true, threshold: 1 }
+            virtualScroll: { enabled: true, minRows: 1 }
           })
         ])
       ])

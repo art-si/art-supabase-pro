@@ -19,7 +19,7 @@ const kind = new URLSearchParams(location.search).get('kind')
 const ledgerRecord: SmisHiddenHazardLedgerRecord = {
   id: 'ledger-test',
   hazardNo: 'HAZ-LEDGER-001',
-  sourceType: 'inspection',
+  sourceType: 'hidden_hazard_inspection',
   description: '隐患台账身份栏布局测试',
   location: '一号车间',
   hazardLevel: 'general',
@@ -55,7 +55,7 @@ const riskRecord: SmisRiskControlInformationRecord = {
 const governanceRecord: SmisHiddenHazardGovernanceRecord = {
   id: 'governance-test',
   hazardNo: 'HAZ-GOV-001',
-  sourceType: 'inspection',
+  sourceType: 'hidden_hazard_inspection',
   description: '隐患治理身份栏布局测试',
   location: '三号车间',
   hazardLevel: 'general',

@@ -211,7 +211,9 @@ for (const scenario of [
         const field = dialog.getByLabel(fieldLabel, { exact: true })
         await expect(field).toBeVisible()
         if (scenario.page === 'exam') {
+          await dialog.getByRole('tab', { name: '组卷与人员', exact: true }).click()
           const picker = dialog.locator('.exam-page__question-picker')
+          await expect(picker).toBeVisible()
           await expect(picker.locator('.el-checkbox')).toHaveCount(50)
           const search = picker.getByPlaceholder('搜索题干', { exact: true })
           await search.fill('可选题目-5000')
@@ -226,6 +228,7 @@ for (const scenario of [
             path: test.info().outputPath('question-picker.png'),
             fullPage: true
           })
+          await dialog.getByRole('tab', { name: '试卷与规则', exact: true }).click()
         } else {
           const paper = dialog.getByLabel('关联考试', { exact: true })
           await paper.click()

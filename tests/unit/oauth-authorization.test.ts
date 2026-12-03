@@ -112,7 +112,12 @@ test('internal SSO trusts registered clients/scopes and supports deployment call
     }
   ]
   const details = {
-    client: { id: 'internal-bff', name: 'BFF' },
+    client: {
+      id: 'internal-bff',
+      name: 'BFF',
+      uri: 'https://bff.example.com',
+      logo_uri: 'https://bff.example.com/logo.svg'
+    },
     redirect_uri: 'http://localhost:3010/api/auth/callback',
     scope: 'email profile'
   }

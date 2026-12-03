@@ -5,6 +5,15 @@ test.use({ storageState: { cookies: [], origins: [] } })
 test('AI 反馈请求失败可重试，改进意见保留输入', async ({ page, request }, testInfo) => {
   test.setTimeout(180_000)
   let submitCount = 0
+  const controls = Promise.withResolvers<void>()
+  await page.route(
+    '**/src/components/core/forms/art-form/components.ts*',
+    async (route) => {
+      await controls.promise
+      await route.continue()
+    },
+    { times: 1 }
+  )
   await page.route('**/rest/v1/ai_feedback?*', (route) => {
     if (route.request().method() === 'GET') {
       return route.fulfill({ contentType: 'application/json', body: '[]' })
@@ -48,13 +57,21 @@ test('AI 反馈请求失败可重试，改进意见保留输入', async ({ page,
 
   await page.getByRole('button', { name: '需要改进' }).click()
   const dialog = page.getByRole('dialog', { name: '提交 AI 改进反馈' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '提交改进意见' }).click()
+  const submit = dialog.getByRole('button', { name: '提交改进意见' })
+  try {
+    await expect(dialog).toBeVisible()
+    await expect(submit).toBeDisabled()
+    expect(submitCount).toBe(2)
+  } finally {
+    controls.resolve()
+  }
+  await submit.click()
   await expect(dialog.getByText('请选择问题类型')).toBeVisible()
+  expect(submitCount).toBe(2)
   await dialog.getByRole('combobox', { name: '主要问题' }).click()
   await page.getByRole('option', { name: '答案不准确' }).click()
   await dialog.getByPlaceholder('选填，请描述这次结果哪里需要改进').fill('输出遗漏了关键步骤')
-  await dialog.getByRole('button', { name: '提交改进意见' }).click()
+  await submit.click()
   await expect(page.getByText('反馈内容未通过校验，请核对后重试')).toBeVisible()
   await expect(page.locator('.el-message--error')).toHaveCount(1)
   await expect(dialog).toBeVisible()
@@ -123,7 +140,9 @@ test('切换 AI 结果后忽略旧反馈请求的返回值', async ({ page, requ
   await submitResponse
   await page.evaluate(
     () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
   )
   await expect(page.getByText('这次 AI 结果有帮助吗？')).toBeVisible()
   await expect(page.getByText('已标记为有帮助')).toHaveCount(0)

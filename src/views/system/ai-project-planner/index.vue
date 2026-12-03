@@ -9,7 +9,8 @@
       :priority-suggestion="prioritySuggestion"
       :pending-action="prioritySuggestion ? pendingActions[prioritySuggestion.id] : undefined"
       :metrics="metrics"
-      :dict-map="getDictMap"
+      :category-options="categoryOptions"
+      :effort-options="effortOptions"
       @generate="handleGenerate"
       @copy="copySuggestion"
       @accept="(suggestion) => updateWorkflow(suggestion, 'accepted')"
@@ -61,18 +62,18 @@
           <ElOption label="全部类别" value="all" />
           <ElOption
             v-for="item in categoryOptions"
-            :key="String(item.value)"
-            :label="String(item.label)"
-            :value="String(item.value)"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
           />
         </ElSelect>
         <ElSelect v-model="filters.effort" class="ai-planner__filter-select" placeholder="工作量">
           <ElOption label="全部工作量" value="all" />
           <ElOption
             v-for="item in effortFilterOptions"
-            :key="String(item.value)"
-            :label="String(item.label)"
-            :value="String(item.value)"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
           />
         </ElSelect>
         <ElSelect v-model="filters.sort" class="ai-planner__filter-sort" placeholder="排序方式">
@@ -163,6 +164,7 @@
     batchOptions,
     categoryOptions,
     effortFilterOptions,
+    effortOptions,
     filteredSuggestions,
     filters,
     hasActiveFilters,

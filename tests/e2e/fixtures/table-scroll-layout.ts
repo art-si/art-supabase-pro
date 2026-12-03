@@ -6,8 +6,12 @@ import { setupGlobDirectives } from '@/directives'
 import { useUserStore } from '@/store/modules/user'
 import ArtTable from '@/components/core/tables/art-table/index.vue'
 import ArtDialog from '@/components/core/dialogs/art-dialog/index.vue'
+import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
 import ArtTableMultipleSelect from '@/components/core/forms/art-data-select/table-multiple.vue'
-import type { DataSelectFetchParams } from '@/components/core/forms/art-data-select/types'
+import type {
+  ArtDataSelectExpose,
+  DataSelectFetchParams
+} from '@/components/core/forms/art-data-select/types'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -29,8 +33,8 @@ const rows = Array.from({ length: 20 }, (_, index) => ({
 }))
 const app = createApp({
   setup() {
-    const dialog = shallowRef<InstanceType<typeof ArtDialog>>()
-    const selector = shallowRef<InstanceType<typeof ArtTableMultipleSelect>>()
+    const dialog = shallowRef<ArtDialogExpose>()
+    const selector = shallowRef<ArtDataSelectExpose>()
     const count = ref(20)
     return () =>
       h('main', { class: 'p-4' }, [

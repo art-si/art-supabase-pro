@@ -86,10 +86,16 @@ useMenuStore().setButtonList(
     .map((action) => ({
       name: `MesPacking:${action}`,
       path: '',
-      type: 'button'
+      type: 'button',
+      meta: { title: action }
     }))
 )
-useMenuStore().buttonList.push({ name: 'MesWorkOrder:View', path: '', type: 'button' })
+useMenuStore().buttonList.push({
+  name: 'MesWorkOrder:View',
+  path: '',
+  type: 'button',
+  meta: { title: '查看工单' }
+})
 app.use(
   createRouter({
     history: createMemoryHistory(),

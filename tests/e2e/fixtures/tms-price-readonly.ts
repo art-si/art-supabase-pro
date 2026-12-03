@@ -5,6 +5,7 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import language from '@/locales'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import '@styles/core/tailwind.css'
@@ -18,15 +19,12 @@ useUserStore(store).setUserInfo({
   platformSuper: false
 })
 useUserStore(store).setDictMap({
-  tmsPriceAgreementStatus: [
-    { value: 'draft', label: '草稿', status: '1' },
-    { value: 'effective', label: '已生效', status: '1' }
-  ],
-  tmsCustomerPriceTransportType: [{ value: 'truckload', label: '整车', status: '1' }],
-  tmsCarrierPriceTransportMode: [{ value: 'road', label: '公路运输', status: '1' }],
-  tmsCustomerPriceBillingMethod: [{ value: 'by_weight', label: '按重量', status: '1' }],
-  tmsCustomerPriceCargoType: [{ value: 'general', label: '普通货物', status: '1' }],
-  tmsCargoUnit: [{ value: 'box', label: '箱', status: '1' }]
+  tmsPriceAgreementStatus: [dictionaryItem('draft', '草稿'), dictionaryItem('effective', '已生效')],
+  tmsCustomerPriceTransportType: [dictionaryItem('truckload', '整车')],
+  tmsCarrierPriceTransportMode: [dictionaryItem('road', '公路运输')],
+  tmsCustomerPriceBillingMethod: [dictionaryItem('by_weight', '按重量')],
+  tmsCustomerPriceCargoType: [dictionaryItem('general', '普通货物')],
+  tmsCargoUnit: [dictionaryItem('box', '箱')]
 })
 useMenuStore(store).setButtonList(
   [`${name}:View`, `${name}:Export`].map((permission) => ({

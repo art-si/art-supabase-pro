@@ -191,17 +191,20 @@ test('我的排班清晰展示本人月历与选中日期详情', async ({ page 
       shadow: testInfo.project.name.includes('shadow')
     }
   )
+  const selectedDay = schedulePage.locator('.my-shift-schedule__detail')
+  const shiftTime = selectedDay.locator('.my-shift-schedule__shift-time')
   await expect(page.getByRole('heading', { name: '我的排班', exact: true })).toBeVisible()
   await expect(page.getByText('张明', { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('08:00', { exact: true }).last()).toBeVisible()
+  await expect(shiftTime).toBeVisible()
+  await expect(shiftTime).toContainText('08:00')
   await expect(page.getByText('请提前十分钟参加班前会', { exact: true })).toBeVisible()
   expect(
     await schedulePage.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)
   ).toBe(true)
 
   await page.getByRole('button', { name: /9月14日，夜班/ }).click()
-  await expect(page.getByText('20:00', { exact: true }).last()).toBeVisible()
-  await expect(page.getByText('次日', { exact: true })).toBeVisible()
+  await expect(shiftTime).toContainText('20:00')
+  await expect(shiftTime.getByText('次日', { exact: true })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('my-shift-schedule.png'),
     animations: 'disabled'

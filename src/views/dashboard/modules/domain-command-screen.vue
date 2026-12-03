@@ -107,10 +107,18 @@
             @retry="loadData()"
           />
 
-          <main class="domain-content command-screen__content">
+          <main v-if="!data.metrics.length" class="domain-empty-panel command-screen__panel">
+            <ArtEmptyState
+              class="domain-empty-state screen-empty-state"
+              size="large"
+              :title="`当前范围暂无${definition.shortTitle}数据`"
+              description="请检查当前租户范围，或在业务记录更新后刷新大屏。"
+            />
+          </main>
+          <main v-else class="domain-content command-screen__content">
             <section
               class="domain-metric-rail command-screen__metric-rail"
-              :style="{ gridTemplateColumns: `repeat(${visibleMetrics.length}, minmax(0, 1fr))` }"
+              :style="{ '--command-screen-metric-count': visibleMetrics.length }"
               :aria-label="`${definition.shortTitle}核心指标`"
             >
               <article
@@ -141,7 +149,7 @@
             <section class="domain-layout">
               <div class="domain-column domain-column--left">
                 <article
-                  v-if="showScorePanel"
+                  v-if="showScorePanel && data.score !== null"
                   class="domain-panel domain-score-panel command-screen__panel"
                 >
                   <ScreenPanelHeading title="态势研判" :icon="definition.icon">
@@ -162,14 +170,7 @@
                       <p>{{ data.description }}</p>
                     </div>
                   </div>
-                  <div
-                    class="domain-score__signals command-screen__score-signals"
-                    :class="{ 'is-compact': !showRiskSignal }"
-                  >
-                    <div>
-                      <span>综合指数</span>
-                      <strong>{{ data.score }}<em>/100</em></strong>
-                    </div>
+                  <div class="domain-score__signals command-screen__score-signals">
                     <div>
                       <span>{{ definition.activeLabel }}</span>
                       <strong
@@ -188,10 +189,18 @@
                     :title="definition.distributionTitle"
                     icon="ri:bar-chart-horizontal-line"
                   />
-                  <div v-if="isTreasury && !hasDistributionData" class="domain-zero-state">
+                  <ArtEmptyState
+                    v-if="!distributionItems.length"
+                    class="screen-empty-state"
+                    title="暂无分类统计"
+                    description="当前范围还没有可用于分组的业务记录。"
+                    size="compact"
+                    :visual-size="64"
+                  />
+                  <div v-else-if="isTreasury && !hasDistributionData" class="domain-zero-state">
                     <ArtSvgIcon icon="ri:check-double-line" />
                     <strong>暂无应收账龄压力</strong>
-                    <span>当前各账龄区间金额均为 0 元</span>
+                    <span>当前各账龄区间均为 0 {{ data.distributionUnit }}</span>
                   </div>
                   <DomainInsightChart
                     v-else
@@ -199,7 +208,7 @@
                     :items="distributionItems"
                     :variant="definition.distributionChart"
                     :title="definition.distributionTitle"
-                    unit=""
+                    :unit="isTreasury ? data.distributionUnit : ''"
                   />
                 </article>
               </div>
@@ -237,18 +246,23 @@
                   v-if="showTrendPanel"
                   class="domain-panel domain-trend-panel command-screen__panel"
                 >
-                  <ScreenPanelHeading :title="definition.trendTitle" icon="ri:pulse-line">
-                    <template #aside>
-                      <span class="domain-panel-caption">主指标 / 风险</span>
-                    </template>
-                  </ScreenPanelHeading>
+                  <ScreenPanelHeading :title="definition.trendTitle" icon="ri:pulse-line" />
+                  <ArtEmptyState
+                    v-if="!data.trend.length"
+                    class="screen-empty-state"
+                    :title="`${definition.trendTitle}暂无统计数据`"
+                    description="可在业务记录更新后刷新大屏。"
+                    size="compact"
+                    :visual-size="64"
+                  />
                   <ScreenTrendChart
+                    v-else
                     class="domain-trend-chart"
                     :points="data.trend"
                     :variant="definition.trendChart"
                     :primary-label="definition.trendPrimaryLabel"
                     :secondary-label="definition.trendSecondaryLabel"
-                    :is-empty="!data.trend.length"
+                    :unit="isTreasury ? '元' : ''"
                   />
                 </article>
               </div>
@@ -295,7 +309,21 @@
                   class="domain-panel domain-stage-panel command-screen__panel"
                 >
                   <ScreenPanelHeading :title="definition.stageTitle" icon="ri:node-tree" />
-                  <div v-if="isTreasury && !hasStageData" class="domain-zero-state">
+                  <ArtEmptyState
+                    v-if="!data.stages.length"
+                    class="screen-empty-state"
+                    :title="
+                      isTreasury ? '暂无可用的资金预测' : `${definition.stageTitle}暂无统计数据`
+                    "
+                    :description="
+                      isTreasury
+                        ? '预测需要可读取的账户余额、应收和应付金额。'
+                        : '可在业务记录更新后刷新大屏。'
+                    "
+                    size="compact"
+                    :visual-size="64"
+                  />
+                  <div v-else-if="isTreasury && !hasStageData" class="domain-zero-state">
                     <ArtSvgIcon icon="ri:funds-line" />
                     <strong>未来 30 天暂无资金缺口</strong>
                     <span>7 / 15 / 30 天预测余额均为 0 元</span>
@@ -306,8 +334,7 @@
                     :items="data.stages"
                     :variant="definition.stageChart"
                     :title="definition.stageTitle"
-                    unit=""
-                    :is-empty="!data.stages.length"
+                    :unit="isTreasury ? '元' : ''"
                   />
                 </article>
               </div>
@@ -374,12 +401,14 @@
     return isFullscreen.value ? '退出全屏' : '进入全屏'
   })
   const scoreTone = computed<DomainCommandTone>(() => {
+    if (data.score === null) return 'info'
     if (data.score >= 90) return 'success'
     if (data.score >= 75) return 'primary'
     if (data.score >= 60) return 'warning'
     return 'danger'
   })
   const scoreStatus = computed(() => {
+    if (data.score === null) return '暂无评分'
     if (data.score >= 90) return '运行稳健'
     if (data.score >= 75) return '总体可控'
     if (data.score >= 60) return '需要关注'
@@ -438,29 +467,11 @@
       ]
     }
 
-    if (data.distribution.length) return data.distribution
-
-    const labelsByLayout: Record<DomainCommandDefinition['layout'], string[]> = {
-      sentinel: ['访问控制', '输入安全', '输出合规', '模型稳定'],
-      field: ['重大风险', '较大风险', '一般风险', '低风险'],
-      treasury: ['当前应收', '30 天内', '31–60 天', '61–90 天', '90 天以上'],
-      flow: ['运输费用', '车辆档案', '运输合同', '其他流程'],
-      fleet: ['严重风险', '高风险', '中风险', '低风险'],
-      topology: ['完整性', '唯一性', '一致性', '时效性', '分发状态'],
-      people: ['核心组织', '保障组织', '协作组织']
-    }
-
-    return labelsByLayout[definition.value.layout].map((label) => ({ label, value: 0 }))
+    return data.distribution
   })
   const coreTelemetry = computed(() => [
-    { label: definition.value.scoreLabel, value: data.score, unit: '/100', tone: scoreTone.value },
-    {
-      label: definition.value.activeLabel,
-      value: data.activeCount,
-      unit: definition.value.activeUnit,
-      tone: 'info' as const
-    },
-    ...(showRiskSignal.value
+    ...data.metrics.slice(visibleMetrics.value.length),
+    ...(!showScorePanel.value && showRiskSignal.value
       ? [
           {
             label: '风险事项',
@@ -469,8 +480,7 @@
             tone: data.riskCount ? ('danger' as const) : ('success' as const)
           }
         ]
-      : []),
-    { label: '数据节点', value: data.nodes.length, unit: '域', tone: 'primary' as const }
+      : [])
   ])
   const clockInterval = useIntervalFn(() => {
     currentTime.value = new Date().toISOString()

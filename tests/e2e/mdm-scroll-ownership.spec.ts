@@ -1,9 +1,93 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installFixtures, tenantId, materialId } from './support/inventory-fixtures'
 import { prepareIsolatedSession } from './support/isolated-session'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 20_000 })
 test.setTimeout(90_000)
+
+test('节假日日历只显示最新查询，并保留日期范围和剩余条数', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.clock.setFixedTime(new Date('2026-09-10T12:00:00+08:00'))
+  await installFixtures(page)
+  const pendingRead = createRequestGate()
+  let calendarLoads = 0
+  const rpc = 'mdm_list_statutory_holidays_secure'
+  const record = (id: string, name: string, startDate: string, endDate: string) => ({
+    id,
+    organization_id: id,
+    holiday_type: 'compensatory_leave',
+    start_date: startDate,
+    end_date: endDate,
+    organization: { id, organization_name: name, organization_code: id }
+  })
+  const initial = [record('initial', '初始组织', '2026-09-01', '2026-09-02')]
+  const previous = [record('previous', '旧查询组织', '2026-09-02', '2026-09-02')]
+  const latest = Array.from({ length: 4 }, (_, index) =>
+    record(`new-${index}`, `当前组织 ${index + 1}`, '2026-09-02', '2026-09-03')
+  )
+  await page.route(`**/rest/v1/rpc/${rpc}`, async (route) => {
+    if (route.request().postDataJSON().p_to !== 4999) {
+      await route.fulfill({ json: { records: [], total: 0 } })
+      return
+    }
+    const request = ++calendarLoads
+    if (request === 2) await pendingRead.wait()
+    const records = request === 1 ? initial : request === 2 ? previous : latest
+    await route.fulfill({ json: { records, total: records.length } })
+  })
+
+  try {
+    await page.goto('/tests/e2e/fixtures/mdm-scroll-ownership.html?entry=holiday')
+    const card = page.locator('.holiday-page__calendar-card')
+    await expect(card).toBeVisible({ timeout: 90_000 })
+    const day = (date: string) =>
+      card.locator('.holiday-page__day').filter({
+        has: page.getByRole('button', { name: `${date}，新增节假日安排`, exact: true })
+      })
+    const firstDay = day('2026-09-02')
+    const lastDay = day('2026-09-03')
+    const event = '.holiday-page__event'
+    await expect(firstDay.locator(event)).toHaveAttribute('title', /初始组织/)
+
+    const search = card.getByRole('button', { name: '查询', exact: true })
+    await search.click()
+    await pendingRead.received
+    await search.click()
+    await expect(firstDay.locator(event)).toHaveCount(3)
+    await expect(lastDay.locator(event)).toHaveCount(3)
+    await expect(firstDay.getByText('+1', { exact: true })).toBeVisible()
+    await expect(day('2026-09-01').locator(event)).toHaveCount(0)
+    await expect(day('2026-09-04').locator(event)).toHaveCount(0)
+    const overflow = await firstDay.locator('.holiday-page__events').evaluate((events) => {
+      const cell = events.closest('.el-calendar-day')!
+      return events.getBoundingClientRect().bottom - cell.getBoundingClientRect().bottom
+    })
+    expect(overflow, '假期标签和剩余条数应留在各自日期单元格内').toBeLessThanOrEqual(1)
+
+    const olderResponse = page.waitForResponse((response) => response.url().endsWith(`/${rpc}`))
+    pendingRead.release()
+    await (await olderResponse).finished()
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    )
+    await expect(firstDay.locator(event).first()).toHaveAttribute('title', /当前组织 1/)
+    await expect(card.locator(`${event}[title*="旧查询组织"]`)).toHaveCount(0)
+    expect(pageErrors).toEqual([])
+    await firstDay.scrollIntoViewIfNeeded()
+    await card.screenshot({ path: info.outputPath('holiday-latest-query.png') })
+  } finally {
+    pendingRead.release()
+    if (pageErrors.length) {
+      await info.attach('page-errors', { body: pageErrors.join('\n'), contentType: 'text/plain' })
+    }
+  }
+})
 
 test('生产组织树键盘选择保留当前范围直至确认', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

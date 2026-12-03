@@ -36,6 +36,7 @@ const app = createApp({
                 id: 'test',
                 plateNo: '测试车辆',
                 companyName: '测试机构',
+                vehicleType: '半挂车',
                 fieldAccess: { documents: 'read' },
                 startUseDate: new URLSearchParams(location.search).get('start') ?? undefined
               },

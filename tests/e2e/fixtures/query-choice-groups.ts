@@ -13,11 +13,22 @@ const options = [
   { label: '按单据明细', value: 'lines' },
   { label: '按业务部门', value: 'department' }
 ]
+const priorities = [
+  { label: '全部', value: 'all' },
+  { label: '低', value: 'low' },
+  { label: '中', value: 'medium' },
+  { label: '高', value: 'high' }
+]
 const items: SearchFormItem[] = [
   { key: 'view', label: '展示方式', type: 'segment', options, props: { block: true } },
-  { key: 'scope', label: '展示范围', type: 'checkboxGroup', options }
+  { key: 'scope', label: '展示范围', type: 'checkboxGroup', options },
+  { key: 'priority', label: '优先级', type: 'segment', options: priorities, props: { block: true } }
 ]
-const model = ref<Record<string, unknown>>({ view: 'documents', scope: ['documents'] })
+const model = ref<Record<string, unknown>>({
+  view: 'documents',
+  scope: ['documents'],
+  priority: 'all'
+})
 const submitted = ref('')
 
 const app = createApp({

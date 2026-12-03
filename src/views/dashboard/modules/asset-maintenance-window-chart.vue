@@ -16,6 +16,7 @@
   import { useChartComponent } from '@/hooks/core/useChart'
   import type { BaseChartProps } from '@/types/component/chart'
   import { useScreenChartTheme } from './screen-chart-theme'
+  import { formatScreenTooltip } from './screen-format'
 
   export interface MaintenanceWindowItem {
     name: string
@@ -67,23 +68,23 @@
       const colors = [danger, warning, green, cyan, readScreenColor('--screen-accent', '#635bff')]
 
       return {
-        grid: { left: 6, right: 6, top: 24, bottom: 30, containLabel: false },
+        grid: { left: 6, right: 6, top: 24, bottom: 30 },
         tooltip: {
           trigger: 'axis',
+          confine: true,
           axisPointer: { type: 'shadow' },
           backgroundColor: 'rgba(5, 17, 29, 0.95)',
           borderColor: gridLine,
           textStyle: { color: strong, fontSize: 11 },
           formatter: (params) => {
             const first = Array.isArray(params) ? params[0] : params
-            if (!first || typeof first !== 'object' || !('dataIndex' in first)) return ''
-            const bucket = windowItems.value[Number(first.dataIndex)]
+            const bucket = first && windowItems.value[first.dataIndex]
             if (!bucket) return ''
             const tasks = bucket.tasks
               .slice(0, 4)
               .map((item) => item.name)
               .join('、')
-            return `${bucket.label}<br/><strong>${bucket.tasks.length} 项</strong>${tasks ? `<br/>${tasks}` : ''}`
+            return formatScreenTooltip(bucket.label, `${bucket.tasks.length} 项`, tasks)
           }
         },
         xAxis: {
@@ -108,13 +109,12 @@
               value: item.tasks.length,
               itemStyle: {
                 color: new echarts.graphic.LinearGradient(0, 1, 0, 0, [
-                  { offset: 0, color: `${colors[index]}88` },
+                  { offset: 0, color: echarts.color.modifyAlpha(colors[index], 0.53) },
                   { offset: 1, color: colors[index] }
                 ])
               }
             })),
             barMaxWidth: 27,
-            barMinHeight: 2,
             showBackground: true,
             backgroundStyle: { color: gridLine, borderRadius: 4 },
             itemStyle: { borderRadius: [4, 4, 1, 1] },

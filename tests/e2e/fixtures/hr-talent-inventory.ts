@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import language from '@/locales'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { setupGlobDirectives } from '@/directives'
 import Inventory from '../../../modules/art-supabase-hr/src/views/talent/talent-inventory/index.vue'
 import WorkforceRisk from '../../../modules/art-supabase-hr/src/views/operations/workforce-risk/index.vue'
@@ -38,5 +39,5 @@ useUserStore(store).setUserInfo({
   tenantId: 'inventory-test-tenant',
   platformSuper: true
 })
-useUserStore(store).setDictMap({ hrPeopleAnalyticsPeriod: [{ label: '12 个月', value: '12' }] })
+useUserStore(store).setDictMap({ hrPeopleAnalyticsPeriod: [dictionaryItem('12', '12 个月')] })
 app.mount('#inventory')

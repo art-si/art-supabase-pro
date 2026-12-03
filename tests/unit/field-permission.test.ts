@@ -28,7 +28,7 @@ test('field permissions ignore inherited fields and unsupported runtime levels',
 
 test('permission merges preserve explicit special fields and ignore invalid levels', () => {
   const access = JSON.parse('{"__proto__":"read","constructor":"edit","amount":"invalid"}')
-  const result = mergeFieldAccessMaps(access, { amount: 'masked' })
+  const result = mergeFieldAccessMaps<string>(access, { amount: 'masked' })
   assert.equal(Object.getPrototypeOf(result), Object.prototype)
   assert.equal(getFieldAccess(result, '__proto__'), 'read')
   assert.equal(getFieldAccess(result, 'constructor'), 'edit')

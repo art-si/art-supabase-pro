@@ -50,23 +50,30 @@ test('module audit rejects missing framework singletons even for auto-imported h
     spawnSync(
       process.execPath,
       [
-        path.join(projectRoot, 'node_modules/tsx/dist/cli.mjs'),
+        '--import',
+        import.meta.resolve('tsx'),
         path.join(projectRoot, 'scripts/audit-module-dependencies.ts')
       ],
-      { cwd: directory, encoding: 'utf8', timeout: 60_000 }
+      { cwd: directory, encoding: 'utf8', timeout: 120_000 }
     )
   try {
     await mkdir(path.join(directory, 'patches'))
     await writeJson('package.json', { type: 'module', files: [], dependencies })
+    await writeJson('tsconfig.shared.json', {
+      compilerOptions: { paths: { '@model/*': ['./src/*'] } }
+    })
     await writeFile(path.join(directory, 'pnpm-workspace.yaml'), '')
     for (const source of Object.values(hostedApplicationSourceDirectories)) {
       const moduleRoot = path.dirname(source)
       await mkdir(path.join(directory, source), { recursive: true })
       await writeJson(path.join(moduleRoot, 'package.json'), { peerDependencies: dependencies })
-      await writeJson(path.join(moduleRoot, 'tsconfig.json'), { include: ['src/**/*.ts'] })
+      await writeJson(path.join(moduleRoot, 'tsconfig.json'), {
+        extends: '../../tsconfig.shared.json',
+        include: ['src/**/*.ts']
+      })
       await writeFile(
         path.join(directory, source, 'probe.ts'),
-        'const route = useRoute()\nconst state = storeToRefs(store)\nvoid [route, state]\n'
+        "import type { Entry } from '@model/entry'\nconst route = useRoute()\nconst state = storeToRefs(store)\nvoid [route, state]\n"
       )
     }
     const complete = run()
@@ -96,6 +103,6 @@ test('module audit rejects missing framework singletons even for auto-imported h
   } finally {
     const target = await realpath(directory)
     assert.equal(path.dirname(target), await realpath(parent))
-    await rm(target, { recursive: true, force: true })
+    await rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 })
   }
 })

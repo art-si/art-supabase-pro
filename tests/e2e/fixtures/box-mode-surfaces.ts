@@ -29,6 +29,10 @@ type BoxMode = 'border-mode' | 'shadow-mode'
 const root = document.documentElement
 root.dataset.uiScope = 'workspace'
 root.dataset.boxMode = 'border-mode'
+if (new URLSearchParams(location.search).get('appearance') === 'silver-mist') {
+  await import('@styles/core/silver-mist.scss')
+  root.dataset.workspaceAppearance = 'silver-mist'
+}
 
 const app = createApp({
   setup() {

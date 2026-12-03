@@ -22,16 +22,7 @@ const row: Api.Tms.Waybill.WaybillRecord = {
   receivingContactName: '验收人',
   receivingContactPhone: '',
   receivingAddressDetail: '',
-  paymentMethod: '',
-  loadType: 'ftl',
-  billingMode: '',
-  billingUnit: '',
-  cargoCategory: '',
-  packaging: '',
-  selfPickup: false,
-  insured: false,
-  transportRequirements: [],
-  trackingMethod: ''
+  paymentMethod: ''
 }
 const app = createApp({
   setup() {

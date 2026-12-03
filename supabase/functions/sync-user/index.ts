@@ -1,5 +1,4 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.35.0'
-import { v4 as uuidv4 } from 'npm:uuid@9.0.0'
 import { validateUserAccountIdentity } from '../_shared/user-account-identity-policy.ts'
 
 const allowedOrigins = [
@@ -123,6 +122,7 @@ async function getCallerProfile(callerAuthUserId: string | null): Promise<Caller
         .in('role_code', roleCodes)
         .not('builtin_type', 'is', null)
     : { data: [] }
+  const builtinRoles: { builtin_type: string }[] = builtinRoleRows ?? []
   return {
     id: data.id,
     auth_user_id: data.auth_user_id,
@@ -132,7 +132,7 @@ async function getCallerProfile(callerAuthUserId: string | null): Promise<Caller
     tenant_id: data.tenant_id,
     tenant_builtin_type: tenant?.builtin_type ?? null,
     user_roles: roleCodes,
-    builtin_roles: (builtinRoleRows || []).map((role) => role.builtin_type).filter(Boolean),
+    builtin_roles: builtinRoles.map((role) => role.builtin_type).filter(Boolean),
     status: data.status ?? null,
     system_protected: data.system_protected === true
   }
@@ -293,9 +293,9 @@ Deno.serve(async (req: Request) => {
   const origin = req.headers.get('origin')
   if (req.method === 'OPTIONS')
     return new Response(null, { status: 204, headers: corsHeaders(origin) })
-  const requestId = uuidv4()
+  const requestId = crypto.randomUUID()
   const body = await json(req)
-  const auditId = uuidv4()
+  const auditId = crypto.randomUUID()
   const action = (body.action || '').toLowerCase()
   if (!['create', 'update', 'assign_roles', 'deactivate', 'delete'].includes(action))
     return new Response(JSON.stringify({ ok: false, error: 'invalid action' }), {
@@ -378,7 +378,7 @@ Deno.serve(async (req: Request) => {
           status: 400,
           headers: corsHeaders(origin)
         })
-      const password = appUserData.password || body.password || uuidv4().slice(0, 12)
+      const password = appUserData.password || body.password || crypto.randomUUID().slice(0, 12)
       const requestedStatus = String(appUserData.status ?? '1')
       const normalizedStatus = requestedStatus === '0' ? '2' : requestedStatus
       if (String(password).length < 6)
@@ -687,6 +687,7 @@ Deno.serve(async (req: Request) => {
       await updateAudit(auditId, result)
       return new Response(JSON.stringify(result), { status: 200, headers: corsHeaders(origin) })
     }
+    throw new Error(`Unhandled user action: ${action}`)
   } catch (e) {
     const errorMsg = (e as Error).message || String(e)
     await updateAudit(auditId, { ok: false, error: errorMsg })

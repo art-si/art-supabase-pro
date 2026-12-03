@@ -16,6 +16,8 @@
   import type { BaseChartProps } from '@/types/component/chart'
   import type { DomainCommandChartItem, DomainCommandChartVariant } from '@/api/domain-command'
   import { useScreenChartTheme } from './screen-chart-theme'
+  import { formatScreenTooltip } from './screen-format'
+  import type { TooltipComponentOption } from 'echarts'
 
   interface Props extends BaseChartProps {
     items: DomainCommandChartItem[]
@@ -31,11 +33,14 @@
   })
   const { rootRef, readScreenColor } = useScreenChartTheme()
   const total = computed(() => props.items.reduce((sum, item) => sum + Math.max(0, item.value), 0))
-  const chartSummary = computed(() =>
-    props.items.some((item) => item.value !== 0)
-      ? `${props.title}：${props.items.map((item) => `${item.label} ${item.value}${props.unit}`).join('，')}`
-      : `${props.title}：当前均为零`
-  )
+  const chartSummary = computed(() => {
+    if (!props.items.length) return `${props.title}：暂无数据`
+    if (props.items.every((item) => item.value === 0)) return `${props.title}：当前均为零`
+    const items = props.items.map(({ label, value, caption }) =>
+      [`${label} ${value}${props.unit}`, caption].filter(Boolean).join('，')
+    )
+    return `${props.title}：${items.join('；')}`
+  })
 
   const { chartRef, getAnimationConfig } = useChartComponent({
     props,
@@ -55,24 +60,30 @@
       const hasValue =
         total.value > 0 ||
         (props.variant === 'lollipop' && props.items.some((item) => item.value < 0))
-      const visibleItems = props.items.length
-        ? props.items
-        : [{ label: '当前无待处置数据', value: 0, caption: '基线正常', tone: 'success' as const }]
+      const visibleItems = props.items
       const captionMap = new Map(props.items.map((item) => [item.label, item.caption ?? '']))
       const tooltip = {
         trigger: 'item' as const,
+        confine: true,
         backgroundColor: 'rgba(5, 17, 29, 0.96)',
         borderColor: gridLine,
         textStyle: { color: strong, fontSize: 13 },
-        formatter: (params: unknown) => {
-          if (!params || typeof params !== 'object' || !('name' in params)) return ''
-          const name = String(params.name)
-          const rawValue = 'value' in params ? params.value : 0
-          const value = Array.isArray(rawValue) ? Number(rawValue.at(-1) ?? 0) : Number(rawValue)
-          const caption = captionMap.get(name)
-          return `${name}<br/><strong>${hasValue ? value : 0}${props.unit}</strong>${caption ? `<br/>${caption}` : ''}`
+        formatter: (params) => {
+          const point = Array.isArray(params) ? params[0] : params
+          if (!point) return ''
+          if (props.variant === 'radar') {
+            return formatScreenTooltip(
+              props.title,
+              ...props.items.map((item) => `${item.label} ${item.value}${props.unit}`)
+            )
+          }
+          return formatScreenTooltip(
+            point.name,
+            `${point.value}${props.unit}`,
+            captionMap.get(point.name)
+          )
         }
-      }
+      } satisfies TooltipComponentOption
 
       if (
         (props.variant === 'donut' || props.variant === 'rose') &&
@@ -188,7 +199,14 @@
       if (props.variant === 'treemap') {
         if (visibleItems.length <= 2) {
           return {
-            grid: { left: 10, right: 10, top: 18, bottom: 18, containLabel: true },
+            grid: {
+              left: 10,
+              right: 10,
+              top: 18,
+              bottom: 18,
+              outerBoundsMode: 'same',
+              outerBoundsContain: 'axisLabel'
+            },
             tooltip: hasValue ? tooltip : { show: false },
             xAxis: {
               type: 'value',
@@ -308,7 +326,11 @@
                   fixed: true,
                   x: 0,
                   y: 0,
-                  itemStyle: { color: accent, shadowBlur: 24, shadowColor: `${accent}66` }
+                  itemStyle: {
+                    color: accent,
+                    shadowBlur: 24,
+                    shadowColor: echarts.color.modifyAlpha(accent, 0.4)
+                  }
                 },
                 ...orbitNodes
               ],
@@ -333,7 +355,14 @@
         const maxValue = Math.max(...visibleItems.map((item) => item.value), 1)
 
         return {
-          grid: { left: 10, right: 56, top: 12, bottom: 12, containLabel: true },
+          grid: {
+            left: 10,
+            right: 56,
+            top: 12,
+            bottom: 12,
+            outerBoundsMode: 'same',
+            outerBoundsContain: 'axisLabel'
+          },
           tooltip: {
             ...tooltip,
             trigger: 'axis',
@@ -393,7 +422,14 @@
 
       const isLollipop = props.variant === 'lollipop'
       return {
-        grid: { left: 6, right: 6, top: 22, bottom: 24, containLabel: true },
+        grid: {
+          left: 6,
+          right: 6,
+          top: 22,
+          bottom: 24,
+          outerBoundsMode: 'same',
+          outerBoundsContain: 'axisLabel'
+        },
         tooltip: {
           ...tooltip,
           trigger: 'axis',
@@ -408,7 +444,8 @@
         },
         yAxis: {
           type: 'value',
-          minInterval: 1,
+          boundaryGap: isLollipop ? ['18%', '12%'] : undefined,
+          minInterval: props.unit === '元' ? 0.01 : 1,
           axisLine: { show: false },
           axisTick: { show: false },
           axisLabel: { color: muted, fontSize: 10 },
@@ -438,7 +475,7 @@
             data: props.items.map((item) => ({
               value: item.value,
               itemStyle: item.value < 0 ? { color: danger } : undefined,
-              label: item.value < 0 ? { position: 'bottom' as const, offset: [0, -16] } : undefined
+              label: item.value < 0 ? { position: 'bottom' as const, distance: 10 } : undefined
             })),
             ...getAnimationConfig(120, 850)
           },
@@ -451,7 +488,7 @@
                     value: item.value,
                     itemStyle: {
                       color: item.value < 0 ? danger : cyan,
-                      shadowColor: item.value < 0 ? `${danger}88` : `${cyan}88`
+                      shadowColor: echarts.color.modifyAlpha(item.value < 0 ? danger : cyan, 0.53)
                     }
                   })),
                   itemStyle: { shadowBlur: 12 },

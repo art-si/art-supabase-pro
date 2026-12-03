@@ -13,32 +13,35 @@ const dictionaryItem = (dictCode: string, label: string) => ({
   dict_type_table: { code: dictCode, name: dictCode }
 })
 
-async function evaluateDictionary({
-  action,
-  codes,
-  obsoleteCode
-}: {
+interface DictionaryRequest {
   action: 'ensure' | 'refresh'
   codes: string[]
   obsoleteCode?: string
-}): Promise<Record<string, string[] | null>> {
-  const storePath = '/src/store/index.ts'
-  const userPath = '/src/store/modules/user.ts'
-  const { store } = await import(/* @vite-ignore */ storePath)
-  const { useUserStore } = await import(/* @vite-ignore */ userPath)
-  const user = useUserStore(store)
-  if (action === 'refresh') {
-    await user.fetchDictList()
-  } else {
-    user.setLoginStatus(true)
-    if (obsoleteCode) user.setDictMap({ [obsoleteCode]: [] })
-    await Promise.all(codes.map((code) => user.ensureDictLoaded(code)))
-  }
-  return Object.fromEntries(
-    codes.map((code) => [
-      code,
-      user.getDictMap[code]?.map((item: { label: string }) => item.label) ?? null
-    ])
+}
+
+function evaluateDictionary(page: Page, request: DictionaryRequest) {
+  return page.evaluate(
+    async ({ action, codes, obsoleteCode }): Promise<Record<string, string[] | null>> => {
+      const storePath = '/src/store/index.ts'
+      const userPath = '/src/store/modules/user.ts'
+      const { store } = await import(/* @vite-ignore */ storePath)
+      const { useUserStore } = await import(/* @vite-ignore */ userPath)
+      const user = useUserStore(store)
+      if (action === 'refresh') {
+        await user.fetchDictList()
+      } else {
+        user.setLoginStatus(true)
+        if (obsoleteCode) user.setDictMap({ [obsoleteCode]: [] })
+        await Promise.all(codes.map((code) => user.ensureDictLoaded(code)))
+      }
+      return Object.fromEntries(
+        codes.map((code) => [
+          code,
+          user.getDictMap[code]?.map((item: { label: string }) => item.label) ?? null
+        ])
+      )
+    },
+    request
   )
 }
 
@@ -82,10 +85,10 @@ test('全量刷新移除缓存键后会按字典类型重新加载，空结果�
   })
 
   await openDictionaryTestPage(page)
-  const ensuredByCode = page.evaluate(evaluateDictionary, { action: 'ensure', codes, obsoleteCode })
+  const ensuredByCode = evaluateDictionary(page, { action: 'ensure', codes, obsoleteCode })
   try {
     await byCodeRequested.promise
-    const fullRefresh = page.evaluate(evaluateDictionary, {
+    const fullRefresh = evaluateDictionary(page, {
       action: 'refresh',
       codes: [...codes, obsoleteCode, fullOnlyCode]
     })
@@ -100,9 +103,9 @@ test('全量刷新移除缓存键后会按字典类型重新加载，空结果�
       [fullOnlyCode]: ['全量标签']
     })
 
-    const reloaded = await page.evaluate(evaluateDictionary, { action: 'ensure', codes })
+    const reloaded = await evaluateDictionary(page, { action: 'ensure', codes })
     expect(reloaded).toEqual({ [filledCode]: ['有效标签'], [emptyCode]: [] })
-    expect(await page.evaluate(evaluateDictionary, { action: 'ensure', codes })).toEqual(reloaded)
+    expect(await evaluateDictionary(page, { action: 'ensure', codes })).toEqual(reloaded)
     expect(codes.map((code) => counts.get(code))).toEqual([2, 2])
   } finally {
     releaseByCode.resolve()
@@ -131,15 +134,15 @@ test('全量刷新完成后，较早发出的按类型结果不会覆盖新标�
   })
 
   await openDictionaryTestPage(page)
-  const ensuredByCode = page.evaluate(evaluateDictionary, { action: 'ensure', codes: [code] })
+  const ensuredByCode = evaluateDictionary(page, { action: 'ensure', codes: [code] })
   try {
     await byCodeRequested.promise
-    expect(await page.evaluate(evaluateDictionary, { action: 'refresh', codes: [code] })).toEqual({
+    expect(await evaluateDictionary(page, { action: 'refresh', codes: [code] })).toEqual({
       [code]: ['新标签']
     })
     releaseByCode.resolve()
     expect(await ensuredByCode).toEqual({ [code]: ['新标签'] })
-    expect(await page.evaluate(evaluateDictionary, { action: 'ensure', codes: [code] })).toEqual({
+    expect(await evaluateDictionary(page, { action: 'ensure', codes: [code] })).toEqual({
       [code]: ['新标签']
     })
     expect(byCodeRequests).toBe(1)

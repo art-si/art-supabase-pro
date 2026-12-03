@@ -18,30 +18,42 @@ app.use(
 app.use(language)
 setupGlobDirectives(app)
 
-const dialog = app.mount('#fms-statement-rule-preview') as unknown as {
-  handleOpen: (
-    item: Api.Fms.FinancialStatementItemRecord,
-    statementItems: Api.Fms.FinancialStatementItemRecord[],
-    subjectList: Api.Fms.SubjectRecord[],
-    canEdit: boolean
-  ) => Promise<void>
-}
-const item = {
+const dialog = app.mount('#fms-statement-rule-preview') as InstanceType<typeof StatementRuleDialog>
+const item: Api.Fms.FinancialStatementItemRecord = {
   id: '11111111-1111-4111-8111-111111111111',
   itemCode: 'BS510',
   itemName: '货币资金',
   statementType: 'balance_sheet',
+  accountSetId: 'account-test',
+  lineNo: 1,
+  itemLevel: 1,
+  displayStyle: 'normal',
   calculationMethod: 'mapping',
   isEnabled: true,
-  mappings: []
-} as Api.Fms.FinancialStatementItemRecord
-const subjects = [
+  mappings: [],
+  createTime: '',
+  updateTime: ''
+}
+const subjects: Api.Fms.SubjectRecord[] = [
   {
     id: '22222222-2222-4222-8222-222222222222',
     subjectCode: '1001',
     subjectName: '库存现金',
-    isEnabled: true
-  } as Api.Fms.SubjectRecord
+    tenantId: 'tenant-test',
+    accountSetId: item.accountSetId,
+    category: 'asset',
+    balanceDirection: 'debit',
+    level: 1,
+    isSystem: false,
+    isEnabled: true,
+    allowQuantity: false,
+    allowForeignCurrency: false,
+    allowPeriodEndRevaluation: false,
+    cashFlowRequired: false,
+    sort: 0,
+    createTime: '',
+    updateTime: ''
+  }
 ]
 
 void dialog.handleOpen(item, [item], subjects, true)

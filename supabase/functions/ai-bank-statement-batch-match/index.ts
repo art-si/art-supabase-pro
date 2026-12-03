@@ -1,5 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
-import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { resolveAiProviderEndpoints } from 'https://raw.githubusercontent.com/869123771/art-supabase-pro/e1297b558a4856b89910d9991d397e22fb7a992a/supabase/functions/_shared/ai-provider-endpoints.ts'
 import {
   inferAiBankBatchMapping,
@@ -8,6 +8,7 @@ import {
   type AiBankCounterparty
 } from '../_shared/ai-bank-statement-batch-contract.ts'
 import type { AiCashVoucherStatementCandidate } from '../_shared/ai-cash-voucher-ocr-contract.ts'
+import { isJsonRecord } from '../_shared/json-record.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,10 +21,6 @@ function json(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' }
   })
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function parseJson(value: string): Record<string, unknown> | null {
@@ -85,7 +82,7 @@ async function aiHeaderMapping(headers: string[], samples: Record<string, unknow
   if (!response.ok) return { mapping: fallback, model: endpoint.model, usedAi: false }
   const payload = await response.json()
   const parsed = parseJson(String(payload?.choices?.[0]?.message?.content ?? ''))
-  const proposed = isRecord(parsed?.mapping) ? parsed.mapping : {}
+  const proposed = isJsonRecord(parsed?.mapping) ? parsed.mapping : {}
   const safeMapping = { ...fallback } as Partial<Record<AiBankBatchColumn, string>>
   for (const field of fields) {
     const header = proposed[field]
@@ -100,7 +97,7 @@ Deno.serve(async (req) => {
     return json({ code: 'method_not_allowed', message: 'Method not allowed' }, 405)
   const startedAt = Date.now()
   let runId: string | null = null
-  let admin: ReturnType<typeof createClient> | null = null
+  let admin: SupabaseClient | null = null
   try {
     const authHeader = req.headers.get('Authorization')
     const url = Deno.env.get('SUPABASE_URL') ?? ''
@@ -137,7 +134,9 @@ Deno.serve(async (req) => {
       return json(data)
     }
 
-    const rows = Array.isArray(body.rows) ? body.rows.filter(isRecord).slice(0, 300) : []
+    const rows: Record<string, unknown>[] = Array.isArray(body.rows)
+      ? body.rows.filter(isJsonRecord).slice(0, 300)
+      : []
     if (!rows.length)
       return json({ code: 'invalid_rows', message: '请导入包含表头和流水数据的 Excel 文件' }, 400)
     if (JSON.stringify(rows).length > 1_200_000)
@@ -183,10 +182,10 @@ Deno.serve(async (req) => {
         .eq('feature', 'bank_statement_batch_match')
         .maybeSingle()
     ])
-    const customerStatementPayload = isRecord(customerStatementResult.data)
+    const customerStatementPayload = isJsonRecord(customerStatementResult.data)
       ? customerStatementResult.data
       : {}
-    const carrierStatementPayload = isRecord(carrierStatementResult.data)
+    const carrierStatementPayload = isJsonRecord(carrierStatementResult.data)
       ? carrierStatementResult.data
       : {}
     if (customerStatementResult.error) throw customerStatementResult.error

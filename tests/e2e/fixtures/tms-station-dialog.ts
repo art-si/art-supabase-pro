@@ -64,9 +64,9 @@ tenantScopeStore.tenantOptions = [
     id: businessTenantId,
     tenantCode: 'visual-test',
     tenantName: '视觉验收业务租户',
-    builtinType: 'business',
+    builtinType: null,
     status: '1'
-  } as Api.SystemManage.TenantListItem & { id: string }
+  }
 ]
 
 const preview = app.mount('#station-preview') as unknown as {

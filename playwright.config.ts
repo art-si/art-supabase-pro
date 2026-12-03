@@ -10,6 +10,7 @@ const baseURL = process.env.E2E_BASE_URL || `http://127.0.0.1:${serverPort}`
 const browserChannel = (process.env.E2E_BROWSER_CHANNEL ||
   (!process.env.CI ? 'chrome' : undefined)) as 'chrome' | 'msedge' | undefined
 const proxyServer = process.env.E2E_PROXY_URL
+const authStateFile = process.env.E2E_AUTH_STATE_FILE || 'playwright/.auth/user.json'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -69,7 +70,7 @@ export default defineConfig({
       testIgnore: /auth\.setup\.ts|auth-pages\.accessibility\.spec\.ts/,
       use: {
         viewport: { width: 1440, height: 900 },
-        storageState: 'playwright/.auth/user.json'
+        storageState: authStateFile
       }
     },
     {
@@ -78,7 +79,7 @@ export default defineConfig({
       testIgnore: /auth\.setup\.ts|auth-pages\.accessibility\.spec\.ts/,
       use: {
         viewport: { width: 1280, height: 720 },
-        storageState: 'playwright/.auth/user.json'
+        storageState: authStateFile
       }
     },
     {
@@ -87,7 +88,7 @@ export default defineConfig({
       testIgnore: /auth\.setup\.ts|auth-pages\.accessibility\.spec\.ts/,
       use: {
         viewport: { width: 1024, height: 768 },
-        storageState: 'playwright/.auth/user.json'
+        storageState: authStateFile
       }
     },
     {
@@ -97,7 +98,7 @@ export default defineConfig({
       use: {
         viewport: { width: 1440, height: 900 },
         colorScheme: 'dark',
-        storageState: 'playwright/.auth/user.json'
+        storageState: authStateFile
       }
     },
     {
@@ -106,7 +107,7 @@ export default defineConfig({
       testIgnore: /auth\.setup\.ts|auth-pages\.accessibility\.spec\.ts/,
       use: {
         viewport: { width: 1280, height: 720 },
-        storageState: 'playwright/.auth/user.json'
+        storageState: authStateFile
       }
     },
     {
@@ -117,7 +118,7 @@ export default defineConfig({
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,
-        storageState: 'playwright/.auth/user.json'
+        storageState: authStateFile
       }
     }
   ],
@@ -127,8 +128,10 @@ export default defineConfig({
         command: useDevServer
           ? `pnpm exec vite --mode e2e --host 127.0.0.1 --port ${serverPort} --strictPort`
           : `pnpm serve --host 127.0.0.1 --port ${serverPort} --strictPort`,
+        env: useDevServer ? { E2E_SERVER_PORT: String(serverPort) } : undefined,
         url: baseURL,
-        reuseExistingServer: !process.env.CI && !process.env.E2E_SERVER_PORT,
+        // The E2E dev server disables source watching and keeps transformed modules in memory.
+        reuseExistingServer: !useDevServer && !process.env.CI && !process.env.E2E_SERVER_PORT,
         timeout: useDevServer ? 300_000 : 120_000
       }
 })

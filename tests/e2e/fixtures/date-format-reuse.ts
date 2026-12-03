@@ -66,6 +66,9 @@ const Preview = defineComponent({
         h(ElConfigProvider, { size: 'small' }, () =>
           h('main', { class: 'art-icon-label' }, [
             h(ElButton, { plain: true }, () => '批量打印'),
+            h(ArtButtonMore, {
+              list: [{ key: 'restricted', auth: 'Fixture:Denied', label: '受限操作' }]
+            }),
             h(
               ArtButtonMore,
               {
@@ -158,12 +161,15 @@ useUserStore(store).setUserInfo({
 })
 if (new URLSearchParams(location.search).has('detailLayout')) {
   initializeTheme()
+  const option = (label: string, value: string): Api.DataCenter.DictListItem[] => [
+    { name: label, code: value, status: '1', label, value }
+  ]
   useUserStore(store).setDictMap({
-    vehiclePartUsageStatus: [{ label: '已报废', value: 'scrapped' }],
-    vehicleRecordProcessed: [{ label: '已处理', value: 'true' }],
-    vehicleMaintenanceType: [{ label: '常规保养', value: 'routine' }],
-    vehicleRoutineInspectionType: [{ label: '出车检查', value: 'pre_trip' }],
-    vehicleRoutineInspectionResult: [{ label: '合格', value: 'passed' }]
+    vehiclePartUsageStatus: option('已报废', 'scrapped'),
+    vehicleRecordProcessed: option('已处理', 'true'),
+    vehicleMaintenanceType: option('常规保养', 'routine'),
+    vehicleRoutineInspectionType: option('出车检查', 'pre_trip'),
+    vehicleRoutineInspectionResult: option('合格', 'passed')
   })
 }
 useMenuStore(store).setButtonList([

@@ -28,6 +28,7 @@ export const prepareAppearance = async (page: Page, appearance: Appearance): Pro
             systemThemeType: appearance.theme,
             systemThemeMode: appearance.theme,
             boxBorderMode: appearance.boxBorderMode,
+            hasLocalAppearance: true,
             showSettingGuide: false
           })
         )

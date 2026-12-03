@@ -276,6 +276,12 @@
     "goLogin": "Go Login"
   },
   "menus": {
+    "examples": {
+      "permission": {
+        "buttonAuth": "Button permissions",
+        "pageVisibility": "Page visibility"
+      }
+    },
     "login": {
       "title": "Login"
     },

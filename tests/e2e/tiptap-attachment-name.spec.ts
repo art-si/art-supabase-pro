@@ -14,6 +14,23 @@ async function insertFileUrl(page: Page, url: string, name?: string) {
   return file
 }
 
+test('音频和视频按钮分别插入对应的媒体节点', async ({ page }) => {
+  await prepareIsolatedSession(page)
+  await page.route('https://media.example.invalid/**', (route) => route.fulfill({ status: 204 }))
+  await page.goto('/tests/e2e/fixtures/tiptap-attachment-name.html')
+  for (const [kind, label, file] of [
+    ['video', '视频', 'clip.mp4'],
+    ['audio', '音频', 'meeting.ogg']
+  ] as const) {
+    const url = `https://media.example.invalid/${file}`
+    await page.getByRole('button', { name: `插入${label}`, exact: true }).click()
+    await page.getByRole('textbox', { name: `插入${label}地址` }).fill(url)
+    await page.getByRole('button', { name: '插入', exact: true }).click()
+    await expect(page.locator(`.tiptap ${kind}`)).toHaveAttribute('src', url)
+    await expect(page.getByTestId('html')).toContainText(url)
+  }
+})
+
 test('Tiptap 附件地址用完整路径名写入节点与 HTML，显式名称优先', async ({ page }, info) => {
   await prepareIsolatedSession(page)
   const pageErrors: string[] = []

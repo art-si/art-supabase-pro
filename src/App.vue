@@ -75,15 +75,23 @@
 
   // 放在 html 上，让传送到 body 的浮层继承工作区外观；认证页使用独立视觉。
   watch(
-    [() => loggedIn.value && !route.path.startsWith('/auth/'), workspaceAppearance],
-    ([isWorkspace, appearance]) => {
+    [
+      () => loggedIn.value && route.matched.length > 0 && !route.path.startsWith('/auth/'),
+      workspaceAppearance
+    ],
+    async ([isWorkspace, appearance], _, onCleanup) => {
       const { dataset } = document.documentElement
       dataset.uiScope = isWorkspace ? 'workspace' : 'public'
-      if (isWorkspace && appearance === 'silver-mist') {
-        dataset.workspaceAppearance = appearance
-      } else {
+      if (!isWorkspace || appearance !== 'silver-mist') {
         delete dataset.workspaceAppearance
+        return
       }
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
+      await import('@styles/core/silver-mist.scss')
+      if (active) dataset.workspaceAppearance = appearance
     },
     { immediate: true, flush: 'sync' }
   )

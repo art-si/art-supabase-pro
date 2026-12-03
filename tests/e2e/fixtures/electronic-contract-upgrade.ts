@@ -6,6 +6,7 @@ import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import language from '@/locales'
 import ElectronicContractPage from '@tms/views/basic-data/electronic-contract/index.vue'
+import { dictionaryItem } from '../support/dictionary-item'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
@@ -48,7 +49,7 @@ userStore.setDictMap(
   Object.fromEntries(
     Object.entries(dictionaries).map(([code, values]) => [
       code,
-      values.map(([value, label], sort) => ({ value, label, code: value, status: '1', sort }))
+      values.map(([value, label], sort) => ({ ...dictionaryItem(value, label), sort }))
     ])
   )
 )
@@ -90,21 +91,28 @@ document.addEventListener('electronic-contract-fixture-leave', () => {
 })
 const app = createApp({
   render: () =>
-    h('main', { class: 'art-page-view h-screen min-w-0 p-4' }, [
-      h(
-        ElectronicContractPage,
-        embedded
-          ? {
-              embedded: true,
-              customer: {
-                id: '44444444-4444-4444-8444-444444444444',
-                tenantId: '11111111-1111-4111-8111-111111111111',
-                customerName: '验收客户'
-              } as Api.Tms.BasicData.Customer
-            }
-          : {}
-      )
-    ])
+    h(
+      'main',
+      {
+        class: 'art-page-view h-screen min-w-0 p-4',
+        style: { '--art-full-height': 'calc(100dvh - 32px)' }
+      },
+      [
+        h(
+          ElectronicContractPage,
+          embedded
+            ? {
+                embedded: true,
+                customer: {
+                  id: '44444444-4444-4444-8444-444444444444',
+                  tenantId: '11111111-1111-4111-8111-111111111111',
+                  customerName: '验收客户'
+                } as Api.Tms.BasicData.Customer
+              }
+            : {}
+        )
+      ]
+    )
 })
 app.use(store)
 app.use(router)

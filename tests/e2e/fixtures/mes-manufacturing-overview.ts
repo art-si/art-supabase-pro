@@ -55,7 +55,7 @@ useUserStore(store).setUserInfo({
 } as Api.Auth.UserInfo)
 scope.tenantOptions = [
   { id: tenantA, tenantCode: 'A', tenantName: '租户 A', builtinType: 'platform' },
-  { id: tenantB, tenantCode: 'B', tenantName: '租户 B', builtinType: 'business' }
+  { id: tenantB, tenantCode: 'B', tenantName: '租户 B', builtinType: null }
 ]
 scope.scopeOwnerUserId = 'mes-overview-test'
 scope.setTenantScope(tenantA)

@@ -389,6 +389,7 @@
           'dictTypeTable'
         ]) as DictListItem
       )
+      if (!userStore.isPlatformSuper) return false
       if (!isEdit.value) {
         await addDict(params as DictListItem)
       } else {

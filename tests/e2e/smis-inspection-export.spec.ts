@@ -160,7 +160,12 @@ for (const scenario of [
         route.fulfill({
           json: {
             inspectionTypes: [
-              { id: 'selected-type', typeName: '测试排查类型', typeCode: 'SELECTED' }
+              {
+                id: 'selected-type',
+                tenantId: tenant.id,
+                typeName: '测试排查类型',
+                typeCode: 'SELECTED'
+              }
             ],
             organizations: []
           }
@@ -302,13 +307,11 @@ for (const scenario of [
             exact: true
           })
         ).toBeVisible()
-        if (scenario.path !== 'safety-inspection')
-          await expect(
-            firstRow.getByRole('button', {
-              name: `删除${scenario.path === 'inspection-standard' ? '排查项' : scenario.title}`,
-              exact: true
-            })
-          ).toBeVisible()
+        if (scenario.path !== 'safety-inspection') {
+          await firstRow.getByRole('button', { name: '更多操作', exact: true }).press('Enter')
+          await expect(page.getByRole('menuitem', { name: '删除', exact: true })).toBeEnabled()
+          await page.keyboard.press('Escape')
+        }
         await assertTableFocusContract(page, testInfo, scenario.contexts)
         return
       }
@@ -320,10 +323,11 @@ for (const scenario of [
           .click()
         selectedScope = true
       } else if (scenario.path === 'safety-inspection') {
-        await page
+        const inspectionType = page
           .locator('.safety-inspection-navigator')
           .getByRole('button', { name: '测试排查类型 SELECTED', exact: true })
-          .click()
+        await expect(inspectionType).toBeVisible()
+        await inspectionType.click()
         selectedScope = true
       }
       if (selectedScope) await expect(body.getByText('CHECK-00000', { exact: true })).toBeVisible()

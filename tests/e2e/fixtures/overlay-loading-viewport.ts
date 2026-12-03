@@ -1,4 +1,4 @@
-import { createApp, defineComponent, h, ref } from 'vue'
+import { createApp, defineComponent, h, ref, type Component } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElButton, ElConfigProvider } from 'element-plus'
@@ -27,6 +27,7 @@ const requestedHeaderCase = new URLSearchParams(location.search).get('header-cas
 const headerCase = ['prop', 'slot', 'custom', 'long'].find((value) => value === requestedHeaderCase)
 const headerDrawer =
   headerCase === 'slot' && new URLSearchParams(location.search).get('header-kind') === 'drawer'
+const HeaderOverlay: Component = headerDrawer ? ArtDrawer : ArtDialog
 const headerSubtitle = '调整节点归属、级联关系与展示设置'
 interface HeaderSlotProps {
   data: { id: string }
@@ -212,7 +213,7 @@ const Preview = defineComponent({
                 headerApiCalls.value
               ),
               h(
-                headerDrawer ? ArtDrawer : ArtDialog,
+                HeaderOverlay,
                 {
                   ref: headerOverlay,
                   title:

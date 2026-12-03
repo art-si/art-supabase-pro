@@ -91,8 +91,8 @@ const treeItem = (tree: Locator, label: string) =>
   tree.getByText(label, { exact: true }).locator('xpath=ancestor::*[@role="treeitem"][1]')
 const nodeControl = (node: Locator) => node.locator('button[data-virtual-tree-key]')
 
-async function openDictionaryKeyboardWorkspace(page: Page) {
-  await prepareIsolatedSession(page, { platformSuper: false })
+async function openDictionaryKeyboardWorkspace(page: Page, platformSuper = false) {
+  await prepareIsolatedSession(page, { platformSuper })
   await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
     route.fulfill({ json: [{ code: 'platform', name: '测试平台', baseUrl: '/' }] })
   )
@@ -202,6 +202,9 @@ test.describe('数据字典虚拟树键盘', () => {
     await page.setViewportSize({ width: 1024, height: 768 })
     await prepareAppearance(page, { theme: 'dark', boxBorderMode: true })
     const { panel, root, leaf, result, reads, writes } = await openDictionaryKeyboardWorkspace(page)
+    await expect(panel.getByRole('button', { name: '新增根节点', exact: true })).toHaveCount(0)
+    await expect(panel.locator('[draggable="true"]')).toHaveCount(0)
+    await expect(panel.locator('.dict-type-tree__actions')).toHaveCount(0)
     const search = panel.getByRole('textbox', { name: '搜索目录名称或字典编码' })
     await search.focus()
     await page.keyboard.press('Tab')
@@ -214,6 +217,10 @@ test.describe('数据字典虚拟树键盘', () => {
 
     await page.keyboard.press('Enter')
     await expect(result(1)).toBeVisible()
+    const items = page.locator('.dict-table-panel')
+    await expect(items.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0)
+    await expect(items.locator('.el-table__header-wrapper .el-checkbox')).toHaveCount(0)
+    await expect(items.getByRole('button', { name: /^(新增|添加|删除|批量删除)$/ })).toHaveCount(0)
     expect(reads).toEqual([keyFor(1)])
     const header = page.locator('.dict-type-overview')
     const headerGeometry = await header.evaluate((element) => {
@@ -267,8 +274,12 @@ test.describe('数据字典虚拟树键盘', () => {
     expect(writes).toEqual([])
   })
 
-  test('Ctrl 或 Meta 配合 Shift 保留区间并集，行内编辑不切换字典', async ({ page }) => {
-    const { panel, root, leaf, result, reads, writes } = await openDictionaryKeyboardWorkspace(page)
+  test('Ctrl 或 Meta 配合 Shift 保留区间并集，行内编辑不切换字典', async ({ page }, info) => {
+    const { panel, root, leaf, result, reads, writes } = await openDictionaryKeyboardWorkspace(
+      page,
+      true
+    )
+    await expect(panel.getByRole('button', { name: '新增根节点', exact: true })).toBeEnabled()
     await nodeControl(root).press('ArrowRight')
     await expect(root).toHaveAttribute('aria-expanded', 'true')
     const selected = (index: number) => leaf(index).locator('.dict-type-tree__node')
@@ -305,5 +316,6 @@ test.describe('数据字典虚拟树键盘', () => {
     await expect(selected(2)).not.toHaveClass(/\bis-multi-selected\b/)
     expect(reads).toEqual(expectedReads)
     expect(writes).toEqual([])
+    await panel.screenshot({ path: info.outputPath('dictionary-platform-admin-controls.png') })
   })
 })

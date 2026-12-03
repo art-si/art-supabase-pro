@@ -10,8 +10,7 @@ export interface ActionPermissionIssue {
 /** Inspect statically owned action lists; imported/dynamic factories retain their own contracts. */
 export function findActionPermissionIssues(
   source: string,
-  fileName: string,
-  checkMoreItems: boolean
+  fileName: string
 ): ActionPermissionIssue[] {
   if (!source.includes('ArtButtonMore') && !source.includes('headerActions')) return []
   const descriptor = fileName.endsWith('.vue') ? parse(source).descriptor : undefined
@@ -26,10 +25,13 @@ export function findActionPermissionIssues(
   const properties = (node: ts.ObjectLiteralExpression): Map<string, ts.Expression> =>
     new Map(
       node.properties
-        .filter(ts.isPropertyAssignment)
+        .filter(
+          (property) =>
+            ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)
+        )
         .map((property) => [
           property.name.getText(ast).replace(/^['"]|['"]$/g, ''),
-          property.initializer
+          ts.isPropertyAssignment(property) ? property.initializer : property.name
         ])
     )
   const addMoreExpression = (expression: ts.Expression): void => {
@@ -99,7 +101,7 @@ export function findActionPermissionIssues(
     }
     visit(target)
   }
-  if (checkMoreItems) moreTargets.forEach((node) => inspect(node, 'more'))
+  moreTargets.forEach((node) => inspect(node, 'more'))
   headerTargets.forEach((node) => inspect(node, 'header'))
   return issues
 }

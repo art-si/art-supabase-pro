@@ -200,11 +200,8 @@ for (const [path, name, title, table, list, rpc, kind] of scenarios) {
     test(`${authority}${title}删除检查失败、重试与并发引用阻止删除-${kind}`, async ({
       page
     }, testInfo) => {
-      const tenant = await prepareIsolatedSession(page)
-      if (authority === 'ordinary')
-        await page.route('**/rest/v1/rpc/current_is_super', (route) =>
-          route.fulfill({ json: false })
-        )
+      const platformSuper = authority === 'super'
+      const tenant = await prepareIsolatedSession(page, { platformSuper })
       const menu = {
         id: `test-${name}`,
         parentId: null,
@@ -296,7 +293,10 @@ for (const [path, name, title, table, list, rpc, kind] of scenarios) {
       let blocked = true
       let checks = 0
       let deletes = 0
-      await page.route('**/rest/v1/rpc/get_record_delete_dependency_details?**', (route) => {
+      const dependencyReader = platformSuper
+        ? 'get_platform_record_delete_dependency_details'
+        : 'get_record_delete_dependency_details'
+      await page.route(`**/rest/v1/rpc/${dependencyReader}?**`, (route) => {
         checks++
         expect(route.request().postDataJSON()).toMatchObject({ p_table: table, p_ids: [id] })
         if (failure)

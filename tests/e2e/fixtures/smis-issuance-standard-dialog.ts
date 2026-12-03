@@ -96,7 +96,7 @@ scope.tenantOptions = [
     id: '22222222-2222-4222-8222-222222222222',
     tenantCode: 'B',
     tenantName: '租户 B',
-    builtinType: 'business'
+    builtinType: null
   }
 ]
 scope.scopeOwnerUserId = 'smis-standard-test'

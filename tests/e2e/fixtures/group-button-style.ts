@@ -1,4 +1,4 @@
-import { createApp, defineAsyncComponent, h, ref } from 'vue'
+import { createApp, defineAsyncComponent, h, ref, type Component } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import language from '@/locales'
 import { store } from '@/store'
@@ -8,7 +8,7 @@ import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 
 const mode = new URLSearchParams(location.search).get('mode') || 'shared'
-const component = defineAsyncComponent(
+const component = defineAsyncComponent<Component>(
   mode === 'bom'
     ? () => import('@mdm/views/engineering/bom-maintenance/modules/bom-group-panel.vue')
     : mode === 'warehouse'

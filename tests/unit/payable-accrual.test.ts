@@ -16,7 +16,7 @@ test('automatic accrual defaults to paused and manual financial review', () => {
 })
 
 test('policy writes whitelist editable fields and do not choose an execution identity', () => {
-  const payload = buildPayableAccrualPolicyPayload({
+  const policyWithReadOnlyFields = {
     ...newPayableAccrualPolicy(),
     id: 'policy',
     version: 7,
@@ -29,7 +29,8 @@ test('policy writes whitelist editable fields and do not choose an execution ide
     generatedCount: 2,
     locked: true,
     tenantId: 'do-not-write'
-  })
+  }
+  const payload = buildPayableAccrualPolicyPayload(policyWithReadOnlyFields)
   assert.equal(payload.code, 'QA_SOURCE')
   assert.equal(payload.name, '验收参数')
   assert.equal(payload.remark, '备注')

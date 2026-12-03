@@ -108,11 +108,15 @@ for (const incomplete of [false, true]) {
     if (!incomplete) {
       for (const form of [
         { button: '新增题库分类', field: '分类名称' },
-        { button: '新增题目', field: '题目内容' }
+        { button: '新增题目', field: '题目内容', tab: '题目与答案' }
       ]) {
         const create = page.getByRole('button', { name: form.button, exact: true })
-        await create.click()
         const dialog = page.getByRole('dialog')
+        const openForm = async () => {
+          await create.click()
+          if (form.tab) await dialog.getByRole('tab', { name: form.tab, exact: true }).click()
+        }
+        await openForm()
         const field = dialog.getByLabel(form.field, { exact: true })
         await expect(field).toBeVisible()
         if ((page.viewportSize()?.width ?? 1440) < 768) {
@@ -132,7 +136,7 @@ for (const incomplete of [false, true]) {
         })
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
         await expect(dialog).toBeHidden()
-        await create.click()
+        await openForm()
         await expect(field).toHaveValue('')
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
       }

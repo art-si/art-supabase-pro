@@ -226,10 +226,10 @@ test('reactive reserved dimensions and measures preserve chart recommendations a
 test('chart discovery and aggregation ignore inherited fields without invoking their getters', () => {
   const inherited: Record<string, unknown> = Object.create({
     get hasOwnProperty() {
-      assert.fail('inherited category must not be read')
+      return assert.fail('inherited category must not be read')
     },
     get constructor() {
-      assert.fail('inherited measure must not be read')
+      return assert.fail('inherited measure must not be read')
     }
   })
   inherited.amount = '0.25'

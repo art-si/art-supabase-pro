@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15000 })
 test.setTimeout(150000)
@@ -12,7 +13,7 @@ for (const [kind, title, permission] of [
 ]) {
   for (const action of ['查看', '编辑']) {
     test(`${kind} ${action}读取期间离开及返回，当前页失败后可重试`, async ({ page }, info) => {
-      let release: (() => void) | undefined
+      let request = createRequestGate()
       let holdRead = true
       let failRead = false
       let reads = 0
@@ -50,10 +51,7 @@ for (const [kind, title, permission] of [
           const id = purchase ? input.p_id : input.p_query?.id
           if (id) {
             reads++
-            if (holdRead)
-              await new Promise<void>((resolve) => {
-                release = resolve
-              })
+            if (holdRead) await request.wait()
             if (failRead)
               return route.fulfill({
                 status: 409,
@@ -101,7 +99,7 @@ for (const [kind, title, permission] of [
         return route.fulfill({ json: [] })
       })
       for (const index of [1, 2]) {
-        release = undefined
+        request = createRequestGate()
         holdRead = true
         await page.goto(
           `/tests/e2e/fixtures/purchase-payable.html?kind=${kind}&navigationTest=1&keepAlive=1&permissions=${permission}:View,${permission}:Edit`
@@ -113,11 +111,11 @@ for (const [kind, title, permission] of [
           await expect(page.locator('html')).toHaveClass(/dark/)
         const row = page.getByRole('row').filter({ hasText: `QA-DETAIL-${index}` })
         await row.getByRole('button', { name: action, exact: true }).click()
-        await expect.poll(() => Boolean(release)).toBe(true)
+        await request.received
         await page.getByRole('button', { name: '打开其他页面', exact: true }).click()
         await expect(page.getByRole('heading', { name: '其他业务页面' })).toBeVisible()
         if (index === 2) await page.getByRole('button', { name: '返回来源页面' }).click()
-        release?.()
+        request.release()
         await page.waitForLoadState('networkidle')
         await expect(page.getByRole('dialog')).toHaveCount(0)
         if (index === 1) await page.getByRole('button', { name: '返回来源页面' }).click()

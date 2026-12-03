@@ -779,7 +779,7 @@ for (const entry of [
     await dialog.locator('.art-dialog__footer-actions button').last().click()
     await expect(page.getByTestId('save-result')).toHaveText('已保存')
     expect(writes).toHaveLength(1)
-    const payloads: Record<string, unknown> = {
+    const payloads: Record<string, Record<string, unknown> | unknown[]> = {
       industry: {
         p_id: '22222222-2222-4222-8222-222222222222',
         p_payload: {

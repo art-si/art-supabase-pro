@@ -5,6 +5,7 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import language from '@/locales'
 import { store } from '@/store'
 import { useUserStore } from '@/store/modules/user'
+import { dictionaryItem } from '../support/dictionary-item'
 import { useMenuStore } from '@/store/modules/menu'
 import { setupGlobDirectives } from '@/directives'
 import PartsPage from '@vms/views/basic-info/parts/index.vue'
@@ -20,14 +21,8 @@ userStore.setUserInfo({
 })
 userStore.setLoginStatus(true)
 userStore.setDictMap({
-  status: [
-    { value: '1', label: '启用', status: '1' },
-    { value: '0', label: '停用', status: '1' }
-  ],
-  commonBoolean: [
-    { value: 'true', label: '是', status: '1' },
-    { value: 'false', label: '否', status: '1' }
-  ]
+  status: [dictionaryItem('1', '启用'), dictionaryItem('0', '停用')],
+  commonBoolean: [dictionaryItem('true', '是'), dictionaryItem('false', '否')]
 })
 const readOnly = new URLSearchParams(location.search).has('readonly')
 const actions = readOnly ? ['View'] : ['View', 'Add', 'Edit', 'Delete', 'Import', 'Export']

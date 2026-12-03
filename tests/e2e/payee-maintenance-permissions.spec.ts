@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createRequestGate } from './support/request-gate'
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15000 })
 test.setTimeout(120000)
@@ -57,7 +58,7 @@ test('两条收款信息弹窗撤权阻断、恢复及保存失败重试', async
   page.on('pageerror', (error) => errors.push(error.message))
   let fail = true
   let holdSave = false
-  let releaseSave: (() => void) | undefined
+  let saveRequest = createRequestGate()
   let listReads = 0
   await page.route('**/rest/v1/**', async (route) => {
     const url = new URL(route.request().url())
@@ -95,10 +96,7 @@ test('两条收款信息弹窗撤权阻断、恢复及保存失败重试', async
             json: { code: '40001', message: '资料已变化，请重试' }
           })
         }
-        if (holdSave)
-          await new Promise<void>((resolve) => {
-            releaseSave = resolve
-          })
+        if (holdSave) await saveRequest.wait()
         const row = rows.find((row) => row.id === id)
         if (row) Object.assign(row, route.request().postDataJSON())
         return route.fulfill({ json: row, headers: { 'content-range': '0-0/1' } })
@@ -157,11 +155,11 @@ test('两条收款信息弹窗撤权阻断、恢复及保存失败重试', async
     await editor.getByRole('textbox', { name: /收款银行/ }).fill(`迟到银行${index}`)
     const readsBefore = listReads
     holdSave = true
-    releaseSave = undefined
+    saveRequest = createRequestGate()
     await editor.getByRole('button', { name: '保存更改', exact: true }).click()
-    await expect.poll(() => Boolean(releaseSave)).toBe(true)
+    await saveRequest.received
     await page.keyboard.press('Alt+Shift+4')
-    releaseSave?.()
+    saveRequest.release()
     await page.waitForLoadState('networkidle')
     await expect(editor.getByRole('button', { name: '保存更改', exact: true })).toBeEnabled()
     await expect(editor).toBeVisible()
@@ -182,9 +180,9 @@ test('两条收款信息弹窗撤权阻断、恢复及保存失败重试', async
     const editor = page.getByRole('dialog', { name: '编辑收款信息', exact: true })
     await editor.getByRole('textbox', { name: /收款银行/ }).fill(`离页保存${index}`)
     holdSave = true
-    releaseSave = undefined
+    saveRequest = createRequestGate()
     await editor.getByRole('button', { name: '保存更改', exact: true }).click()
-    await expect.poll(() => Boolean(releaseSave)).toBe(true)
+    await saveRequest.received
     await page.keyboard.press('Alt+Shift+6')
     await expect(page.getByRole('heading', { name: '其他业务页面', exact: true })).toBeVisible()
     await expect(editor).toBeHidden()
@@ -197,7 +195,7 @@ test('两条收款信息弹窗撤权阻断、恢复及保存失败重试', async
       .click()
     await expect(editor.getByRole('textbox', { name: /收款人/ })).toHaveValue(`QA-收款人${other}`)
     const readsBefore = listReads
-    releaseSave?.()
+    saveRequest.release()
     await page.waitForLoadState('networkidle')
     await expect(editor).toBeVisible()
     await expect(editor.getByRole('textbox', { name: /收款人/ })).toHaveValue(`QA-收款人${other}`)

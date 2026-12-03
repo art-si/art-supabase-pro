@@ -28,8 +28,8 @@ test('build log policy keeps unknown browser externalizations visible', () => {
 test('shared build policy only folds known warnings and owns common Rolldown settings', () => {
   const policy = createBuildLogPolicy()
   const forwarded: string[] = []
-  const defaultHandler = (_level: string, log: { message?: string }) => {
-    forwarded.push(log.message || '')
+  const defaultHandler: Parameters<typeof policy.rolldownOptions.onLog>[2] = (_level, log) => {
+    forwarded.push(typeof log === 'string' ? log : log.message)
   }
 
   policy.rolldownOptions.onLog(

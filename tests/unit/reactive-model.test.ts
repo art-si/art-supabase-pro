@@ -28,7 +28,7 @@ test('重置查询清除后加入的条件并保留依赖模型的计算状态',
   assert.equal(keyword.value, '旧筛选')
   const result = replaceReactiveModel(query, { tenantId: 'selected-tenant' })
   assert.equal(result, query)
-  assert.deepEqual(query, { tenantId: 'selected-tenant' })
+  assert.deepEqual({ ...query }, { tenantId: 'selected-tenant' })
   assert.equal(keyword.value, '')
   query.keyword = '新筛选'
   assert.equal(keyword.value, '新筛选')

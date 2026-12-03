@@ -1,25 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { prepareIsolatedSession } from './support/isolated-session'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
 test('行业分组弹窗区分字段校验与服务拒绝', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'sb-ckbftoopuyophiebamwy-auth-token',
-      JSON.stringify({
-        access_token: 'a.b.c',
-        refresh_token: 'test-refresh-token',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        token_type: 'bearer',
-        user: {
-          id: '00000000-0000-0000-0000-000000000000',
-          aud: 'authenticated',
-          role: 'authenticated'
-        }
-      })
-    )
-  })
+  await prepareIsolatedSession(page, { platformSuper: false })
 
   let requests = 0
   await page.route('**/rest/v1/rpc/mdm_save_component_industry_group', async (route) => {
@@ -30,10 +16,12 @@ test('行业分组弹窗区分字段校验与服务拒绝', async ({ page }, tes
     })
   })
 
-  await page.goto('http://127.0.0.1:3017/tests/e2e/fixtures/industry-group-feedback.html')
+  await page.goto('/modules/art-supabase-mdm/tests/e2e/fixtures/industry-group-feedback.html')
   await page.getByRole('button', { name: '打开行业分组弹窗' }).click()
   const dialog = page.getByRole('dialog', { name: '新增行业分组' })
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: '分组编码' })).toBeEditable()
+  await expect(dialog.getByText('正在加载…', { exact: true })).toHaveCount(0)
 
   await dialog.getByRole('button', { name: '确定' }).click()
   await expect(dialog.getByText('请输入分组编码')).toBeVisible()

@@ -82,7 +82,7 @@
     materialName: '零号物料',
     warehouse: { id: 'warehouse-0', availableQuantity: 7 }
   }
-  const fetchEmployees = async (params: EmployeeSelectorContractParams) => {
+  const fetchEmployees = async (params: EmployeeSelectorContractParams = {}) => {
     employeeRequest.value = params
     return { data: [employee], total: 1, error: null, fieldAccess: {} }
   }

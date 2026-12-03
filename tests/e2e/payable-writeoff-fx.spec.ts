@@ -38,6 +38,21 @@ function fixtureOptions(info: TestInfo): string {
   }).toString()
 }
 
+async function openWriteoffRelation(
+  page: Page,
+  info: TestInfo,
+  label: string,
+  permissions?: string
+) {
+  const query = new URLSearchParams(fixtureOptions(info))
+  query.set('kind', 'writeoff')
+  if (permissions !== undefined) query.set('permissions', permissions)
+  await page.goto(`/tests/e2e/fixtures/purchase-payable.html?${query}`)
+  const option = page.getByRole('radio', { name: label, exact: true })
+  await option.locator('..').click()
+  await expect(option).toBeChecked()
+}
+
 function sources(side: 'primary' | 'secondary') {
   return [1, 2].map((index) => ({
     id: `${side}-${index}`,
@@ -71,6 +86,12 @@ for (const relation of relations) {
   test(`${relation.label}保留双方原币并提交各自金额，刷新仅转原图标`, async ({ page }, info) => {
     let captured: unknown
     let written = false
+    const historyAmountKey =
+      relation.value === 'payable_receivable'
+        ? 'receivableAmount'
+        : relation.value === 'payment_refund'
+          ? 'refundAmount'
+          : 'paymentFaceAmount'
     let hold = false
     let release: (() => void) | undefined
     const held = new Promise<void>((resolve) => {
@@ -84,7 +105,26 @@ for (const relation of relations) {
           json: {
             primary: written ? [] : sources('primary'),
             secondary: written ? [] : sources('secondary'),
-            history: [],
+            history: written
+              ? [
+                  {
+                    id: 'record-1',
+                    tenantId: tenant,
+                    relation: relation.value,
+                    recordNo: 'QA-FX-记录',
+                    documentNo: 'QA-FX-核销单',
+                    supplierId: 'supplier-1',
+                    supplierName: '验收往来单位甲',
+                    payableNo: 'QA-FX-primary-1',
+                    paymentNo: 'QA-FX-secondary-1',
+                    status: 'active',
+                    currencyCode: 'CNY',
+                    secondaryCurrencyCode: 'USD',
+                    amount: 700,
+                    [historyAmountKey]: 100
+                  }
+                ]
+              : [],
             blockedSources: [],
             organizations: [],
             relations,
@@ -106,9 +146,7 @@ for (const relation of relations) {
       }
       return route.fulfill({ json: [] })
     })
-    await page.goto(
-      `/tests/e2e/fixtures/purchase-payable.html?kind=writeoff&${fixtureOptions(info)}&relation=${relation.value}`
-    )
+    await openWriteoffRelation(page, info, relation.label)
     await expect(page.getByText('QA-FX-primary-1', { exact: true })).toBeVisible()
     await selectRow(page, 'primary')
     await selectRow(page, 'secondary')
@@ -144,7 +182,20 @@ for (const relation of relations) {
     await expect
       .poll(() => captured)
       .toMatchObject({ p_items: [{ amount: 700, [secondaryKey]: 100 }] })
-    await expect(page.getByText('QA-FX-primary-1', { exact: true })).toHaveCount(0)
+    await expect(
+      page
+        .getByRole('tabpanel', { name: '待核销单据' })
+        .getByText('QA-FX-primary-1', { exact: true })
+    ).toHaveCount(0)
+    await page.getByRole('tab', { name: '核销记录（1）', exact: true }).click()
+    const historyRow = page.getByRole('row').filter({ hasText: 'QA-FX-记录' })
+    const usdAmount = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'USD' }).format(
+      100
+    )
+    await expect(historyRow.getByRole('cell', { name: usdAmount, exact: true })).toHaveCount(1)
+    await historyRow.getByRole('button', { name: 'QA-FX-核销单' }).click()
+    const detail = page.getByRole('dialog', { name: '应付核销单' })
+    await expect(detail.getByText(usdAmount, { exact: true })).toBeVisible()
   })
 }
 
@@ -177,9 +228,7 @@ test('异币手工核销不能跨账套，未核实来源保留可读原因', as
     if (name === 'fms_payable_writeoff_secure') calls++
     return route.fulfill({ json: [] })
   })
-  await page.goto(
-    `/tests/e2e/fixtures/purchase-payable.html?kind=writeoff&relation=payable_receivable&${fixtureOptions(info)}`
-  )
+  await openWriteoffRelation(page, info, '应付应收抵销')
   await expect(page.getByText('1 条来源暂不可核销', { exact: true })).toBeVisible()
   await expect(
     page.getByText('原账套尚未核实，不能套用当前默认账套', { exact: true })
@@ -198,6 +247,15 @@ test('异币手工核销不能跨账套，未核实来源保留可读原因', as
     path: `.artifacts/payable-fx-book-guard-${info.project.name}.png`,
     fullPage: true
   })
+  await openWriteoffRelation(
+    page,
+    info,
+    '应付应收抵销',
+    'FinancePayableWriteoff:View,FinanceReceiptWriteoff:View'
+  )
+  await expect(page.getByText('QA-AR-待核实', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'QA-AR-待核实', exact: true })).toHaveCount(0)
+  expect(calls).toBe(0)
 })
 
 test('核销凭证预览同时显示两方原币、原汇率和实际本位币', async ({ page }, info) => {
@@ -275,9 +333,8 @@ test('核销凭证预览同时显示两方原币、原汇率和实际本位币',
       })
     return route.fulfill({ json: [] })
   })
-  await page.goto(
-    `/tests/e2e/fixtures/purchase-payable.html?kind=writeoff&relation=payable_receivable&tab=history&${fixtureOptions(info)}`
-  )
+  await openWriteoffRelation(page, info, '应付应收抵销')
+  await page.getByRole('tab', { name: '核销单（1）', exact: true }).click()
   await page.getByRole('button', { name: '预览凭证', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '凭证预览', exact: true })
   const row = dialog.getByRole('row').filter({ hasText: '应收账款' })
@@ -385,9 +442,7 @@ for (const relation of relations) {
       }
       return route.fulfill({ json: [] })
     })
-    await page.goto(
-      `/tests/e2e/fixtures/purchase-payable.html?kind=writeoff&relation=${relation.value}&${fixtureOptions(info)}`
-    )
+    await openWriteoffRelation(page, info, relation.label)
     await page.getByRole('combobox', { name: '核销方案', exact: true }).press('Enter')
     await page.getByRole('option', { name: '验收自动方案', exact: true }).click()
     await page.getByRole('button', { name: '按方案自动核销', exact: true }).click()
@@ -466,9 +521,7 @@ test('缺少原应收异币权限时只允许同币自动预览', async ({ page 
     'FinancePayableWriteoff:AutoWriteoff',
     'FinanceReceiptWriteoff:Writeoff'
   ].join(',')
-  await page.goto(
-    `/tests/e2e/fixtures/purchase-payable.html?kind=writeoff&relation=payable_receivable&permissions=${permissions}&${fixtureOptions(info)}`
-  )
+  await openWriteoffRelation(page, info, '应付应收抵销', permissions)
   await page.getByRole('combobox', { name: '核销方案', exact: true }).press('Enter')
   await page.getByRole('option', { name: '验收自动方案', exact: true }).click()
   await page.getByRole('button', { name: '按方案自动核销', exact: true }).click()

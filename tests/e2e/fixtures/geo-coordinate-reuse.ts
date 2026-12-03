@@ -77,6 +77,15 @@ useUserStore(store).setUserInfo({
   platformSuper: false
 })
 useMenuStore(store).setButtonList(
-  params.has('denied') ? [] : [{ path: '', name: 'TmsCustomerAddress:Geofence', type: 'button' }]
+  params.has('denied')
+    ? []
+    : [
+        {
+          path: '',
+          name: 'TmsCustomerAddress:Geofence',
+          type: 'button',
+          meta: { title: '电子围栏' }
+        }
+      ]
 )
 app.mount('#app')

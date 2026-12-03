@@ -25,7 +25,7 @@ useMenuStore().setButtonList(
     'MesProductionReport:Start',
     'MesProductionReport:Report',
     'MesWorkOrder:View'
-  ].map((name) => ({ name, path: '', type: 'button' }))
+  ].map((name) => ({ name, path: '', type: 'button', meta: { title: name } }))
 )
 app.use(language)
 app.use(

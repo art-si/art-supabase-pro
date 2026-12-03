@@ -140,7 +140,8 @@ test.beforeEach(async ({ page }) => {
     }
     return route.fulfill({ json: [] })
   })
-  await page.goto(fixture, { waitUntil: 'domcontentloaded' })
+  await page.goto(fixture, { waitUntil: 'commit' })
+  await expect(page.getByRole('button', { name: '打开异常运费' })).toBeVisible({ timeout: 100_000 })
 })
 
 async function captureVariants(
@@ -256,7 +257,14 @@ test('异常运费从树形费用项目批量添加事件，金额初始为空',
 
 test('异常运费要求填写正数金额，并以选中的费用项目提交', async ({ page }) => {
   let submitted: Record<string, unknown> | undefined
+  let attempts = 0
   await page.route('**/rest/v1/rpc/tms_save_abnormal_freight_secure', (route) => {
+    if (++attempts === 1) {
+      return route.fulfill({
+        status: 403,
+        json: { code: '42501', message: 'permission denied for relation' }
+      })
+    }
     submitted = route.request().postDataJSON() as Record<string, unknown>
     return route.fulfill({ json: { status: 'submitted' } })
   })
@@ -282,7 +290,14 @@ test('异常运费要求填写正数金额，并以选中的费用项目提交',
   expect(submitted).toBeUndefined()
   await amount.fill('25.50')
   await dialog.getByRole('button', { name: '提交异常运费' }).click()
+  const rejection = page.locator('.el-message').filter({ hasText: '当前账号没有此操作权限' })
+  await expect(rejection).toHaveCount(1)
+  await expect(dialog).toBeVisible()
+  await expect(amount).toHaveValue(/25\.5/)
+  await expect(dialog.getByRole('button', { name: '提交异常运费' })).toBeEnabled()
+  await dialog.getByRole('button', { name: '提交异常运费' }).click()
   await expect.poll(() => submitted).toBeDefined()
+  expect(attempts).toBe(2)
   expect(submitted?.p_order_id).toBe('11111111-1111-4111-8111-111111111201')
   expect(submitted?.p_payload).toMatchObject({
     ownership: 'customer_receivable',

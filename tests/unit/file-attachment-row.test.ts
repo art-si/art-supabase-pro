@@ -4,6 +4,7 @@ import { reactive } from 'vue'
 import {
   getAttachmentNameFromUrl,
   getAttachmentDisplayName,
+  getAttachmentMediaKind,
   getFileExtension,
   removeAttachmentRow
 } from '../../src/utils/file/attachment'
@@ -59,7 +60,15 @@ test('file extensions use resource metadata before the actual filename suffix', 
   assert.equal(getFileExtension('.env'), 'env')
   assert.equal(getFileExtension('报告', '.PDF'), 'pdf')
   assert.equal(getFileExtension('report.csv', ' .XLSX '), 'xlsx')
+  assert.equal(getFileExtension('report.csv', '  '), 'csv')
   for (const name of [undefined, '', 'report', 'report.']) assert.equal(getFileExtension(name), '')
+})
+
+test('resource playback uses the declared media type and falls back to legacy filenames', () => {
+  assert.equal(getAttachmentMediaKind({ suffix: 'mp4', mimeType: 'audio/mp4' }), 'audio')
+  assert.equal(getAttachmentMediaKind({ originName: 'camera.ogg', mimeType: 'VIDEO/OGG' }), 'video')
+  assert.equal(getAttachmentMediaKind({ originName: 'clip.WEBM', suffix: ' ' }), 'video')
+  assert.equal(getAttachmentMediaKind({ originName: 'invoice.pdf' }), undefined)
 })
 
 test('removing one duplicate URL keeps the other attachment and its order', () => {
@@ -85,7 +94,7 @@ test('row identity takes priority when legacy duplicates have identical fields',
 test('cloned table rows match stable fields, then fall back to one URL match', () => {
   const first = { name: '旧资料', url: '/same.pdf', fileSize: '10' }
   const second = { name: '新资料', url: '/same.pdf', fileSize: '20' }
-  const attachments = [first, second]
+  const attachments: { name: string; url: string; fileSize?: string }[] = [first, second]
 
   assert.deepEqual(removeAttachmentRow(attachments, { ...second }), [first])
   assert.deepEqual(removeAttachmentRow(attachments, { name: '未知', url: '/same.pdf' }), [second])

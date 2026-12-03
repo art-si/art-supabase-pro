@@ -203,7 +203,6 @@
   import ArtForm, { type FormItem } from '@/components/core/forms/art-form/index.vue'
   import ArtSectionTitle from '@/components/core/surfaces/art-section-title/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import WorkflowFlowMap from '@/components/business/workflow-flow-map/index.vue'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
   import { getWorkflowContextFields } from '../../modules/workflow-business-contracts'
   import {
@@ -212,6 +211,9 @@
   } from '../../modules/workflow-simulator'
 
   defineOptions({ name: 'WorkflowSimulatorDialog' })
+  const WorkflowFlowMap = defineAsyncComponent(
+    () => import('@/components/business/workflow-flow-map/index.vue')
+  )
 
   interface SimulatorOpenData {
     businessType: string

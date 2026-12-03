@@ -10,6 +10,7 @@ import ElementPlus from 'unplugin-element-plus/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import { createViteWatchPolicy } from './vite-watch-policy.mjs'
+import { createMonacoWorkersPlugin } from './monaco-workers.mjs'
 import { withSharedScssGlobals } from './scss-globals.mjs'
 import { hostedModuleSharedDependencies } from './hosted-module-dependencies.mjs'
 import { getElementPlusStyleDeps, matchElementPlusStyles } from './element-plus-style-chunks.mjs'
@@ -157,6 +158,7 @@ export async function createModuleViteConfig({
     },
     plugins: [
       createModuleTailwindSourcePlugin(applicationRoot, platformSourceRoot),
+      createMonacoWorkersPlugin(),
       {
         name: 'module-platform-favicon',
         transformIndexHtml: {
@@ -243,7 +245,6 @@ export async function createModuleViteConfig({
         'crypto-js/aes',
         'crypto-js/enc-utf8',
         'decimal.js-light',
-        'exceljs',
         'file-saver',
         'highlight.js',
         'html-to-image',

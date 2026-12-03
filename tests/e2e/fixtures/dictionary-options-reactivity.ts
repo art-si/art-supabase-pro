@@ -49,7 +49,7 @@ const app = createApp({
             default: () => [
               h(ArtForm, {
                 modelValue: model,
-                'onUpdate:modelValue': (value: typeof model) => replaceReactiveModel(model, value),
+                'onUpdate:modelValue': (value) => replaceReactiveModel(model, value),
                 items: [
                   { key: 'value', label: '字典选项', type: 'select', options },
                   { key: 'enabled', label: '布尔选项', type: 'segment', options: booleans }

@@ -164,7 +164,7 @@ test('a new enabled automation cannot acknowledge unseen changed scheme conditio
 })
 
 test('automation writes whitelist configuration and never accept an actor or tenant override', () => {
-  const payload = payableAutomationWritePayload({
+  const configWithReadOnlyFields = {
     ...configuration(),
     name: '  名称  ',
     version: 3,
@@ -172,7 +172,8 @@ test('automation writes whitelist configuration and never accept an actor or ten
     actorName: 'forged',
     jobCount: 99,
     schemeVersion: 999
-  })
+  }
+  const payload = payableAutomationWritePayload(configWithReadOnlyFields)
   assert.equal(payload.name, '名称')
   assert.equal(payload.configurationVersion, 1)
   assert.equal(payload.version, 3)
@@ -191,6 +192,7 @@ test('reversed, completed and obsolete jobs are not resubmitted from history', (
     automationVersion: 2,
     configurationVersion: 2,
     configurationEnabled: true,
+    schemeVersion: scheme.version,
     jobNo: 'APHXHT-1',
     relation: 'payable_red_blue',
     status: 'failed',

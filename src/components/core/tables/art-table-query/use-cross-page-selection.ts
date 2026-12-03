@@ -24,7 +24,9 @@ export function useCrossPageSelection<TRecord extends Record<string, unknown>>(
   }
 
   const syncSelectedRows = (): void => {
+    if (!selectedRowMap.size && !selectedRows.value.length) return
     selectedRows.value = Array.from(selectedRowMap.values())
+    options.onChange(selectedRows.value)
   }
 
   const selectedRowKeys = computed(() =>
@@ -35,7 +37,7 @@ export function useCrossPageSelection<TRecord extends Record<string, unknown>>(
 
   const clearSelectedRows = (): void => {
     selectedRowMap.clear()
-    selectedRows.value = []
+    syncSelectedRows()
     void nextTick(options.clearTableSelection)
   }
 
@@ -60,7 +62,6 @@ export function useCrossPageSelection<TRecord extends Record<string, unknown>>(
     })
 
     syncSelectedRows()
-    options.onChange(selectedRows.value)
   }
 
   return {

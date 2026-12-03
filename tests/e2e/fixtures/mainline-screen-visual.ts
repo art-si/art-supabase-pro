@@ -1,7 +1,9 @@
 import { createApp, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { initializeTheme } from '@/hooks/core/useTheme'
 import language from '@/locales'
 import { store } from '@/store'
+import { useSettingStore } from '@/store/modules/setting'
 import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
 import MainlineScreen from '@tms/views/mainline-screen/index.vue'
@@ -24,6 +26,7 @@ useMenuStore(store).setButtonList(
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
+    { path: '/', redirect: '/tms/mainline-screen' },
     { path: '/tms/mainline-screen', component: MainlineScreen },
     { path: '/tms/order-query', component: { render: () => h('h1', '运输订单综合查询') } },
     { path: '/tms/order-query/detail/:id', component: { render: () => h('h1', '订单目标页') } },
@@ -38,6 +41,10 @@ const app = createApp({ render: () => h(RouterView) })
 app.use(store)
 app.use(router)
 app.use(language)
+initializeTheme()
+document.documentElement.dataset.boxMode = useSettingStore(store).boxBorderMode
+  ? 'border-mode'
+  : 'shadow-mode'
 await router.push('/tms/mainline-screen')
 await router.isReady()
 app.mount('#mainline-screen-visual')
