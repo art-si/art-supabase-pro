@@ -52,16 +52,9 @@ export class MenuProcessor {
    */
   private async processFrontendMenu(): Promise<AppRouteRecord[]> {
     const userStore = useUserStore()
-    const roles = userStore.info?.userRoles
-
-    let menuList = [...asyncRoutes]
-
-    // 根据角色过滤菜单
-    if (roles && roles.length > 0) {
-      menuList = this.filterMenuByRoles(menuList, roles)
-    }
-
-    return this.filterEmptyMenus(menuList)
+    const roles = userStore.info?.userRoles ?? []
+    if (!roles.length) return []
+    return this.filterEmptyMenus(this.filterMenuByRoles(asyncRoutes, roles))
   }
 
   /**
@@ -160,12 +153,5 @@ export class MenuProcessor {
         // 其他情况过滤掉
         return false
       })
-  }
-
-  /**
-   * 验证菜单列表是否有效
-   */
-  validateMenuList(menuList: AppRouteRecord[]): boolean {
-    return Array.isArray(menuList) && menuList.length > 0
   }
 }

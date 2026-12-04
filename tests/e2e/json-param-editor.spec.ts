@@ -18,7 +18,7 @@ test.describe('系统参数编辑器按需加载', () => {
       route.fulfill({ json: { enabled: false, profiles: [] } })
     )
     await page.route('**/rest/v1/rpc/get_note_cloud_settings', (route) =>
-      route.fulfill({ json: { scope: 'closed', target_ids: [], updated_at: null } })
+      route.fulfill({ json: { scope: 'closed', tenant_ids: [], user_ids: [], updated_at: null } })
     )
     const path = '/system/system-param'
     await mockApplicationMenus(page, {

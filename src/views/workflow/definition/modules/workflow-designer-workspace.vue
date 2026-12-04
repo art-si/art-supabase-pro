@@ -140,6 +140,7 @@
               :span="12"
               :gutter="22"
               label-position="top"
+              tenant-scope-mode="manual"
             />
           </ArtSectionCard>
 

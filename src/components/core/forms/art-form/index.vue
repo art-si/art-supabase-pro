@@ -1168,8 +1168,7 @@
 
   const loadImmediateOptions = () => {
     props.items.forEach((item) => {
-      if (item.type === tabType || isFormItemHidden(item)) return
-      if (isTenantScopeItem(item)) return
+      if (!isRenderedField(item)) return
       if (item.api && item.immediate !== false) {
         const signature = getOptionsRequestSignature(item)
         if (asyncRequestSignatureMap.value[item.key] === signature) return
@@ -1182,7 +1181,7 @@
 
   const reloadOptions = async (key?: string) => {
     const targetItems = (key ? props.items.filter((item) => item.key === key) : props.items).filter(
-      (item) => item.type !== tabType && !isTenantScopeItem(item) && !isFormItemHidden(item)
+      isRenderedField
     )
     const results = await Promise.all(targetItems.filter((item) => item.api).map(fetchOptions))
     return key ? results[0] : results
@@ -2028,7 +2027,7 @@
     () =>
       props.items.map((item) => ({
         key: item.key,
-        hidden: isFormItemHidden(item),
+        hidden: !isRenderedField(item),
         hasApi: !!item.api,
         immediate: item.immediate,
         params: cloneModelValue(item.params)

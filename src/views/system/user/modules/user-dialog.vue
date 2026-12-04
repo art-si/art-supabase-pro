@@ -214,9 +214,10 @@
       props: {
         placeholder: '请选择所属租户',
         filterable: true,
-        disabled: isProtectedSuperUser.value,
+        disabled: isEdit.value,
         onChange: handleTenantChange
-      }
+      },
+      description: isEdit.value ? undefined : '默认归属平台租户，可改选要新增用户的租户。'
     },
     {
       label: '花名册员工',

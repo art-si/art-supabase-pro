@@ -322,8 +322,7 @@
       ? {
           closed: '仅本机存储',
           all: '云端 · 全部用户',
-          tenants: `云端 · ${storageConfig.value.targetIds.length} 个指定租户`,
-          users: `云端 · ${storageConfig.value.targetIds.length} 位指定人员`
+          selected: `云端 · ${storageConfig.value.tenantIds.length} 个指定租户 · ${storageConfig.value.userIds.length} 位指定人员`
         }[storageConfig.value.scope]
       : '暂未读取授权范围',
     enabled: true,

@@ -12,7 +12,7 @@ const presets = [
 ] as const
 
 async function prepareUserManagement(page: Page) {
-  await prepareIsolatedSession(page)
+  const tenant = await prepareIsolatedSession(page)
   await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
     route.fulfill({ json: [{ code: 'platform', name: '业务工作台', baseUrl: '/' }] })
   )
@@ -84,7 +84,53 @@ async function prepareUserManagement(page: Page) {
       ]
     })
   })
+  return tenant
 }
+
+test('全部租户下新增用户显示租户名称并按所选租户加载组织', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const homeTenant = await prepareUserManagement(page)
+  const otherTenant = {
+    id: '00000000-0000-4000-8000-000000000009',
+    tenant_code: 'other',
+    tenant_name: '协作租户'
+  }
+  await page.route('**/rest/v1/sys_tenant?*', (route) =>
+    route.fulfill({ json: [homeTenant, otherTenant] })
+  )
+  await page.route('**/rest/v1/mdm_organization?*', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    return route.fulfill({
+      json:
+        query.get('tenant_id') === `eq.${otherTenant.id}`
+          ? [
+              {
+                id: 'other-organization',
+                tenant_id: otherTenant.id,
+                organization_name: '协作业务部',
+                organization_code: 'OPS',
+                status: '1'
+              }
+            ]
+          : []
+    })
+  })
+
+  await page.goto('#/system/user', { waitUntil: 'commit' })
+  await page
+    .getByRole('button', { name: '新增用户', exact: true })
+    .first()
+    .click({ timeout: 90_000 })
+  const dialog = page.getByRole('dialog', { name: '新增用户', exact: true })
+  await expect(dialog.getByText('测试租户（test）', { exact: true })).toBeVisible()
+  await dialog.getByRole('combobox', { name: '所属租户' }).click()
+  await page.getByRole('option', { name: '协作租户（other）' }).click()
+  await expect(dialog.getByText('协作租户（other）', { exact: true })).toBeVisible()
+  await dialog.getByRole('combobox', { name: '所属组织' }).click()
+  await expect(page.getByText('协作业务部（OPS）', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await dialog.screenshot({ path: info.outputPath('new-user-tenant.png'), animations: 'disabled' })
+})
 
 test('三套工作台预设在窄屏可选，宽屏恢复各自的业务导航', async ({ page }, info) => {
   test.setTimeout(240_000)

@@ -297,6 +297,12 @@ async function handleRouteGuard(
   if (rootRedirect) {
     return rootRedirect
   }
+  if (to.name === 'NoBusinessMenus') {
+    const { homePath } = useCommon()
+    if (homePath.value && homePath.value !== RoutesAlias.NoBusinessMenus) {
+      return { path: homePath.value, replace: true }
+    }
+  }
 
   // 5. 处理已匹配的路由
   if (to.matched.length > 0) {
@@ -316,7 +322,11 @@ function getLoginRedirect(
   userStore: ReturnType<typeof useUserStore>
 ): RouteLocationRaw | undefined {
   // 已登录或访问登录页或静态路由，直接放行
-  if (userStore.isLogin || to.path === RoutesAlias.Login || isStaticRoute(to.path)) {
+  if (
+    userStore.isLogin ||
+    to.path === RoutesAlias.Login ||
+    (to.name !== 'NoBusinessMenus' && isStaticRoute(to.path))
+  ) {
     return undefined
   }
 
@@ -406,11 +416,6 @@ async function handleDynamicRoutes(
       loadHostedApplications?.()
     ])
 
-    // 3. 验证菜单数据
-    if (!menuProcessor.validateMenuList(menuList)) {
-      throw new RouteInitializationAccessError('当前账号未分配可访问的业务菜单')
-    }
-
     // 4. 页面表加载完成后创建注册器，让 ComponentLoader 获取完整的子仓映射。
     routeRegistry ??= new RouteRegistry(router)
     routeRegistry.register(menuList)
@@ -418,6 +423,7 @@ async function handleDynamicRoutes(
     // 5. 装配路由
     const menuStore = useMenuStore()
     menuStore.setMenuList(treeUtils.sortTreeByField(menuList, 'sort') as AppRouteRecord[])
+    if (!menuList.length) menuStore.setHomePath(RoutesAlias.NoBusinessMenus)
     menuStore.addRemoveRouteFns(routeRegistry?.getRemoveRouteFns() || [])
 
     // 6. 保存 iframe 路由

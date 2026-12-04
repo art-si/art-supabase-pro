@@ -1,6 +1,27 @@
 import { expect, test, type Page } from '@playwright/test'
 import { firstPartyOAuthClients } from '../../src/config/first-party-oauth'
 import { WEBSITE_CONFIG_DEFAULTS } from '../../src/config/website-config-defaults'
+import { prepareIsolatedSession } from './support/isolated-session'
+import { mockApplicationMenus } from './support/menu-rpc'
+
+test('已登录且无菜单权限的账号可进入空工作台', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await prepareIsolatedSession(page, { platformSuper: false })
+  await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
+    route.fulfill({ json: [{ code: 'platform', name: '业务工作台', baseUrl: '/' }] })
+  )
+  await mockApplicationMenus(page, { platform: [] })
+
+  await page.goto('#/system/user', { waitUntil: 'commit' })
+  await expect(page).toHaveURL(/#\/auth\/no-business-menus$/, { timeout: 90_000 })
+  await expect(page.getByText('暂无可访问的业务菜单', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('你已登录。如需使用业务功能，请联系管理员开通相应权限。')
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: '新增用户', exact: true })).toHaveCount(0)
+  await expectNoHorizontalOverflow(page)
+  await page.screenshot({ path: info.outputPath('signed-in-without-menus.png') })
+})
 
 for (const existingSession of [false, true]) {
   test(`BFF SSO ${existingSession ? '已有会话' : '密码登录'}返回本地回调并跳过 pro 工作台`, async ({

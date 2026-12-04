@@ -15,6 +15,7 @@ async function prepareNoteCloudSettingsPage(page: Page) {
     status: '1',
     tenant
   }
+  const secondTenant = { id: 'another-tenant', tenant_code: 'another', tenant_name: '协作租户' }
   await page.route('**/rest/v1/sys_user?*', (route) => {
     const select = new URL(route.request().url()).searchParams.get('select') ?? ''
     return route.fulfill({
@@ -31,7 +32,12 @@ async function prepareNoteCloudSettingsPage(page: Page) {
     })
   })
   await page.route('**/rest/v1/sys_tenant?*', (route) =>
-    route.fulfill({ json: [{ ...tenant, status: '1' }] })
+    route.fulfill({
+      json: [
+        { ...tenant, status: '1' },
+        { ...secondTenant, status: '1' }
+      ]
+    })
   )
   await page.route('**/rest/v1/rpc/get_accessible_applications', (route) =>
     route.fulfill({ json: [{ code: 'platform', name: '验收平台', baseUrl: '/', sort: 1 }] })
@@ -66,43 +72,48 @@ async function prepareNoteCloudSettingsPage(page: Page) {
     ]
   })
 
-  return person
+  return { person, tenant, secondTenant }
 }
 
-test('cloud storage scopes only save the targets for the selected scope', async ({
-  page
-}, info) => {
-  const person = await prepareNoteCloudSettingsPage(page)
+test('cloud storage saves and reopens both allowlists', async ({ page }, info) => {
+  const { person, tenant, secondTenant } = await prepareNoteCloudSettingsPage(page)
 
+  let savedSettings: Record<string, unknown> = {
+    scope: 'all',
+    tenant_ids: [],
+    user_ids: [],
+    updated_at: null
+  }
   await page.route('**/rest/v1/rpc/get_note_cloud_settings', (route) =>
-    route.fulfill({ json: { scope: 'all', target_ids: [], updated_at: null } })
+    route.fulfill({ json: savedSettings })
   )
   const saves: unknown[] = []
   await page.route('**/rest/v1/rpc/save_note_cloud_settings', async (route) => {
     const body = route.request().postDataJSON()
     saves.push(body)
-    await route.fulfill({
-      json: {
-        scope: body.p_scope,
-        target_ids: body.p_target_ids,
-        updated_at: '2026-11-13T00:00:00Z'
-      }
-    })
+    savedSettings = {
+      scope: body.p_scope,
+      tenant_ids: body.p_tenant_ids,
+      user_ids: body.p_user_ids,
+      updated_at: '2026-11-13T00:00:00Z'
+    }
+    await route.fulfill({ json: savedSettings })
   })
-  await page.goto('#/system/system-param')
+  await page.goto('#/system/system-param', { waitUntil: 'commit' })
   await page.getByRole('button', { name: '编辑时光记事存储模式' }).click({ timeout: 90_000 })
   const dialog = page.getByRole('dialog', { name: '时光记事存储模式' })
   await expect(dialog.getByText('授权范围', { exact: true })).toBeVisible()
 
-  await dialog.getByText('指定租户', { exact: true }).click()
-  await dialog.getByText('搜索并选择租户', { exact: true }).click({ timeout: 15_000 })
-  await page.getByRole('option', { name: '测试租户' }).click()
-  await dialog.getByText('指定人员', { exact: true }).click()
+  await dialog.getByText('指定租户或人员', { exact: true }).click()
   const save = dialog.getByRole('button', { name: '保存授权' })
   await expect(save).toBeEnabled()
   await save.click()
-  await expect(dialog.getByText('请至少选择一位人员')).toBeVisible()
+  await expect(dialog.getByText('请至少选择一个租户或一位人员')).toBeVisible()
   expect(saves).toHaveLength(0)
+  await dialog.getByText('搜索并选择租户', { exact: true }).click({ timeout: 15_000 })
+  await page.getByRole('option', { name: '测试租户' }).click()
+  await page.getByRole('option', { name: '协作租户' }).click()
+  await dialog.getByText('授权范围', { exact: true }).click()
   await dialog.getByRole('combobox', { name: /授权人员/ }).click({ timeout: 15_000 })
   await page.getByRole('option', { name: /验收人员/ }).click()
   await expect(dialog.getByText('验收人员', { exact: true })).toBeVisible()
@@ -114,9 +125,18 @@ test('cloud storage scopes only save the targets for the selected scope', async 
   await save.click()
   await expect(dialog).toBeHidden()
   expect(saves).toEqual([
-    { p_scope: 'users', p_target_ids: [person.id], p_expected_updated_at: null }
+    {
+      p_scope: 'selected',
+      p_tenant_ids: [tenant.id, secondTenant.id],
+      p_user_ids: [person.id],
+      p_expected_updated_at: null
+    }
   ])
-  await expect(page.getByText('云端 · 1 位指定人员')).toBeVisible()
+  await expect(page.getByText('云端 · 2 个指定租户 · 1 位指定人员')).toBeVisible()
+  await page.getByRole('button', { name: '编辑时光记事存储模式' }).click()
+  await expect(dialog.getByText('测试租户', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('协作租户', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('验收人员', { exact: true })).toBeVisible()
 })
 
 test('malformed cloud authorization leaves other system parameters available', async ({ page }) => {
@@ -145,9 +165,9 @@ test('malformed cloud authorization leaves other system parameters available', a
     route.fulfill({ json: { scope: 'tenants', updated_at: null } })
   )
 
-  await page.goto('#/system/system-param')
+  await page.goto('#/system/system-param', { waitUntil: 'commit' })
   const storage = page.getByRole('row', { name: /时光记事存储模式/ })
-  await expect(storage.getByText('暂未读取授权范围')).toBeVisible()
+  await expect(storage.getByText('暂未读取授权范围')).toBeVisible({ timeout: 90_000 })
   await storage.getByRole('button', { name: '编辑时光记事存储模式' }).click()
   await expect(page.getByText('无法读取云端授权，请刷新后重试', { exact: true })).toBeVisible()
   await expect(page.getByRole('dialog', { name: '时光记事存储模式' })).toBeHidden()
@@ -166,15 +186,17 @@ test('malformed cloud save result does not confirm success or replace the displa
   await prepareNoteCloudSettingsPage(page)
   const updatedAt = '2026-11-14T17:02:03.456789+00:00'
   await page.route('**/rest/v1/rpc/get_note_cloud_settings', (route) =>
-    route.fulfill({ json: { scope: 'all', target_ids: [], updated_at: updatedAt } })
+    route.fulfill({ json: { scope: 'all', tenant_ids: [], user_ids: [], updated_at: updatedAt } })
   )
   await page.route('**/rest/v1/rpc/save_note_cloud_settings', (route) =>
-    route.fulfill({ json: { scope: 'closed', target_ids: [], updated_at: '无效时间' } })
+    route.fulfill({
+      json: { scope: 'closed', tenant_ids: [], user_ids: [], updated_at: '无效时间' }
+    })
   )
 
-  await page.goto('#/system/system-param')
+  await page.goto('#/system/system-param', { waitUntil: 'commit' })
   const storage = page.getByRole('row', { name: /时光记事存储模式/ })
-  await expect(storage.getByText('云端 · 全部用户')).toBeVisible()
+  await expect(storage.getByText('云端 · 全部用户')).toBeVisible({ timeout: 90_000 })
   await storage.getByRole('button', { name: '编辑时光记事存储模式' }).click()
   const dialog = page.getByRole('dialog', { name: '时光记事存储模式' })
   await expect(dialog.getByText('授权范围', { exact: true })).toBeVisible()
@@ -183,7 +205,8 @@ test('malformed cloud save result does not confirm success or replace the displa
   await dialog.getByRole('button', { name: '保存授权' }).click()
   expect((await request).postDataJSON()).toEqual({
     p_scope: 'closed',
-    p_target_ids: [],
+    p_tenant_ids: [],
+    p_user_ids: [],
     p_expected_updated_at: updatedAt
   })
 

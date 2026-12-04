@@ -65,7 +65,7 @@
 
   interface ArtFormExpose {
     validate: () => Promise<boolean | void>
-    clearValidate: () => void
+    clearValidate: (props?: string | string[]) => void
   }
 
   const emit = defineEmits<{ success: [config: NoteCloudSettings] }>()
@@ -110,34 +110,37 @@
         optionType: 'button',
         options: [
           { label: '全部用户', value: 'all' },
-          { label: '指定租户', value: 'tenants' },
-          { label: '指定人员', value: 'users' }
+          { label: '指定租户或人员', value: 'selected' }
         ]
       },
-      description: '授权只决定能否使用云端，用户仍只能访问自己的笔记。'
+      description:
+        activeScope.value === 'selected'
+          ? '可同时选择租户和人员。满足任一条件的启用账号登录后即可使用云端。'
+          : '启用的账号登录后可使用云端，用户只能访问自己的笔记。'
     },
     {
       label: '授权租户',
       key: 'tenantIds',
       type: 'select',
-      hidden: activeScope.value !== 'tenants',
+      hidden: activeScope.value !== 'selected',
       props: {
         multiple: true,
         filterable: true,
         collapseTags: true,
         collapseTagsTooltip: true,
+        maxCollapseTags: 3,
         options: tenantOptions.value,
         loading: optionsLoading.value,
         disabled: Boolean(optionsError.value),
         placeholder: '搜索并选择租户'
       },
-      description: '所选租户下启用的账号可使用云端。'
+      description: '可选择多个租户，所选租户下启用的账号均可使用云端。'
     },
     {
       label: '授权人员',
       key: 'userIds',
       type: 'userSelect',
-      hidden: activeScope.value !== 'users',
+      hidden: activeScope.value !== 'selected',
       options: userOptions.value,
       props: {
         multiple: true,
@@ -146,77 +149,72 @@
         disabled: Boolean(optionsError.value),
         placeholder: '按姓名、账号、邮箱或租户搜索'
       },
-      description: '只向选中的登录账号开放云端。'
+      description: '可单独授权其他租户的账号。'
     }
   ])
-  const rules = computed<FormRules<StorageModeForm>>(() => ({
-    ...(activeScope.value === 'tenants'
-      ? {
-          tenantIds: [
-            {
-              type: 'array',
-              required: true,
-              min: 1,
-              message: '请至少选择一个租户',
-              trigger: 'change'
-            }
-          ]
-        }
-      : activeScope.value === 'users'
-        ? {
-            userIds: [
-              {
-                type: 'array',
-                required: true,
-                min: 1,
-                message: '请至少选择一位人员',
-                trigger: 'change'
-              }
-            ]
+  const rules: FormRules<StorageModeForm> = {
+    userIds: [
+      {
+        validator: (_, _value, callback) => {
+          if (
+            activeScope.value === 'selected' &&
+            !form.value.tenantIds.length &&
+            !form.value.userIds.length
+          ) {
+            callback(new Error('请至少选择一个租户或一位人员'))
+            return
           }
-        : {})
-  }))
+          callback()
+        },
+        trigger: 'change'
+      }
+    ]
+  }
+
+  watch(
+    () => form.value.tenantIds.length,
+    (count) => {
+      if (count) formRef.value?.clearValidate('userIds')
+    }
+  )
 
   async function loadOptions(): Promise<void> {
     const version = ++loadVersion
-    const scope = activeScope.value
     optionsError.value = ''
-    optionsLoading.value = scope === 'tenants' || scope === 'users'
+    optionsLoading.value = activeScope.value === 'selected'
     if (!optionsLoading.value) return
     try {
-      if (scope === 'tenants') {
-        const result = await fetchEnabledTenantList({ showErrorMessage: false })
-        if (result.error) throw result.error
-        if (version !== loadVersion) return
-        tenantOptions.value = (result.data ?? []).flatMap((tenant) =>
-          tenant.id ? [{ value: tenant.id, label: tenant.tenantName }] : []
-        )
-        for (const id of form.value.tenantIds) {
-          if (!tenantOptions.value.some((option) => option.value === id))
-            tenantOptions.value.push({ value: id, label: '已停用或不存在的租户' })
-        }
-      } else {
-        const users = await fetchNoteCloudUsers(form.value.userIds)
-        if (version !== loadVersion) return
-        userOptions.value = users.map((user) => ({
-          value: user.id,
-          label: user.nickName || user.userName || user.userEmail || '未命名账号',
-          userName: user.userName,
-          nickName: user.nickName,
-          userEmail: user.userEmail,
-          avatar: user.avatar,
-          secondaryText: [
-            user.userEmail || user.userName,
-            user.tenant?.tenantName,
-            user.status !== '1' || user.deletedAt ? '账号已停用' : ''
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        }))
-        for (const id of form.value.userIds) {
-          if (!userOptions.value.some((option) => option.value === id))
-            userOptions.value.push({ value: id, label: '已移除的账号' })
-        }
+      const [tenants, users] = await Promise.all([
+        fetchEnabledTenantList({ showErrorMessage: false }),
+        fetchNoteCloudUsers(form.value.userIds)
+      ])
+      if (version !== loadVersion) return
+      if (tenants.error) throw tenants.error
+      tenantOptions.value = (tenants.data ?? []).flatMap((tenant) =>
+        tenant.id ? [{ value: tenant.id, label: tenant.tenantName }] : []
+      )
+      for (const id of form.value.tenantIds) {
+        if (!tenantOptions.value.some((option) => option.value === id))
+          tenantOptions.value.push({ value: id, label: '已停用或不存在的租户' })
+      }
+      userOptions.value = users.map((user) => ({
+        value: user.id,
+        label: user.nickName || user.userName || user.userEmail || '未命名账号',
+        userName: user.userName,
+        nickName: user.nickName,
+        userEmail: user.userEmail,
+        avatar: user.avatar,
+        secondaryText: [
+          user.userEmail || user.userName,
+          user.tenant?.tenantName,
+          user.status !== '1' || user.deletedAt ? '账号已停用' : ''
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      }))
+      for (const id of form.value.userIds) {
+        if (!userOptions.value.some((option) => option.value === id))
+          userOptions.value.push({ value: id, label: '已移除的账号' })
       }
     } catch (error) {
       if (version === loadVersion)
@@ -240,8 +238,8 @@
     try {
       const next = await saveNoteCloudSettings({
         scope,
-        targetIds:
-          scope === 'tenants' ? form.value.tenantIds : scope === 'users' ? form.value.userIds : [],
+        tenantIds: scope === 'selected' ? form.value.tenantIds : [],
+        userIds: scope === 'selected' ? form.value.userIds : [],
         updatedAt: config.updatedAt
       })
       emit('success', next)
@@ -267,8 +265,8 @@
           form.value = {
             mode: value.scope === 'closed' ? 'local-only' : 'local-and-cloud',
             scope: value.scope === 'closed' ? 'all' : value.scope,
-            tenantIds: value.scope === 'tenants' ? value.targetIds : [],
-            userIds: value.scope === 'users' ? value.targetIds : []
+            tenantIds: value.tenantIds,
+            userIds: value.userIds
           }
           await loadOptions()
           current.value = value

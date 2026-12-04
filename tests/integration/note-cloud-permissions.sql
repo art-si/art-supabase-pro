@@ -7,7 +7,9 @@ declare
   ordinary_profile uuid;
   ordinary_tenant uuid;
   other_tenant uuid;
+  extra_tenant uuid;
   other_user uuid;
+  other_profile uuid;
   old_count integer;
   selected_count integer;
   affected integer;
@@ -32,8 +34,12 @@ begin
     from public.sys_user u join public.sys_tenant t on t.id=u.tenant_id and t.status='1'
     where u.status='1' and u.deleted_at is null and u.auth_user_id is not null and u.auth_user_id<>admin
       and u.tenant_id<>app_private.platform_tenant_id() limit 1;
-  select t.id into strict other_tenant from public.sys_tenant t where t.status='1' and t.id<>ordinary_tenant limit 1;
-  select auth_user_id into other_user from public.sys_user where auth_user_id is not null and auth_user_id<>ordinary and id<>ordinary_profile limit 1;
+  select u.auth_user_id,u.id,u.tenant_id into strict other_user,other_profile,other_tenant
+    from public.sys_user u join public.sys_tenant t on t.id=u.tenant_id and t.status='1'
+    where u.status='1' and u.deleted_at is null and u.auth_user_id is not null
+      and u.tenant_id<>ordinary_tenant limit 1;
+  select t.id into strict extra_tenant from public.sys_tenant t
+    where t.status='1' and t.id not in (ordinary_tenant,other_tenant) limit 1;
   select count(*) into old_count from public.notes;
   select count(*) into selected_count from public.notes n
   where exists(select 1 from public.sys_user u where u.auth_user_id=n.user_id
@@ -45,6 +51,7 @@ begin
   if public.get_note_cloud_access() not in ('login','closed') then raise exception 'anonymous leaked eligibility'; end if;
   if has_function_privilege('public.get_note_cloud_settings()','EXECUTE') then raise exception 'anon can read settings'; end if;
   if has_function_privilege('public.save_note_cloud_settings(text,uuid[],timestamptz)','EXECUTE') then raise exception 'anon can write settings'; end if;
+  if has_function_privilege('public.save_note_cloud_settings(text,uuid[],uuid[],timestamptz)','EXECUTE') then raise exception 'anon can write combined settings'; end if;
   if has_function_privilege('public.list_platform_note_authors()','EXECUTE')
     or has_function_privilege('public.save_platform_note(uuid,text,text[],text[],timestamptz)','EXECUTE')
     or has_function_privilege('public.delete_platform_notes(uuid[])','EXECUTE') then
@@ -60,7 +67,7 @@ begin
     raise exception 'platform selected tenant read escaped its scope';
   end if;
   begin
-    perform public.save_note_cloud_settings('closed','{}',initial_stamp);
+    perform public.save_note_cloud_settings('closed','{}','{}',initial_stamp);
     raise exception 'selected tenant can overwrite the global policy';
   exception when insufficient_privilege then null; end;
   perform set_config('request.headers','{}',true);
@@ -80,7 +87,7 @@ begin
     raise exception 'ordinary user can read allowlist';
   exception when insufficient_privilege then null; end;
   begin
-    perform public.save_note_cloud_settings('all','{}',stamp);
+    perform public.save_note_cloud_settings('all','{}','{}',stamp);
     raise exception 'ordinary user can change allowlist';
   exception when insufficient_privilege then null; end;
   begin
@@ -123,13 +130,37 @@ begin
   if affected <> 1 then raise exception 'assigned owner cannot update note'; end if;
   perform set_config('request.jwt.claims',json_build_object('sub',other_user,'role','authenticated')::text,true);
   if public.get_note_cloud_access() <> 'denied' then raise exception 'unassigned user granted access'; end if;
+
+  perform set_config('request.jwt.claims',json_build_object('sub',admin,'role','authenticated')::text,true);
+  begin
+    perform public.save_note_cloud_settings('selected','{}','{}',stamp);
+    raise exception 'empty combined allowlist accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.save_note_cloud_settings('selected',array[ordinary_tenant],array[gen_random_uuid()],stamp);
+    raise exception 'unknown person accepted into combined allowlist';
+  exception when invalid_parameter_value then null; end;
+  select (public.save_note_cloud_settings('selected',array[ordinary_tenant,extra_tenant],array[other_profile],stamp)->>'updated_at')::timestamptz into stamp;
+  if jsonb_array_length(public.get_note_cloud_settings()->'tenant_ids') <> 2
+    or not (public.get_note_cloud_settings()->'tenant_ids' @> to_jsonb(array[ordinary_tenant,extra_tenant]))
+    or public.get_note_cloud_settings()->'user_ids' <> to_jsonb(array[other_profile])
+    or public.get_note_cloud_settings()->>'scope' <> 'selected' then
+    raise exception 'combined allowlist did not round trip';
+  end if;
+  begin
+    perform public.save_note_cloud_settings('users',array[other_profile],stamp);
+    raise exception 'legacy editor overwrote combined allowlist';
+  exception when invalid_parameter_value then null; end;
+  perform set_config('request.jwt.claims',json_build_object('sub',other_user,'role','authenticated')::text,true);
+  if public.get_note_cloud_access() <> 'allowed' then raise exception 'only-person grant denied'; end if;
   perform set_config('request.jwt.claims',json_build_object('sub',ordinary,'role','authenticated')::text,true);
+  if public.get_note_cloud_access() <> 'allowed' then raise exception 'only-tenant grant denied'; end if;
   delete from public.notes where id=test_note;
   get diagnostics affected = row_count;
   if affected <> 1 then raise exception 'assigned owner cannot delete note'; end if;
 
   perform set_config('request.jwt.claims',json_build_object('sub',admin,'role','authenticated')::text,true);
-  select (public.save_note_cloud_settings('closed','{}',stamp)->>'updated_at')::timestamptz into stamp;
+  select (public.save_note_cloud_settings('closed','{}','{}',stamp)->>'updated_at')::timestamptz into stamp;
   perform set_config('request.jwt.claims',json_build_object('sub',ordinary,'role','authenticated')::text,true);
   if exists (select 1 from storage.objects where bucket_id='note-images') then raise exception 'revoked user still reads images'; end if;
   perform set_config('request.jwt.claims',json_build_object('sub',admin,'role','authenticated')::text,true);

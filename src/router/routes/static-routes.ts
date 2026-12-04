@@ -1,4 +1,5 @@
 import { AppRouteRecordRaw } from '@/utils/router'
+import { RoutesAlias } from '../routes-alias'
 
 /**
  * 静态路由配置（不需要权限就能访问的路由）
@@ -8,7 +9,7 @@ import { AppRouteRecordRaw } from '@/utils/router'
  *
  * 注意事项：
  * 1、path、name 不要和动态路由冲突，否则会导致路由冲突无法访问
- * 2、静态路由不管是否登录都可以访问
+ * 2、需要登录的静态路由由全局守卫验证登录态
  */
 export const staticRoutes: AppRouteRecordRaw[] =
   import.meta.env.VITE_AUTH_SESSION_MODE === 'server'
@@ -50,6 +51,18 @@ export const staticRoutes: AppRouteRecordRaw[] =
           name: 'ResetPassword',
           component: () => import('@views/auth/reset-password/index.vue'),
           meta: { title: 'menus.resetPassword.title', isHideTab: true }
+        },
+        {
+          path: RoutesAlias.NoBusinessMenus,
+          component: () => import('@views/index/index.vue'),
+          children: [
+            {
+              path: '',
+              name: 'NoBusinessMenus',
+              component: () => import('@views/auth/no-business-menus/index.vue'),
+              meta: { title: '工作台', isHideTab: true }
+            }
+          ]
         },
         {
           path: '/file-preview',

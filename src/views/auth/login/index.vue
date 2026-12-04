@@ -413,10 +413,6 @@
     }
 
     const menuList = await menuProcessor.getMenuList()
-    if (!menuProcessor.validateMenuList(menuList)) {
-      return '/'
-    }
-
     return getFirstMenuPath(menuList) || '/'
   }
 

@@ -1,7 +1,14 @@
 <template>
   <ArtDialog ref="dialogRef" :loading="loading">
     <ArtAsyncState :error="loadError" @retry="loadWorkspace">
-      <ArtForm ref="formRef" v-model="form" :items="items" :rules="rules" :span="12" />
+      <ArtForm
+        ref="formRef"
+        v-model="form"
+        :items="items"
+        :rules="rules"
+        :span="12"
+        tenant-scope-mode="manual"
+      />
     </ArtAsyncState>
   </ArtDialog>
 </template>

@@ -3,11 +3,12 @@ import { isObjectRecord } from '@/utils/record'
 import { fetchAllRangePages } from '@/utils/supabase/pagination'
 import { isValidDateTimeValue } from '@/utils/time'
 
-export type NoteCloudScope = 'closed' | 'all' | 'tenants' | 'users'
+export type NoteCloudScope = 'closed' | 'all' | 'selected'
 
 export interface NoteCloudSettings {
   scope: NoteCloudScope
-  targetIds: string[]
+  tenantIds: string[]
+  userIds: string[]
   updatedAt: string | null
 }
 
@@ -24,16 +25,36 @@ interface NoteCloudUser {
 
 const { supabase, responseHandle } = useSupabase()
 
-function isNoteCloudSettings(value: unknown): value is NoteCloudSettings {
-  if (!isObjectRecord(value)) return false
-  const { scope, targetIds, updatedAt } = value
-  return (
-    (scope === 'closed' || scope === 'all' || scope === 'tenants' || scope === 'users') &&
-    Array.isArray(targetIds) &&
-    targetIds.every((id: unknown) => typeof id === 'string') &&
-    (updatedAt === null ||
-      (typeof updatedAt === 'string' && isValidDateTimeValue(updatedAt, false)))
+function parseNoteCloudSettings(value: unknown): NoteCloudSettings | undefined {
+  if (!isObjectRecord(value)) return
+  const { scope, tenantIds, userIds, updatedAt } = value
+  if (
+    scope !== 'closed' &&
+    scope !== 'all' &&
+    scope !== 'selected' &&
+    scope !== 'tenants' &&
+    scope !== 'users'
   )
+    return
+  if (
+    !Array.isArray(tenantIds) ||
+    !tenantIds.every((id: unknown) => typeof id === 'string') ||
+    !Array.isArray(userIds) ||
+    !userIds.every((id: unknown) => typeof id === 'string')
+  )
+    return
+  if (
+    updatedAt !== null &&
+    (typeof updatedAt !== 'string' || !isValidDateTimeValue(updatedAt, false))
+  )
+    return
+
+  return {
+    scope: scope === 'tenants' || scope === 'users' ? 'selected' : scope,
+    tenantIds,
+    userIds,
+    updatedAt
+  }
 }
 
 export async function fetchNoteCloudSettings(): Promise<NoteCloudSettings> {
@@ -41,8 +62,9 @@ export async function fetchNoteCloudSettings(): Promise<NoteCloudSettings> {
     breakReturn: true,
     showErrorMessage: false
   })
-  if (!isNoteCloudSettings(data)) throw new Error('无法读取云端授权，请刷新后重试')
-  return data
+  const settings = parseNoteCloudSettings(data)
+  if (!settings) throw new Error('无法读取云端授权，请刷新后重试')
+  return settings
 }
 
 export async function saveNoteCloudSettings(
@@ -52,13 +74,15 @@ export async function saveNoteCloudSettings(
     () =>
       supabase.rpc('save_note_cloud_settings', {
         p_scope: settings.scope,
-        p_target_ids: settings.targetIds,
+        p_tenant_ids: settings.tenantIds,
+        p_user_ids: settings.userIds,
         p_expected_updated_at: settings.updatedAt
       }),
     { breakReturn: true, showErrorMessage: false }
   )
-  if (!isNoteCloudSettings(data)) throw new Error('无法确认云端授权已保存，请刷新后核对')
-  return data
+  const saved = parseNoteCloudSettings(data)
+  if (!saved) throw new Error('无法确认云端授权已保存，请刷新后核对')
+  return saved
 }
 
 export async function fetchNoteCloudUsers(selectedIds: string[]): Promise<NoteCloudUser[]> {

@@ -44,7 +44,7 @@ Deno.serve(async (request: Request) => {
 
     let userQuery = admin
       .from('sys_user')
-      .select('user_email,status,deleted_at,tenant_id,user_roles')
+      .select('status,deleted_at,tenant_id')
     userQuery = email ? userQuery.eq('user_email', email) : userQuery.eq('auth_user_id', authUserId)
     const { data: user, error: userError } = await userQuery.maybeSingle()
 
@@ -74,25 +74,11 @@ Deno.serve(async (request: Request) => {
       return json({ allowed: false, code: 'user_banned', error: '账号已被停用，请联系管理员' }, 403)
     }
 
-    const roleCodes = Array.isArray(user.user_roles)
-      ? user.user_roles.filter((role): role is string => typeof role === 'string' && role.length > 0)
-      : []
-    const [tenantResult, rolesResult] = await Promise.all([
-      admin
-        .from('sys_tenant')
-        .select('status,service_start_date,service_end_date')
-        .eq('id', user.tenant_id)
-        .maybeSingle(),
-      roleCodes.length
-        ? admin
-            .from('sys_role')
-            .select('role_code,enabled')
-            .eq('tenant_id', user.tenant_id)
-            .eq('enabled', true)
-            .in('role_code', roleCodes)
-        : Promise.resolve({ data: [], error: null })
-    ])
-    const { data: tenant, error: tenantError } = tenantResult
+    const { data: tenant, error: tenantError } = await admin
+      .from('sys_tenant')
+      .select('status,service_start_date,service_end_date')
+      .eq('id', user.tenant_id)
+      .maybeSingle()
     if (tenantError) return json({ code: 'access_check_failed', error: '租户准入检查失败' }, 500)
     if (!tenant || tenant.status !== '1') {
       return json({ allowed: false, code: 'tenant_disabled', error: '所属租户已停用' }, 403)
@@ -121,24 +107,6 @@ Deno.serve(async (request: Request) => {
           code: 'tenant_expired',
           error: `租户服务已于 ${tenant.service_end_date} 到期，请联系平台续期`
         },
-        403
-      )
-    }
-
-    if (!roleCodes.length) {
-      return json(
-        { allowed: false, code: 'role_not_assigned', error: '当前账号尚未分配角色，请联系管理员' },
-        403
-      )
-    }
-
-    const { data: roles, error: roleError } = rolesResult
-    if (roleError) return json({ code: 'access_check_failed', error: '角色准入检查失败' }, 500)
-
-    const hasActiveRole = Boolean(roles?.length)
-    if (!hasActiveRole) {
-      return json(
-        { allowed: false, code: 'role_inactive', error: '当前账号没有可用角色，请联系管理员' },
         403
       )
     }

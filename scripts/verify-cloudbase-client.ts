@@ -98,10 +98,7 @@ const edgeResult = (await edgeResponse.json().catch(() => null)) as {
   allowed?: boolean
   code?: string
 } | null
-const edgeAccepted =
-  (edgeResponse.ok && edgeResult?.allowed === true) ||
-  (edgeResponse.status === 403 && edgeResult?.code === 'role_not_assigned')
-if (!edgeAccepted) {
+if (!edgeResponse.ok || edgeResult?.allowed !== true) {
   throw new Error(
     `CloudBase Edge runtime access check failed with HTTP ${edgeResponse.status}: ${JSON.stringify(edgeResult)}`
   )
