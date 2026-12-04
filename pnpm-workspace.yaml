@@ -32,6 +32,5 @@ overrides:
   'exceljs>uuid': 11.1.1
   'minimatch@>=10 <11.0.8': 11.0.10
 patchedDependencies:
-  element-plus@2.14.7: patches/element-plus@2.14.7.patch
   # ExcelJS 4.x only reads embedded images with alphanumeric media filenames.
   write-excel-file@4.1.1: patches/write-excel-file@4.1.1.patch

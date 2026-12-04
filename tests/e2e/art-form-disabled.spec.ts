@@ -6,7 +6,7 @@ test('整个表单禁用优先于字段配置，解除后保留字段只读', as
   await prepareIsolatedSession(page)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/tests/e2e/fixtures/art-form-disabled.html')
+  await page.goto('/tests/e2e/fixtures/art-form-disabled.html', { waitUntil: 'domcontentloaded' })
   const input = page.getByRole('textbox', { name: '普通输入', exact: true })
   const toggle = page.getByRole('switch', { name: '普通开关', exact: true })
   const number = page.getByRole('spinbutton', { name: '普通数字', exact: true })
@@ -32,6 +32,7 @@ test('整个表单禁用优先于字段配置，解除后保留字段只读', as
     reset
   ])
     await expect(control).toBeDisabled()
+  await expect(number).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: '切换表单禁用', exact: true }).click()
   for (const control of [
     input,
@@ -45,6 +46,7 @@ test('整个表单禁用优先于字段配置，解除后保留字段只读', as
     reset
   ])
     await expect(control).toBeEnabled()
+  await expect(number).toHaveAttribute('aria-disabled', 'false')
   await expect(fixed).toBeDisabled()
   await expect(fixedCheckbox).toBeDisabled()
   await input.fill('编辑名称')
@@ -52,6 +54,7 @@ test('整个表单禁用优先于字段配置，解除后保留字段只读', as
   await expect(page.getByLabel('提交次数')).toHaveText('1')
   await page.getByRole('button', { name: '切换表单禁用', exact: true }).click()
   await expect(input).toBeDisabled()
+  await expect(number).toHaveAttribute('aria-disabled', 'true')
   await expect(input).toHaveValue('编辑名称')
   await expect(submit).toBeDisabled()
   await expect(reset).toBeDisabled()

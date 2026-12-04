@@ -9,7 +9,7 @@
         <ElDropdownMenu>
           <ElDropdownItem
             v-for="item in authorizedItems"
-            :key="item.key"
+            :key="`${dropdownItems.inherited.has(item)}:${typeof item.key}:${item.key}`"
             :disabled="item.disabled"
             @click="handleClick(item)"
           >
@@ -85,7 +85,7 @@
   const rowCommands = inject(tableRowCommandsKey, undefined)
   const ownItems = computed(() => (typeof props.list === 'function' ? props.list() : props.list))
   const inheritedItems = computed(() => (row?.value ? (rowCommands?.items(row.value) ?? []) : []))
-  const dropdownList = computed(() => {
+  const dropdownItems = computed(() => {
     const existing = ownItems.value
       .filter((item) => !row?.value || !isRangeAction(item.key, item.label))
       .map((item) => {
@@ -104,12 +104,11 @@
           iconColor: destructive ? 'var(--el-color-danger)' : item.iconColor
         }
       })
-    return [
-      ...existing,
-      ...inheritedItems.value.filter(
-        (item) => !existing.some((candidate) => actionIdentity(candidate) === actionIdentity(item))
-      )
-    ]
+    const ownIdentities = new Set(existing.map(actionIdentity))
+    const inherited = new Set(
+      inheritedItems.value.filter((item) => !ownIdentities.has(actionIdentity(item)))
+    )
+    return { items: [...existing, ...inherited], inherited }
   })
 
   const resolveItemPermission = (item: ButtonMoreItem): string | undefined =>
@@ -122,22 +121,18 @@
 
   const authorizedItems = computed(() => {
     if (isCrossTenantReadOnly.value || (props.auth && !hasAuth(props.auth))) return []
-    return dropdownList.value.filter(isItemAuthorized)
+    return dropdownItems.value.items.filter(isItemAuthorized)
   })
 
-  const emit = defineEmits<{
-    (e: 'click', item: ButtonMoreItem): void
-  }>()
+  const emit = defineEmits<{ click: [item: ButtonMoreItem] }>()
 
   const handleClick = (item: ButtonMoreItem) => {
-    if (item.disabled) return
-    if (
-      row?.value &&
-      inheritedItems.value.some((candidate) => candidate.key === item.key) &&
-      !ownItems.value.some((candidate) => candidate.key === item.key)
-    ) {
-      void rowCommands?.run(item.key, row.value)
-    } else emit('click', item)
+    if (item.disabled || !authorizedItems.value.includes(item)) return
+    if (dropdownItems.value.inherited.has(item)) {
+      if (row?.value) void rowCommands?.run(item.key, row.value)
+      return
+    }
+    emit('click', item)
   }
 </script>
 

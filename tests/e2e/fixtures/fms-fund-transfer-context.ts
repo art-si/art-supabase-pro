@@ -45,6 +45,7 @@ const router = createRouter({
 
 const user = useUserStore(store)
 user.setUserInfo({ userId: 'fund-transfer-context-user', tenantId: tenantA, platformSuper })
+user.setLoginStatus(true)
 const scope = useTenantScopeStore(store)
 scope.tenantOptions = [
   { id: tenantA, tenantCode: 'A', tenantName: '测试租户 A' },

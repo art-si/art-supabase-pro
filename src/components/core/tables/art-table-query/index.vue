@@ -37,7 +37,7 @@
       <template v-for="action in visibleHeaderActions" :key="getHeaderActionKey(action)">
         <span
           v-auth="getHeaderActionPermission(action)"
-          :class="getHeaderActionClass()"
+          class="art-table-query__header-action"
           :inert="iconOnlyRefresh || undefined"
         >
           <slot v-if="action.slot" :name="action.slot" v-bind="getHeaderActionSlotProps(action)" />
@@ -1293,10 +1293,6 @@
     return `selection-${action.key || action.type || 'action'}-${actionIndex}`
   }
 
-  const getHeaderActionClass = () => ({
-    'art-table-query__header-action': true
-  })
-
   const getHeaderActionDefault = (action: ArtTableQueryHeaderAction) => {
     return action.type ? headerActionDefaults[action.type] : undefined
   }
@@ -1328,13 +1324,15 @@
     )
   }
 
+  const isHeaderActionLoading = (action: ArtTableQueryHeaderAction): boolean =>
+    Boolean(action.buttonProps?.loading) ||
+    pendingActionKey.value === getHeaderActionKey(action) ||
+    (action.type === 'import' && importPending.value)
+
   const getHeaderActionButtonProps = (action: ArtTableQueryHeaderAction) => ({
     ...(getHeaderActionDefault(action)?.buttonProps ?? {}),
     ...(action.buttonProps ?? {}),
-    loading:
-      Boolean(action.buttonProps?.loading) ||
-      pendingActionKey.value === getHeaderActionKey(action) ||
-      (action.type === 'import' && importPending.value)
+    loading: isHeaderActionLoading(action)
   })
 
   const getSelectionActionButtonProps = (action: ArtTableQueryHeaderAction) => {
@@ -1353,10 +1351,7 @@
       ...(getHeaderActionDefault(action)?.buttonProps ?? {}),
       ...contextualButtonProps,
       ...(action.buttonProps ?? {}),
-      loading:
-        Boolean(action.buttonProps?.loading) ||
-        pendingActionKey.value === getHeaderActionKey(action) ||
-        (action.type === 'import' && importPending.value)
+      loading: isHeaderActionLoading(action)
     }
   }
 
@@ -1383,9 +1378,10 @@
     const disabled = typeof action.disabled === 'function' ? action.disabled(ctx) : action.disabled
     return (
       !!disabled ||
+      !!action.buttonProps?.disabled ||
       iconOnlyRefresh.value ||
       pendingActionKey.value !== null ||
-      (action.type === 'import' && importPending.value) ||
+      isHeaderActionLoading(action) ||
       (requiresAppliedExportSearch(action, scope) && !managedTable.appliedSearchParams.value) ||
       (isHeaderActionSelectionRequired(action) && ctx.selectedCount === 0)
     )
@@ -1721,6 +1717,7 @@
 
     const defaultExport = action.type === 'export' && !action.onClick
     const keyboardTrigger = getFocusedKeyboardButton(event)
+    const tenantRevision = tenantScopeStore.revision
     pendingActionKey.value = getHeaderActionKey(action)
     try {
       const ctx = createHeaderActionContext(
@@ -1744,6 +1741,10 @@
         } catch {
           return
         }
+      }
+      if (tenantScopeStore.revision !== tenantRevision) {
+        ElMessage.warning('租户范围已变化，请刷新后重试')
+        return
       }
       const permission = getHeaderActionPermission(action)
       if (permission && !hasAuth(permission)) {

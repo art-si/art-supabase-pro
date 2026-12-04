@@ -7,6 +7,7 @@ for (const mode of ['missing', 'zero', 'restricted'] as const) {
   test(`资金调拨编辑金额 ${mode}`, async ({ page }, testInfo) => {
     await prepareIsolatedSession(page)
     const row = {
+      tenantId: '11111111-1111-4111-8111-111111111111',
       id: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
       transferNo: 'TRANSFER-001',
       status: 'draft',
@@ -27,7 +28,9 @@ for (const mode of ['missing', 'zero', 'restricted'] as const) {
       writes++
       return route.fulfill({ json: row })
     })
-    await page.goto('/tests/e2e/fixtures/record-delete-context.html?target=fund-transfer')
+    await page.goto('/tests/e2e/fixtures/fms-fund-transfer-context.html', {
+      waitUntil: 'domcontentloaded'
+    })
     const body = page.locator('.el-table__body-wrapper').first()
     await expect(body).toContainText('TRANSFER-001')
     await expect(page.getByRole('button', { name: /^全部调拨 1(?:\s|$)/ })).toBeVisible()

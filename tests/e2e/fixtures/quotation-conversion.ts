@@ -126,19 +126,23 @@ const app = createApp({
         'button',
         {
           onClick: () => {
-            const selected = new URLSearchParams(location.search).get('scope') === 'selected'
+            const selected = query.get('scope') === 'selected'
+            const platformTenant =
+              query.get('platformTenant') ?? '11111111-1111-4111-8111-111111111111'
+            const selectedTenant =
+              query.get('selectedTenant') ?? '22222222-2222-4222-8222-222222222222'
             useUserStore(store).setUserInfo({
               userId: 'scope-test-user',
-              tenantId: 'platform-tenant',
+              tenantId: platformTenant,
               platformSuper: true
             })
-            useTenantScopeStore(store).selectedTenantId = selected ? 'selected-tenant' : null
+            useTenantScopeStore(store).selectedTenantId = selected ? selectedTenant : null
             void salesDocument.value?.handleOpen({
               kind: 'sales_quotation',
-              effectiveTenantId: selected ? 'selected-tenant' : null,
+              effectiveTenantId: selected ? selectedTenant : null,
               tenantOptions: [
-                { label: '平台租户', value: 'platform-tenant' },
-                { label: '指定租户', value: 'selected-tenant' }
+                { label: '平台租户', value: platformTenant },
+                { label: '指定租户', value: selectedTenant }
               ]
             })
           }
@@ -151,9 +155,9 @@ const app = createApp({
           onClick: () =>
             salesDocument.value?.handleOpen({
               kind: 'sales_quotation',
-              record: quotation,
-              effectiveTenantId: 'tenant-a',
-              tenantOptions: [{ label: '测试租户', value: 'tenant-a' }]
+              record: { ...quotation, tenantId: quotationTenant },
+              effectiveTenantId: quotationTenant,
+              tenantOptions: [{ label: '测试租户', value: quotationTenant }]
             })
         },
         '编辑报价'

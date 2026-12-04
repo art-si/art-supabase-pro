@@ -226,6 +226,7 @@
 </template>
 
 <script setup lang="ts">
+  import { validateArtFormForSubmit } from '@/utils/form/validate-art-form'
   import { formatSensitiveCountValue } from '@/utils/ui/format'
   import ArtSectionCard from '@/components/core/surfaces/art-section-card/index.vue'
   import type { FormRules } from 'element-plus'
@@ -475,14 +476,9 @@
 
   const handleSave = async (): Promise<void> => {
     if (isReadOnly.value || page.saving) return
-    try {
-      await formRef.value?.validate()
-    } catch {
-      return
-    }
-
     page.saving = true
     try {
+      if (!(await validateArtFormForSubmit(formRef.value))) return
       await saveGeofenceConfig(cloneDeep(toRaw(form.value)))
       await loadConfig()
     } finally {

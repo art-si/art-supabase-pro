@@ -153,6 +153,17 @@ test('车辆档案与查询保留中文历史车型，未知字典不露 code �
     await workspace.getByRole('button', { name: '车型过滤', exact: true }).click()
     await page.getByRole('button', { name: '清空', exact: true }).click()
     await expect(table.getByRole('row').filter({ hasText: '测A·历史' })).toBeVisible()
+    const categoryToggle = navigation.getByRole('button', {
+      name: '展开或收起车辆分类',
+      exact: true
+    })
+    if (
+      (await categoryToggle.isVisible()) &&
+      (await categoryToggle.getAttribute('aria-expanded')) === 'false'
+    ) {
+      await categoryToggle.click()
+      await expect(categoryToggle).toHaveAttribute('aria-expanded', 'true')
+    }
     await navigation
       .locator('.el-tree-node__content')
       .filter({ hasText: /未识别|待核对/ })

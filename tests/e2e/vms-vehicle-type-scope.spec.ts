@@ -5,6 +5,7 @@ test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 })
 test.setTimeout(180_000)
 
 const fixture = '/tests/e2e/fixtures/vms-vehicle-type-scope.html'
+const platformDeleteDependencies = '**/rest/v1/rpc/get_platform_record_delete_dependency_details**'
 const ownTenant = '11111111-1111-4111-8111-111111111111'
 const otherTenant = '22222222-2222-4222-8222-222222222222'
 const ownProfileId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaa1'
@@ -363,9 +364,7 @@ test('三类外键以名称状态和授权入口阻断删除', async ({ page }, 
   await page.route('**/rest/v1/rpc/vms_list_vehicle_type_profiles_secure', (route) =>
     route.fulfill({ json: [otherProfile] })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', (route) =>
-    route.fulfill({ json: refs })
-  )
+  await page.route(platformDeleteDependencies, (route) => route.fulfill({ json: refs }))
   await page.route('**/rest/v1/mdm_vehicle?*', (route) =>
     route.fulfill({
       json: [
@@ -458,7 +457,7 @@ test('关联读取失败阻断删除，重新检查后才能确认', async ({ pa
   await page.route('**/rest/v1/rpc/vms_list_vehicle_type_profiles_secure', (route) =>
     route.fulfill({ json: [otherProfile] })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', (route) => {
+  await page.route(platformDeleteDependencies, (route) => {
     checks++
     return route.fulfill(
       checks === 1
@@ -494,7 +493,7 @@ test('无关联时先检查再确认并只删除原规格', async ({ page }) => 
   await page.route('**/rest/v1/rpc/vms_list_vehicle_type_profiles_secure', (route) =>
     route.fulfill({ json: [otherProfile] })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', (route) => {
+  await page.route(platformDeleteDependencies, (route) => {
     checks++
     expect(route.request().postDataJSON()).toMatchObject({
       p_table: 'vehicle_type_profile',
@@ -526,7 +525,7 @@ test('删除 RPC 返回 false 时保留规格并提示重检', async ({ page }) 
   await page.route('**/rest/v1/rpc/vms_list_vehicle_type_profiles_secure', (route) =>
     route.fulfill({ json: [otherProfile] })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', (route) => {
+  await page.route(platformDeleteDependencies, (route) => {
     checks++
     return route.fulfill({ json: [] })
   })
@@ -555,7 +554,7 @@ test('并发外键拒绝后重查原规格并显示新关联挂车', async ({ pa
   await page.route('**/rest/v1/rpc/vms_list_vehicle_type_profiles_secure', (route) =>
     route.fulfill({ json: [otherProfile] })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', (route) => {
+  await page.route(platformDeleteDependencies, (route) => {
     checks++
     const body = route.request().postDataJSON() as { p_constraint?: string | null }
     expect(body.p_constraint).toBe(
@@ -603,9 +602,7 @@ test('确认期间父表单换目标，旧确认不删除新旧租户记录', as
       json: [listRequest(route).p_tenant_id === otherTenant ? otherProfile : ownProfile]
     })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', (route) =>
-    route.fulfill({ json: [] })
-  )
+  await page.route(platformDeleteDependencies, (route) => route.fulfill({ json: [] }))
   await page.route('**/rest/v1/rpc/vms_delete_vehicle_type_profile_secure', (route) => {
     deletes++
     return route.fulfill({ json: true })
@@ -640,7 +637,7 @@ test('旧租户慢关联检查未返回时，新租户删除检查独立进行',
       json: [listRequest(route).p_tenant_id === otherTenant ? otherProfile : ownProfile]
     })
   )
-  await page.route('**/rest/v1/rpc/get_record_delete_dependency_details**', async (route) => {
+  await page.route(platformDeleteDependencies, async (route) => {
     const body = route.request().postDataJSON() as { p_ids?: string[] }
     if (body.p_ids?.[0] === ownProfileId) {
       oldCheckStarted++

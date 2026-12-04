@@ -141,9 +141,12 @@ for (const action of [
           json: { code: 'XX000', message: 'database unavailable' }
         })
       })
-      await page.goto('/tests/e2e/fixtures/fms-fund-transfer-context.html?ordinary')
+      await page.goto('/tests/e2e/fixtures/fms-fund-transfer-context.html?ordinary', {
+        waitUntil: 'domcontentloaded'
+      })
       const body = page.locator('.el-table__body-wrapper').first()
       await expect(body).toContainText('TRANSFER-001')
+      await expect(body.getByText(statusLabels[action.initial], { exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: /^全部调拨 1(?:\s|$)/ })).toBeVisible()
       await body.getByRole('button', { name: '更多操作', exact: true }).click()
       await expect(page.getByRole('menuitem', { name: action.label, exact: true })).toBeVisible()

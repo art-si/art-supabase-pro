@@ -5,7 +5,7 @@
     type="button"
     class="art-button-table"
     :class="[
-      buttonClass,
+      iconClass,
       type ? `is-${type}` : '',
       { 'is-disabled': isDisabled, 'is-label-visible': showLabel }
     ]"
@@ -58,7 +58,7 @@
     showLabel?: boolean
   }
 
-  const props = withDefaults(defineProps<Props>(), {})
+  const props = defineProps<Props>()
   const route = useRoute()
   const { hasAuth } = useAuth()
   const actionRow = inject(tableActionRowKey, undefined)
@@ -86,9 +86,7 @@
       (!resolvedPermission.value || hasAuth(resolvedPermission.value))
   )
 
-  const emit = defineEmits<{
-    (e: 'click'): void
-  }>()
+  const emit = defineEmits<{ click: [] }>()
 
   // 默认按钮配置
   const defaultButtons = {
@@ -108,15 +106,9 @@
     return props.icon || (props.type ? defaultButtons[props.type]?.icon : '') || ''
   })
 
-  // 获取按钮样式类
-  const buttonClass = computed(() => {
-    return props.iconClass || ''
-  })
-
-  const accessibleLabel = computed(() => {
-    if (props.loading) return '处理中'
-    return props.label || (props.type ? defaultButtons[props.type]?.label : '表格操作')
-  })
+  const accessibleLabel = computed(
+    () => props.label || (props.type ? defaultButtons[props.type]?.label : '表格操作')
+  )
 
   const buttonStyle = computed(() => ({
     '--art-table-button-background': props.buttonBgColor,
@@ -124,7 +116,7 @@
   }))
 
   const handleClick = () => {
-    if (isDisabled.value) return
+    if (!canAccess.value || isDisabled.value) return
     emit('click')
   }
 </script>

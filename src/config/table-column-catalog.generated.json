@@ -78878,6 +78878,16 @@
         "locked": false
       },
       {
+        "key": "vin",
+        "label": "车架号（VIN）",
+        "visible": true,
+        "minWidth": 180,
+        "fixed": false,
+        "align": "left",
+        "sortable": false,
+        "locked": false
+      },
+      {
         "key": "certificateRisk",
         "label": "证件状态",
         "visible": true,
@@ -78919,7 +78929,7 @@
       }
     ],
     "searchKeys": [],
-    "revision": "3933a3df2da1bd45"
+    "revision": "c42d03201a4f41b9"
   },
   {
     "menuId": "fbbda8dd-c3de-44b1-bbea-c90d84b291a5",
