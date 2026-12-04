@@ -1,5 +1,7 @@
+import { existsSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { parse as parseSfc, type SFCDescriptor } from '@vue/compiler-sfc'
 import { collectFrontendAuditFiles } from './lib/frontend-audit-files'
@@ -17,7 +19,6 @@ interface Finding {
   rule: string
 }
 
-const projectRoot = process.cwd()
 const helperName =
   /^(normalize|format|parse|build|to|is|has|map|optional|required|resolve|sanitize|coerce|ensure)[A-Z_]/
 const supportedExtensions = new Set(['.ts', '.tsx', '.vue'])
@@ -53,7 +54,7 @@ const canonicalDeclarations = new Map<string, string>([
   ['createMenuPathResolver', 'src/utils/navigation/menu.ts']
 ])
 
-function relativeFile(file: string): string {
+function relativeFile(projectRoot: string, file: string): string {
   return path.relative(projectRoot, file).replaceAll('\\', '/')
 }
 
@@ -109,8 +110,8 @@ function isTransparentMainComponentWrapper(descriptor: SFCDescriptor, file: stri
   return importsCanonicalComponent
 }
 
-function ownerOf(file: string): string {
-  const segments = relativeFile(file).split('/')
+function ownerOf(relative: string): string {
+  const segments = relative.split('/')
   return segments[0] === 'modules' ? segments[1] : 'root'
 }
 
@@ -189,12 +190,18 @@ function isCopiedCurrencyFormatter(body: ts.Node): boolean {
 
 function collectScriptHelpers(
   content: string,
-  file: string,
+  relative: string,
   occurrences: HelperOccurrence[],
-  findings: Finding[]
+  findings: Finding[],
+  foundCanonicalDeclarations: Set<string>
 ): void {
-  const relative = relativeFile(file)
-  const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const source = ts.createSourceFile(
+    relative,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX
+  )
 
   const inspectSharedTransforms = (node: ts.Node): void => {
     if (
@@ -463,7 +470,7 @@ function collectScriptHelpers(
 
     const normalized = normalizeBody(body, source)
     if (helperName.test(name) && normalized.length >= 18) {
-      occurrences.push({ body: normalized, file: relative, name, owner: ownerOf(file) })
+      occurrences.push({ body: normalized, file: relative, name, owner: ownerOf(relative) })
     }
   }
 
@@ -486,128 +493,145 @@ function collectScriptHelpers(
   }
 }
 
-const { hostFiles, moduleFiles, moduleDirectories } = await collectFrontendAuditFiles(
-  projectRoot,
-  supportedExtensions
-)
-const files = [...hostFiles, ...moduleFiles]
-const findings: Finding[] = []
-const helpers: HelperOccurrence[] = []
-const foundCanonicalDeclarations = new Set<string>()
+export async function auditSharedReuse(projectRoot: string) {
+  const { hostFiles, moduleFiles, moduleDirectories } = await collectFrontendAuditFiles(
+    projectRoot,
+    supportedExtensions
+  )
+  const files = [...hostFiles, ...moduleFiles]
+  const findings: Finding[] = []
+  const helpers: HelperOccurrence[] = []
+  const foundCanonicalDeclarations = new Set<string>()
 
-for (const directory of moduleDirectories) {
-  const configFile = path.join(directory, 'tsconfig.json')
-  try {
-    const config = JSON.parse(await readFile(configFile, 'utf8')) as {
-      compilerOptions?: { paths?: Record<string, string[]> }
-    }
-    for (const [alias, candidates] of Object.entries(config.compilerOptions?.paths ?? {})) {
-      const workspaceIndex = candidates.findIndex((candidate) => candidate.startsWith('../../src'))
-      const packageIndex = candidates.findIndex((candidate) =>
-        candidate.startsWith('node_modules/art-supabase-pro/src')
-      )
-      if (workspaceIndex !== -1 && packageIndex !== -1 && workspaceIndex > packageIndex) {
-        findings.push({
-          file: relativeFile(configFile),
-          rule: 'main-repository-resolution-order',
-          detail: `${alias} 必须先解析当前工作区主仓，再回退到 node_modules 发布包。`
-        })
+  for (const directory of moduleDirectories) {
+    const configFile = path.join(directory, 'tsconfig.json')
+    try {
+      const config = JSON.parse(await readFile(configFile, 'utf8')) as {
+        compilerOptions?: { paths?: Record<string, string[]> }
       }
+      for (const [alias, candidates] of Object.entries(config.compilerOptions?.paths ?? {})) {
+        const workspaceIndex = candidates.findIndex((candidate) =>
+          candidate.startsWith('../../src')
+        )
+        const packageIndex = candidates.findIndex((candidate) =>
+          candidate.startsWith('node_modules/art-supabase-pro/src')
+        )
+        if (workspaceIndex !== -1 && packageIndex !== -1 && workspaceIndex > packageIndex) {
+          findings.push({
+            file: relativeFile(projectRoot, configFile),
+            rule: 'main-repository-resolution-order',
+            detail: `${alias} 必须先解析当前工作区主仓，再回退到 node_modules 发布包。`
+          })
+        }
+      }
+    } catch (error) {
+      // Optional repositories without a TypeScript config are outside this frontend audit.
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue
+      throw error
     }
-  } catch (error) {
-    // Optional repositories without a TypeScript config are outside this frontend audit.
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue
-    throw error
-  }
-}
-
-let checkedFileCount = 0
-for (const file of files) {
-  let content: string
-  try {
-    content = await readFile(file, 'utf8')
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      findings.push({
-        file: relativeFile(file),
-        rule: 'source-changed-during-audit',
-        detail: '文件在扫描过程中被移动或删除，请在源码稳定后重新运行审计。'
-      })
-      continue
-    }
-    throw error
-  }
-  checkedFileCount += 1
-  const relative = relativeFile(file)
-  if (relative.startsWith('src/utils/') && !utilityFileName.test(path.basename(file))) {
-    findings.push({
-      file: relative,
-      rule: 'utility-file-name',
-      detail: '共享工具文件请使用小写连字符命名；测试和声明文件保留标准后缀。'
-    })
-  }
-  if (/\.trim\(\)\s*\|\|\s*null/.test(content)) {
-    findings.push({
-      file: relative,
-      rule: 'raw-nullable-text-normalization',
-      detail: '请按数据库列语义使用 normalizeNullableText 或 normalizeNonNullableText。'
-    })
-  }
-  if (/\[\s*\.\.\.\s*new Set\s*\(|Array\.from\(\s*new Set\s*\(/.test(content)) {
-    findings.push({
-      file: relative,
-      rule: 'manual-array-deduplication',
-      detail: '数组去重请复用 lodash-es 的 uniq 或 uniqBy；保留 Set 用于集合成员判断。'
-    })
   }
 
-  if (file.endsWith('.vue')) {
-    const { descriptor } = parseSfc(content, { filename: file })
-    if (isTransparentMainComponentWrapper(descriptor, file)) {
+  let checkedFileCount = 0
+  for (const file of files) {
+    let content: string
+    try {
+      content = await readFile(file, 'utf8')
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        findings.push({
+          file: relativeFile(projectRoot, file),
+          rule: 'source-changed-during-audit',
+          detail: '文件在扫描过程中被移动或删除，请在源码稳定后重新运行审计。'
+        })
+        continue
+      }
+      throw error
+    }
+    checkedFileCount += 1
+    const relative = relativeFile(projectRoot, file)
+    if (relative.startsWith('src/utils/') && !utilityFileName.test(path.basename(file))) {
       findings.push({
         file: relative,
-        rule: 'transparent-main-component-wrapper',
-        detail: '组件只转发主仓公共组件的默认插槽，请直接复用公共组件并删除空壳包装。'
+        rule: 'utility-file-name',
+        detail: '共享工具文件请使用小写连字符命名；测试和声明文件保留标准后缀。'
       })
     }
-    for (const block of [descriptor.script, descriptor.scriptSetup]) {
-      if (block) collectScriptHelpers(block.content, file, helpers, findings)
+    if (/\.trim\(\)\s*\|\|\s*null/.test(content)) {
+      findings.push({
+        file: relative,
+        rule: 'raw-nullable-text-normalization',
+        detail: '请按数据库列语义使用 normalizeNullableText 或 normalizeNonNullableText。'
+      })
     }
-  } else {
-    collectScriptHelpers(content, file, helpers, findings)
-  }
-}
+    if (/\[\s*\.\.\.\s*new Set\s*\(|Array\.from\(\s*new Set\s*\(/.test(content)) {
+      findings.push({
+        file: relative,
+        rule: 'manual-array-deduplication',
+        detail: '数组去重请复用 lodash-es 的 uniq 或 uniqBy；保留 Set 用于集合成员判断。'
+      })
+    }
 
-for (const [name, canonicalFile] of canonicalDeclarations) {
-  if (!foundCanonicalDeclarations.has(name)) {
+    if (file.endsWith('.vue')) {
+      const { descriptor } = parseSfc(content, { filename: file })
+      if (isTransparentMainComponentWrapper(descriptor, file)) {
+        findings.push({
+          file: relative,
+          rule: 'transparent-main-component-wrapper',
+          detail: '组件只转发主仓公共组件的默认插槽，请直接复用公共组件并删除空壳包装。'
+        })
+      }
+      for (const block of [descriptor.script, descriptor.scriptSetup]) {
+        if (block)
+          collectScriptHelpers(
+            block.content,
+            relative,
+            helpers,
+            findings,
+            foundCanonicalDeclarations
+          )
+      }
+    } else {
+      collectScriptHelpers(content, relative, helpers, findings, foundCanonicalDeclarations)
+    }
+  }
+
+  for (const [name, canonicalFile] of canonicalDeclarations) {
+    if (!foundCanonicalDeclarations.has(name)) {
+      findings.push({
+        file: canonicalFile,
+        rule: 'canonical-helper-missing',
+        detail: `${name} 的主仓实现缺失；不能只保留调用方或自引用导入。`
+      })
+    }
+  }
+
+  const duplicateGroups = Map.groupBy(helpers, ({ name, body }) => `${name}\0${body}`)
+
+  for (const group of duplicateGroups.values()) {
+    if (new Set(group.map((item) => item.file)).size < 2) continue
+    const crossRepository = new Set(group.map((item) => item.owner)).size > 1
     findings.push({
-      file: canonicalFile,
-      rule: 'canonical-helper-missing',
-      detail: `${name} 的主仓实现缺失；不能只保留调用方或自引用导入。`
+      file: group[0].file,
+      rule: crossRepository
+        ? 'cross-repository-helper-duplication'
+        : 'within-repository-helper-duplication',
+      detail: `${group[0].name} 在 ${group.map((item) => item.file).join('、')} 重复实现；请迁移至${crossRepository ? '主仓' : '所属领域'}共享模块并迁移全部调用。`
     })
   }
+
+  return { findings, checkedFileCount }
 }
 
-const duplicateGroups = Map.groupBy(helpers, ({ name, body }) => `${name}\0${body}`)
-
-for (const group of duplicateGroups.values()) {
-  if (new Set(group.map((item) => item.file)).size < 2) continue
-  const crossRepository = new Set(group.map((item) => item.owner)).size > 1
-  findings.push({
-    file: group[0].file,
-    rule: crossRepository
-      ? 'cross-repository-helper-duplication'
-      : 'within-repository-helper-duplication',
-    detail: `${group[0].name} 在 ${group.map((item) => item.file).join('、')} 重复实现；请迁移至${crossRepository ? '主仓' : '所属领域'}共享模块并迁移全部调用。`
-  })
-}
-
-if (findings.length) {
-  console.error(`Shared reuse audit failed with ${findings.length} finding(s):`)
-  findings.forEach((finding) =>
-    console.error(`- [${finding.rule}] ${finding.file}: ${finding.detail}`)
-  )
-  process.exitCode = 1
-} else {
-  console.log(`Shared reuse audit passed (${checkedFileCount} frontend source files checked).`)
+const entry = process.argv[1]
+if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url)) {
+  const { findings, checkedFileCount } = await auditSharedReuse(process.cwd())
+  if (findings.length) {
+    console.error(`Shared reuse audit failed with ${findings.length} finding(s):`)
+    findings.forEach((finding) =>
+      console.error(`- [${finding.rule}] ${finding.file}: ${finding.detail}`)
+    )
+    process.exitCode = 1
+  } else {
+    console.log(`Shared reuse audit passed (${checkedFileCount} frontend source files checked).`)
+  }
 }

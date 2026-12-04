@@ -1,5 +1,7 @@
+import { existsSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse as parseSfc } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { findNonSchemaFormFields, shouldAuditFormSchema } from './lib/form-schema-audit'
@@ -12,7 +14,6 @@ interface Finding {
   excerpt: string
 }
 
-const projectRoot = process.cwd()
 const supportedExtensions = new Set(['.vue', '.scss', '.css', '.ts', '.tsx'])
 
 function lineAt(content: string, offset: number): number {
@@ -280,9 +281,13 @@ function findDirectBusinessFormTables(file: string, content: string): number[] {
   return offsets
 }
 
-function scanFile(file: string, content: string, tooltipOnly = false): Finding[] {
+function scanFile(
+  file: string,
+  relativeFile: string,
+  content: string,
+  tooltipOnly = false
+): Finding[] {
   const findings: Finding[] = []
-  const relativeFile = path.relative(projectRoot, file).replaceAll('\\', '/')
 
   const addFinding = (offset: number, rule: string): void => {
     findings.push({
@@ -531,28 +536,27 @@ function scanFile(file: string, content: string, tooltipOnly = false): Finding[]
   return findings
 }
 
-const { hostFiles: files, moduleFiles: moduleUiFiles } = await collectFrontendAuditFiles(
-  projectRoot,
-  supportedExtensions,
-  { allowMissingModules: true }
-)
-const componentNames = new Map<string, Finding>()
-function checkComponentFileName(file: string): Finding[] {
-  if (!file.endsWith('.vue')) return []
-  const relativeFile = path.relative(projectRoot, file).replace(/\\/g, '/')
+function checkComponentFileName(relativeFile: string): Finding[] {
+  if (!relativeFile.endsWith('.vue')) return []
   // Framework roots retain App.vue; nested business components follow kebab-case.
   if (/^(?:src|modules\/[^/]+\/src)\/App\.vue$/.test(relativeFile)) return []
-  if (/^[a-z0-9]+(?:-[a-z0-9]+)*\.vue$/.test(path.basename(file))) return []
+  const name = path.posix.basename(relativeFile)
+  if (/^[a-z0-9]+(?:-[a-z0-9]+)*\.vue$/.test(name)) return []
   return [
     {
       file: relativeFile,
       line: 1,
       rule: 'naming/kebab-case-vue-file',
-      excerpt: path.basename(file)
+      excerpt: name
     }
   ]
 }
-function checkComponentScript(file: string, content: string): Finding[] {
+function checkComponentScript(
+  file: string,
+  relativeFile: string,
+  content: string,
+  componentNames: Map<string, Finding>
+): Finding[] {
   if (!file.endsWith('.vue')) return []
   const { descriptor } = parseSfc(content, { filename: file })
   const script = descriptor.scriptSetup
@@ -591,7 +595,7 @@ function checkComponentScript(file: string, content: string): Finding[] {
       ) {
         const offset = script.loc.start.offset + node.getStart(source)
         scriptFindings.push({
-          file: path.relative(projectRoot, file).replace(/\\/g, '/'),
+          file: relativeFile,
           line: lineAt(content, offset),
           rule: 'quality/no-double-unref-overlay-state',
           excerpt: excerptAt(content, offset)
@@ -619,7 +623,7 @@ function checkComponentScript(file: string, content: string): Finding[] {
           const name = property.initializer.text
           const offset = script.loc.start.offset + property.getStart(source)
           const finding: Finding = {
-            file: path.relative(projectRoot, file).replace(/\\/g, '/'),
+            file: relativeFile,
             line: lineAt(content, offset),
             rule: 'naming/unique-component-name',
             excerpt: name
@@ -641,37 +645,47 @@ function checkComponentScript(file: string, content: string): Finding[] {
   visit(source)
   return scriptFindings
 }
-const findings = (
-  await Promise.all([
-    ...files.map(async (file) => {
-      const content = await readFile(file, 'utf8')
-      return [
-        ...checkComponentFileName(file),
-        ...scanFile(file, content),
-        ...checkComponentScript(file, content)
-      ]
-    }),
-    ...moduleUiFiles.map(async (file) => {
-      const content = await readFile(file, 'utf8')
-      return [
-        ...checkComponentFileName(file),
-        ...scanFile(file, content, true),
-        ...checkComponentScript(file, content)
-      ]
-    })
-  ])
-).flat()
-
-if (findings.length > 0) {
-  console.error(`UI audit failed with ${findings.length} finding(s):`)
-  findings.forEach((finding) => {
-    console.error(
-      `- ${finding.file}:${finding.line} [${finding.rule}] ${finding.excerpt || '(multiline tag)'}`
-    )
-  })
-  process.exitCode = 1
-} else {
-  console.log(
-    `UI audit passed (${files.length} source files and ${moduleUiFiles.length} module UI files checked).`
+export async function auditUi(projectRoot: string) {
+  const { hostFiles, moduleFiles } = await collectFrontendAuditFiles(
+    projectRoot,
+    supportedExtensions,
+    {
+      allowMissingModules: true
+    }
   )
+  const componentNames = new Map<string, Finding>()
+  const findings: Finding[] = []
+  for (const [files, tooltipOnly] of [
+    [hostFiles, false],
+    [moduleFiles, true]
+  ] as const) {
+    for (const file of files) {
+      const content = await readFile(file, 'utf8')
+      const relativeFile = path.relative(projectRoot, file).replaceAll('\\', '/')
+      findings.push(
+        ...checkComponentFileName(relativeFile),
+        ...scanFile(file, relativeFile, content, tooltipOnly),
+        ...checkComponentScript(file, relativeFile, content, componentNames)
+      )
+    }
+  }
+  return { findings, hostFileCount: hostFiles.length, moduleFileCount: moduleFiles.length }
+}
+
+const entry = process.argv[1]
+if (entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url)) {
+  const { findings, hostFileCount, moduleFileCount } = await auditUi(process.cwd())
+  if (findings.length > 0) {
+    console.error(`UI audit failed with ${findings.length} finding(s):`)
+    findings.forEach((finding) => {
+      console.error(
+        `- ${finding.file}:${finding.line} [${finding.rule}] ${finding.excerpt || '(multiline tag)'}`
+      )
+    })
+    process.exitCode = 1
+  } else {
+    console.log(
+      `UI audit passed (${hostFileCount} source files and ${moduleFileCount} module UI files checked).`
+    )
+  }
 }
