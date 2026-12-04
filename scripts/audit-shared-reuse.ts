@@ -588,11 +588,7 @@ for (const [name, canonicalFile] of canonicalDeclarations) {
   }
 }
 
-const duplicateGroups = new Map<string, HelperOccurrence[]>()
-for (const helper of helpers) {
-  const key = `${helper.name}\0${helper.body}`
-  duplicateGroups.set(key, [...(duplicateGroups.get(key) ?? []), helper])
-}
+const duplicateGroups = Map.groupBy(helpers, ({ name, body }) => `${name}\0${body}`)
 
 for (const group of duplicateGroups.values()) {
   if (new Set(group.map((item) => item.file)).size < 2) continue

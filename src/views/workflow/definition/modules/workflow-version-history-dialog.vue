@@ -153,16 +153,11 @@
                   </div>
                 </div>
                 <div class="workflow-version__node-list">
-                  <article
-                    v-for="node in [...selectedVersion.config.nodes].sort(
-                      (a, b) => a.order - b.order
-                    )"
-                    :key="node.key"
-                  >
+                  <article v-for="{ node, ruleLabel } in selectedNodes" :key="node.key">
                     <span>{{ node.order.toString().padStart(2, '0') }}</span>
                     <div>
                       <strong>{{ node.name }}</strong>
-                      <small :title="nodeRuleLabel(node)">{{ nodeRuleLabel(node) }}</small>
+                      <small :title="ruleLabel">{{ ruleLabel }}</small>
                     </div>
                     <div
                       class="workflow-version__sla"
@@ -189,11 +184,11 @@
   import ArtSectionCard from '@/components/core/surfaces/art-section-card/index.vue'
   import ArtPageSection from '@/components/core/layouts/art-page-section/index.vue'
   import { ElMessage, ElTabs, ElTabPane } from 'element-plus'
-  import { unref } from 'vue'
-  import { cloneDeep } from 'lodash-es'
+  import { unref, useTemplateRef } from 'vue'
+  import { cloneDeep, orderBy, sortBy } from 'lodash-es'
   import { createDateTimeFormatter } from '@/utils/ui/format'
+  import { getCurrentWorkflowVersion } from '@/utils/workflow-display'
   import ArtDialog from '@/components/core/dialogs/art-dialog/index.vue'
-  import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtSectionTitle from '@/components/core/surfaces/art-section-title/index.vue'
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
@@ -206,8 +201,8 @@
 
   defineOptions({ name: 'WorkflowVersionHistoryDialog' })
 
-  const emit = defineEmits<{ (event: 'success'): void }>()
-  const dialogRef = ref<ArtDialogExpose>()
+  const emit = defineEmits<{ success: [] }>()
+  const dialogRef = useTemplateRef('dialogRef')
   const activeTab = ref('changes')
   const { confirmAction } = useArtFeedback()
   const { hasAuth } = useAuth()
@@ -221,10 +216,16 @@
   }>({ definition: undefined, selectedVersionId: '', canManage: false })
 
   const versions = computed(() =>
-    [...(state.definition?.versions ?? [])].sort((a, b) => b.versionNo - a.versionNo)
+    orderBy(state.definition?.versions ?? [], [(version) => version.versionNo], ['desc'])
   )
   const selectedVersion = computed(() =>
     versions.value.find((version) => version.id === state.selectedVersionId)
+  )
+  const selectedNodes = computed(() =>
+    sortBy(selectedVersion.value?.config.nodes ?? [], (node) => node.order).map((node) => ({
+      node,
+      ruleLabel: nodeRuleLabel(node)
+    }))
   )
   const comparisonVersion = computed(() => {
     const selected = selectedVersion.value
@@ -336,10 +337,7 @@
     activeTab.value = 'changes'
     state.definition = cloneOverlayData(definition)
     state.canManage = Boolean(options.canManage)
-    state.selectedVersionId =
-      definition.currentVersionId ||
-      [...(definition.versions ?? [])].sort((a, b) => b.versionNo - a.versionNo)[0]?.id ||
-      ''
+    state.selectedVersionId = getCurrentWorkflowVersion(definition)?.id ?? ''
     await dialogRef.value?.handleOpen(undefined, {
       title: '流程版本历史',
       subtitle: '对比节点、审批人、条件、会签规则与 SLA 变化。',

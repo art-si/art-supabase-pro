@@ -1,47 +1,31 @@
-// 从 URL 和路径模块中导入必要的功能
-import fs from 'fs'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url'
-
-// 从 ESLint 插件中导入推荐配置
 import pluginJs from '@eslint/js'
+import { defineConfig, globalIgnores } from 'eslint/config'
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import autoImportConfig from './.auto-import.json' with { type: 'json' }
 
-// 使用 import.meta.url 获取当前模块的路径
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
+const sourceFiles = ['**/*.{js,mjs,cjs,ts,tsx,vue}']
 
-// 读取 .auto-import.json 文件的内容，并将其解析为 JSON 对象
-const autoImportConfig = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, '.auto-import.json'), 'utf-8')
-)
-
-export default [
-  // 指定文件匹配规则
+export default defineConfig(
   {
-    files: ['**/*.{js,mjs,cjs,ts,tsx,vue}']
+    files: sourceFiles
   },
-  // 指定全局变量和环境
   {
     languageOptions: {
-      parserOptions: { tsconfigRootDir: __dirname },
+      parserOptions: { tsconfigRootDir: import.meta.dirname },
       globals: {
         ...globals.browser,
         ...globals.node
       }
     }
   },
-  // 扩展配置
   pluginJs.configs.recommended,
-  ...tseslint.configs.recommended,
-  ...pluginVue.configs['flat/essential'],
-  // 自定义规则
+  tseslint.configs.recommended,
+  pluginVue.configs['flat/essential'],
   {
-    // 针对所有 JavaScript、TypeScript 和 Vue 文件应用以下配置
-    files: ['**/*.{js,mjs,cjs,ts,tsx,vue}'],
+    files: sourceFiles,
 
     languageOptions: {
       globals: {
@@ -64,7 +48,6 @@ export default [
       'no-unexpected-multiline': 'error' // 禁止空余的多行
     }
   },
-  // vue 规则
   {
     files: ['**/*.vue'],
     languageOptions: {
@@ -76,7 +59,6 @@ export default [
       }
     }
   },
-  // 忽略文件
   {
     files: ['tests/e2e/**/*.ts'],
     rules: {
@@ -130,22 +112,19 @@ export default [
       ]
     }
   },
-  {
-    ignores: [
-      'node_modules',
-      'dist',
-      'docs',
-      '.artifacts',
-      '.codex-build-*',
-      '.bundle-stats.html',
-      'public',
-      'supabase/**',
-      '.vscode/**',
-      'src/assets/**',
-      'src/vendor/**',
-      'src/utils/console.ts'
-    ]
-  },
-  // prettier 配置
+  globalIgnores([
+    'node_modules',
+    'dist',
+    'docs',
+    '.artifacts',
+    '.codex-build-*',
+    '.bundle-stats.html',
+    'public',
+    'supabase/**',
+    '.vscode/**',
+    'src/assets/**',
+    'src/vendor/**',
+    'src/utils/console.ts'
+  ]),
   eslintPluginPrettierRecommended
-]
+)

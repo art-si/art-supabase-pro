@@ -1,3 +1,4 @@
+import { maxBy } from 'lodash-es'
 import type {
   ArtProcessTimelineItem,
   ArtProcessTimelineTone
@@ -9,6 +10,14 @@ export interface WorkflowHistorySummary {
   approved: number
   rejected: number
   interrupted: number
+}
+
+export function getCurrentWorkflowVersion(
+  definition: Pick<Api.Workflow.WorkflowDefinitionRecord, 'currentVersionId' | 'versions'>
+): Api.Workflow.WorkflowVersionRecord | undefined {
+  const versions = definition.versions ?? []
+  const current = versions.find((version) => version.id === definition.currentVersionId)
+  return current ?? maxBy(versions, (version) => version.versionNo)
 }
 
 export function createWorkflowActionTimelineItems(

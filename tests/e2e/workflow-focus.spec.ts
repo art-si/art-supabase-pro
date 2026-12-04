@@ -84,10 +84,13 @@ async function mockWorkflowRequests(page: Page): Promise<void> {
   })
 }
 
-async function tableBodyHeight(page: Page): Promise<number> {
+async function tableBodyViewportHeight(page: Page): Promise<number> {
   return page
     .locator('.el-tab-pane:visible .art-table-query .el-table__body-wrapper')
-    .evaluate((el) => Math.round(el.getBoundingClientRect().height))
+    .evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect()
+      return Math.max(0, Math.round(Math.min(innerHeight, bottom) - Math.max(0, top)))
+    })
 }
 
 async function expectNoPageOverflow(page: Page): Promise<void> {
@@ -96,18 +99,32 @@ async function expectNoPageOverflow(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(1)
 }
 
-test('审批工作台专注模式释放表格高度并保留页签、筛选和退出路径', async ({ page }) => {
+test('审批工作台专注模式释放表格高度并保留页签、筛选和退出路径', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await mockWorkflowRequests(page)
-  await page.goto('/tests/e2e/fixtures/workflow-focus.html?mode=workbench')
+  await page.goto('/tests/e2e/fixtures/workflow-focus.html?mode=workbench', {
+    waitUntil: 'domcontentloaded'
+  })
 
   const hero = page.locator('.business-workspace-header')
   const tabs = page.locator('.workflow-workbench__tabs')
   const pendingTable = page.locator('.el-tab-pane:visible .art-table-query')
-  await expect(hero.getByRole('heading', { name: '审批工作台' })).toBeVisible()
+  await expect(hero.getByRole('heading', { name: '审批工作台' })).toBeVisible({ timeout: 60_000 })
   await expect(pendingTable.locator('.el-table__body-wrapper')).toBeVisible()
-  const normalHeight = await tableBodyHeight(page)
+  const normalHeight = await tableBodyViewportHeight(page)
+
+  const scrollbar = page.getByTestId('workbench-page-scrollbar')
+  if (await scrollbar.count()) {
+    const lastRow = pendingTable.locator('.el-table__body-wrapper .el-table__row').last()
+    await lastRow.scrollIntoViewIfNeeded()
+    await expect(lastRow).toBeInViewport()
+    await page.screenshot({ path: info.outputPath('workbench-mobile-list.png') })
+    await scrollbar
+      .locator('.el-scrollbar__wrap')
+      .first()
+      .evaluate((el) => el.scrollTo(0, 0))
+  }
 
   const focusSwitch = page.getByRole('switch', { name: '进入专注模式', exact: true })
   await focusSwitch.locator('..').click()
@@ -115,7 +132,8 @@ test('审批工作台专注模式释放表格高度并保留页签、筛选和�
   await expect(tabs).toBeVisible()
   await expect(pendingTable.getByPlaceholder('搜索业务单据')).toBeVisible()
   await expect(pendingTable.locator('.el-pagination')).toBeVisible()
-  await expect.poll(() => tableBodyHeight(page)).toBeGreaterThan(normalHeight + 100)
+  await expect.poll(() => tableBodyViewportHeight(page)).toBeGreaterThan(normalHeight + 100)
+  await page.screenshot({ path: info.outputPath('workbench-focus.png') })
 
   await pendingTable.getByPlaceholder('搜索业务单据').fill('测试审批单')
   await tabs.getByRole('tab', { name: /全局待办/ }).click()

@@ -1111,6 +1111,12 @@
       min-height: 540px;
       padding: 18px;
       overflow: hidden;
+
+      @media (width <= 768px) {
+        &:not(.art-table-focus-path) {
+          flex: none;
+        }
+      }
     }
 
     &__workspace-header {

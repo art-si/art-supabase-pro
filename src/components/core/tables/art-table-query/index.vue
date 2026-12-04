@@ -1984,7 +1984,7 @@
 
   const moveFocusIfOriginWasHidden = (
     origin: HTMLElement | undefined,
-    ...targets: Array<HTMLElement | undefined>
+    ...targets: Array<HTMLElement | null | undefined>
   ): void => {
     if (!origin || (origin.isConnected && origin.getClientRects().length)) return
     const { ownerDocument } = origin

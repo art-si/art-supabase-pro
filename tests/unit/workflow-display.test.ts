@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createWorkflowActionTimelineItems,
+  getCurrentWorkflowVersion,
   summarizeWorkflowHistory
 } from '../../src/utils/workflow-display'
 
@@ -21,6 +22,27 @@ const createInstance = (
   rowVersion: 1,
   startedAt: '2026-08-12T01:00:00Z',
   createTime: '2026-08-12T01:00:00Z'
+})
+
+test('workflow version selection falls back to the newest available record', () => {
+  const versions = [2, 1, 3].map((versionNo): Api.Workflow.WorkflowVersionRecord => ({
+    id: `v${versionNo}`,
+    definitionId: 'workflow',
+    tenantId: 'tenant',
+    versionNo,
+    status: versionNo === 3 ? 'draft' : 'published',
+    config: { nodes: [], allowAutoApprove: false },
+    createTime: '2026-08-12T01:00:00Z',
+    updateTime: '2026-08-12T01:00:00Z'
+  }))
+
+  assert.equal(getCurrentWorkflowVersion({ versions, currentVersionId: 'v1' }), versions[1])
+  assert.equal(getCurrentWorkflowVersion({ versions, currentVersionId: 'archived' }), versions[2])
+  assert.equal(getCurrentWorkflowVersion({}), undefined)
+  assert.deepEqual(
+    versions.map(({ versionNo }) => versionNo),
+    [2, 1, 3]
+  )
 })
 
 test('workflow history summary groups every lifecycle outcome', () => {

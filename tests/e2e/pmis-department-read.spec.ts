@@ -7,6 +7,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 test.setTimeout(120_000)
 
 const tenantA = '11111111-1111-4111-8111-111111111111'
+const tenantB = '22222222-2222-4222-8222-222222222222'
 const evidenceDir = join(
   process.cwd(),
   '.artifacts',
@@ -162,6 +163,44 @@ test('部门树失败显示重试，恢复后不是空树', async ({ page }) => 
   await page.getByRole('button', { name: '重新加载' }).click()
   await expect(page.getByText('生产部门 1', { exact: true })).toBeVisible()
   expect(calls).toBe(2)
+})
+
+test('部门树切换租户时取消旧请求，只显示新租户的部门', async ({ page }, info) => {
+  await prepareIsolatedSession(page)
+  const releaseOldResponse = Promise.withResolvers<void>()
+  const scopes: (string | undefined)[] = []
+  const departmentsPath = '**/rest/v1/mdm_production_department?*'
+  await page.route(departmentsPath, async (route) => {
+    const scope = route.request().headers()['x-art-tenant-scope']
+    scopes.push(scope)
+    if (scope === tenantA) {
+      await releaseOldResponse.promise
+      await fulfillList(route, [department(1)]).catch(() => undefined)
+      return
+    }
+    return fulfillList(route, [{ ...department(2), tenant_id: tenantB }])
+  })
+
+  const oldRequest = page.waitForRequest(departmentsPath)
+  try {
+    await page.goto(fixture('navigator'), { waitUntil: 'domcontentloaded' })
+    const request = await oldRequest
+    expect(request.headers()['x-art-tenant-scope']).toBe(tenantA)
+    const aborted = page.waitForEvent('requestfailed', {
+      predicate: (failed) => failed === request,
+      timeout: 25_000
+    })
+    await page.getByRole('button', { name: '切换租户 B', exact: true }).click()
+    const tree = page.getByRole('tree', { name: '部门与产线树' })
+    await expect(tree.getByText('生产部门 2', { exact: true })).toBeVisible()
+    releaseOldResponse.resolve()
+    expect((await aborted).failure()?.errorText).toContain('ERR_ABORTED')
+    await expect(tree.getByText('生产部门 1', { exact: true })).toHaveCount(0)
+    expect(scopes).toEqual([tenantA, tenantB])
+    await page.screenshot({ path: info.outputPath('pmis-department-tenant.png'), fullPage: true })
+  } finally {
+    releaseOldResponse.resolve()
+  }
 })
 
 test('部门树读取跨过第 500 行', async ({ page }) => {

@@ -237,7 +237,17 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, useId, watch } from 'vue'
+  import {
+    computed,
+    nextTick,
+    onDeactivated,
+    onUnmounted,
+    reactive,
+    ref,
+    useId,
+    useTemplateRef,
+    watch
+  } from 'vue'
   import { useEventListener } from '@vueuse/core'
   import { storeToRefs } from 'pinia'
   import { TableSizeEnum } from '@/enums/form-enum'
@@ -257,7 +267,7 @@
   defineOptions({ name: 'ArtTableHeader' })
 
   const { t } = useI18n()
-  const rootRef = ref<HTMLElement>()
+  const rootRef = useTemplateRef('rootRef')
 
   interface Props {
     /** 斑马纹 */
@@ -345,8 +355,8 @@
   type ToolbarPopover = keyof typeof toolbarPopoverOpen
   const columnsPopoverId = useId()
   const settingsPopoverId = useId()
-  const compactPresetRef = ref<HTMLButtonElement>()
-  const settingsPopoverRef = ref<HTMLElement>()
+  const compactPresetRef = useTemplateRef('compactPresetRef')
+  const settingsPopoverRef = useTemplateRef('settingsPopoverRef')
 
   const getToolbarPopoverTrigger = (popover: ToolbarPopover) =>
     rootRef.value?.querySelector<HTMLButtonElement>(`[data-art-toolbar-popover="${popover}"]`)
@@ -525,7 +535,7 @@
   }
 
   /** 切换专注模式，仅负责工具栏交互，页面聚焦范围由 ArtTableQuery 管理。 */
-  const focusButtonRef = ref<HTMLButtonElement>()
+  const focusButtonRef = useTemplateRef('focusButtonRef')
   const toggleFocusMode = (): void => {
     emit('update:focusMode', !props.focusMode)
   }

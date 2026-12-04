@@ -134,6 +134,7 @@
   import { fetchRecordDeleteDependencies } from '@/api/master-data-delete'
   import { buildSupabasePageRange } from '@/utils/supabase/pagination'
   import { formatWithDayjs } from '@/utils/time'
+  import { getCurrentWorkflowVersion } from '@/utils/workflow-display'
   import { useArtFeedback } from '@/hooks/core/useArtFeedback'
   import { useLazyComponent } from '@/hooks/core/useLazyComponent'
   import { useUserStore } from '@/store/modules/user'
@@ -248,10 +249,6 @@
     )
   })
 
-  const getCurrentVersion = (row: Definition) =>
-    row.versions?.find((version) => version.id === row.currentVersionId) ||
-    [...(row.versions || [])].sort((a, b) => b.versionNo - a.versionNo)[0]
-
   const table: UnwrapNestedRefs<TableGroup> = reactive<TableGroup>({
     searchQuery: { keyword: '', businessTypes: undefined, status: '', tenantId: '' },
     searchItems: computed<SearchFormItem[]>(() => [
@@ -353,7 +350,7 @@
         label: '版本与节点',
         width: 148,
         formatter: (row) => {
-          const version = getCurrentVersion(row)
+          const version = getCurrentWorkflowVersion(row)
           return (
             <div class="workflow-definition__version-cell">
               <button

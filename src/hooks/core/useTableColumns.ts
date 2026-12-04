@@ -40,16 +40,16 @@ import { getColumnKey } from '@/utils/table/column-profile'
 /**
  * 特殊列类型
  */
-const SPECIAL_COLUMNS: Record<string, { prop: string; labelKey: string }> = {
+const SPECIAL_COLUMNS: Record<
+  NonNullable<ColumnOption['type']>,
+  { prop: string; labelKey: string }
+> = {
   selection: { prop: '__selection__', labelKey: 'table.column.selection' },
   expand: { prop: '__expand__', labelKey: 'table.column.expand' },
   index: { prop: '__index__', labelKey: 'table.column.index' },
   globalIndex: { prop: '__globalIndex__', labelKey: 'table.column.index' }
 }
 
-/**
- * 获取列的唯一标识
- */
 /**
  * 获取列的显示状态
  * 优先使用 visible 字段，如果不存在则使用 checked 字段
@@ -66,21 +66,20 @@ export const getColumnVisibility = <T>(col: ColumnOption<T>): boolean => {
 /**
  * 获取列的检查状态
  */
-export const getColumnChecks = <T>(columns: ColumnOption<T>[]) =>
+export const getColumnChecks = <T>(
+  columns: readonly ColumnOption<T>[],
+  previousVisibility?: ReadonlyMap<string, boolean>
+) =>
   columns.map((col) => {
-    const special = col.type && SPECIAL_COLUMNS[col.type]
-    const visibility = getColumnVisibility(col)
-
+    const special = col.type ? SPECIAL_COLUMNS[col.type] : undefined
+    const visible =
+      previousVisibility?.get(getColumnKey(col)) ?? (special ? true : getColumnVisibility(col))
+    const check = { ...col, checked: visible, visible }
     if (special) {
-      return {
-        ...col,
-        prop: special.prop,
-        label: $t(special.labelKey),
-        checked: true,
-        visible: true
-      }
+      check.prop = special.prop
+      check.label = $t(special.labelKey)
     }
-    return { ...col, checked: visibility, visible: visibility }
+    return check
   })
 
 /**
@@ -159,15 +158,17 @@ export function useTableColumns<T = unknown>(
     }
     const currentOrder = columnChecks.value.map(getColumnKey)
     const hasCustomOrder = currentOrder.some((key, index) => key !== factoryOrder[index])
-    const orderMap = new Map(currentOrder.map((key, index) => [key, index]))
     factoryOrder = columns.map(getColumnKey)
-    dynamicColumns.value = hasCustomOrder
-      ? [...columns].sort(
-          (left, right) =>
-            (orderMap.get(getColumnKey(left)) ?? Number.MAX_SAFE_INTEGER) -
-            (orderMap.get(getColumnKey(right)) ?? Number.MAX_SAFE_INTEGER)
-        )
-      : columns
+    if (!hasCustomOrder) {
+      dynamicColumns.value = columns
+      return
+    }
+    const orderMap = new Map(currentOrder.map((key, index) => [key, index]))
+    dynamicColumns.value = [...columns].sort(
+      (left, right) =>
+        (orderMap.get(getColumnKey(left)) ?? Number.MAX_SAFE_INTEGER) -
+        (orderMap.get(getColumnKey(right)) ?? Number.MAX_SAFE_INTEGER)
+    )
   })
 
   // 当 dynamicColumns 变动时，重新生成 columnChecks 且保留已存在的显示状态
@@ -177,16 +178,7 @@ export function useTableColumns<T = unknown>(
       const visibilityMap = new Map(
         columnChecks.value.map((c) => [getColumnKey(c), getColumnVisibility(c)])
       )
-      const newChecks = getColumnChecks(newCols).map((c) => {
-        const key = getColumnKey(c)
-        const visibility = visibilityMap.has(key) ? visibilityMap.get(key) : getColumnVisibility(c)
-        return {
-          ...c,
-          checked: visibility,
-          visible: visibility
-        }
-      })
-      columnChecks.value = newChecks
+      columnChecks.value = getColumnChecks(newCols, visibilityMap)
     },
     { deep: true }
   )
@@ -197,14 +189,11 @@ export function useTableColumns<T = unknown>(
     return columnChecks.value
       .filter((c) => getColumnVisibility(c))
       .map((c) => colMap.get(getColumnKey(c)))
-      .filter(Boolean) as ColumnOption<T>[]
+      .filter((column) => column !== undefined)
   })
 
-  // 支持 updater 返回新数组或直接在传入数组上 mutate
-  const setDynamicColumns = (updater: (cols: ColumnOption<T>[]) => void | ColumnOption<T>[]) => {
-    const copy = [...dynamicColumns.value]
-    const result = updater(copy)
-    dynamicColumns.value = Array.isArray(result) ? result : copy
+  const setDynamicColumns = (updater: (cols: ColumnOption<T>[]) => ColumnOption<T>[]) => {
+    dynamicColumns.value = updater(dynamicColumns.value)
   }
 
   return {

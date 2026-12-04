@@ -124,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-  import { groupBy, orderBy, uniqBy } from 'lodash-es'
+  import { countBy, groupBy, orderBy, uniqBy } from 'lodash-es'
   import ArtDictDisplay from '@/components/core/base/art-dict-display/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
@@ -160,26 +160,37 @@
   const props = defineProps<Props>()
   const initialVisibleCount = 6
   const onlyPending = ref(false)
-  const pendingCount = computed(
-    () => props.tasks.filter((task) => task.status === 'pending').length
-  )
   const expandedNodeKeys = reactive(new Set<string>())
 
-  const taskGroups = computed<TaskGroup[]>(() => {
+  const nodeGroups = computed<TaskGroup[]>(() => {
     const orderedTasks = [...props.tasks].sort(
       (a, b) => a.nodeOrder - b.nodeOrder || a.createTime.localeCompare(b.createTime)
     )
     const grouped = groupBy(orderedTasks, 'nodeKey')
-    return uniqBy(orderedTasks, 'nodeKey')
-      .map((task) => createTaskGroup(task.nodeKey, grouped[task.nodeKey]))
-      .filter((group) => group.displayTasks.length > 0)
+    return uniqBy(orderedTasks, 'nodeKey').map((task) =>
+      createTaskGroup(task.nodeKey, grouped[task.nodeKey])
+    )
+  })
+  const pendingCount = computed(() =>
+    nodeGroups.value.reduce((total, group) => total + group.pendingCount, 0)
+  )
+  const taskGroups = computed(() => {
+    if (!onlyPending.value) return nodeGroups.value
+    return nodeGroups.value
+      .filter((group) => group.pendingCount > 0)
+      .map((group) => ({
+        ...group,
+        displayTasks: group.displayTasks.filter((task) => task.status === 'pending')
+      }))
   })
 
   function createTaskGroup(nodeKey: string, tasks: Api.Workflow.WorkflowTaskRecord[]): TaskGroup {
     const firstTask = tasks[0]
-    const approvedCount = tasks.filter((task) => task.status === 'approved').length
-    const rejectedCount = tasks.filter((task) => task.status === 'rejected').length
-    const pendingCount = tasks.filter((task) => task.status === 'pending').length
+    const {
+      approved: approvedCount = 0,
+      rejected: rejectedCount = 0,
+      pending: pendingCount = 0
+    } = countBy(tasks, (task) => task.status)
     const completedCount = tasks.length - pendingCount
     const progressPercentage = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0
     const ruleMeta = getRuleMeta(firstTask)
@@ -195,9 +206,7 @@
       nodeName: firstTask?.nodeName || '审批节点',
       nodeOrder: firstTask?.nodeOrder ?? 0,
       tasks,
-      displayTasks: onlyPending.value
-        ? orderedTasks.filter((task) => task.status === 'pending')
-        : orderedTasks,
+      displayTasks: orderedTasks,
       ...ruleMeta,
       approvedCount,
       rejectedCount,

@@ -1,6 +1,6 @@
 import { createApp, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ElConfigProvider } from 'element-plus'
+import { ElConfigProvider, ElScrollbar } from 'element-plus'
 import { setupGlobDirectives } from '@/directives'
 import language from '@/locales'
 import { store } from '@/store'
@@ -11,6 +11,8 @@ import '@styles/index.scss'
 
 const fixtureParams = new URLSearchParams(location.search)
 const mode = fixtureParams.get('mode')
+const narrowWorkbench = mode === 'workbench' && matchMedia('(width <= 768px)').matches
+const pageHeight = 'calc(100vh - 24px)'
 const appearanceEnabled = fixtureParams.has('appearance')
 const globalFocusEnabled = fixtureParams.has('global-focus')
 const { default: Page } =
@@ -39,23 +41,31 @@ const router = createRouter({
 })
 const renderPage = () => (mode === 'designer' ? h(Page, { definitionId: 'definition-a' }) : h(Page))
 const app = createApp({
-  render: () =>
-    h(
+  render: () => {
+    const pageView = h(
       'main',
       {
         class: 'art-page-view',
         style: {
           display: 'flex',
           flexDirection: 'column',
-          height: 'calc(100vh - 24px)',
+          height: pageHeight,
           minHeight: '0',
           padding: '12px',
-          overflow: 'hidden',
+          overflow: narrowWorkbench ? 'visible' : 'hidden',
           '--art-full-height': 'calc(100vh - 48px)'
         }
       },
       [appearanceEnabled ? h(ElConfigProvider, { size: 'default' }, renderPage) : renderPage()]
     )
+    return narrowWorkbench
+      ? h(
+          ElScrollbar,
+          { height: pageHeight, 'data-testid': 'workbench-page-scrollbar' },
+          () => pageView
+        )
+      : pageView
+  }
 })
 app.use(store)
 if (appearanceEnabled) {

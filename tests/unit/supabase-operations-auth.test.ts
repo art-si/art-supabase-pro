@@ -13,7 +13,7 @@ test(
   {
     timeout: 60_000
   },
-  async () => {
+  async ({ signal }) => {
     const parent = path.resolve('.artifacts/supabase-operations/runtime-tests')
     await mkdir(parent, { recursive: true })
     const root = await mkdtemp(path.join(parent, 'auth-'))
@@ -74,18 +74,21 @@ test(
     })
     const closed = once(child, 'close')
     try {
-      let ready = false
-      for (let attempt = 0; attempt < 200; attempt++) {
-        if (child.exitCode !== null) assert.fail(diagnostic)
+      const connectionPath = path.join(root, '.artifacts/supabase-operations/connection.json')
+      for (;;) {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          assert.fail(diagnostic || '运维执行端在生成连接文件前退出')
+        }
         try {
-          await readFile(path.join(root, '.artifacts/supabase-operations/connection.json'))
-          ready = true
+          await readFile(connectionPath, { signal })
           break
-        } catch {
-          await delay(100)
+        } catch (error) {
+          if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') {
+            throw error
+          }
+          await delay(100, undefined, { signal })
         }
       }
-      assert.ok(ready, diagnostic)
       const request = (token?: string, post = true) =>
         fetch(`http://127.0.0.1:${address.port}/runs`, {
           method: post ? 'POST' : 'GET',
@@ -97,7 +100,7 @@ test(
           ...(post
             ? { body: JSON.stringify({ operationId: 'updateBackup', parameters: {} }) }
             : {}),
-          signal: AbortSignal.timeout(5000)
+          signal: AbortSignal.any([signal, AbortSignal.timeout(5000)])
         })
       for (const [token, status, code] of [
         [undefined, 401, 'PLATFORM_AUTH_REQUIRED'],

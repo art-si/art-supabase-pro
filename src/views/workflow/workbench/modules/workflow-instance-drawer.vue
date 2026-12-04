@@ -90,10 +90,10 @@
                 <template #header
                   ><div class="workflow-instance__section-heading">
                     <ArtSectionTitle>审批任务</ArtSectionTitle>
-                    <span>{{ taskNodeCount }} 个节点 · {{ sortedTasks.length }} 项任务</span>
+                    <span>{{ taskNodeCount }} 个节点 · {{ tasks.length }} 项任务</span>
                   </div></template
                 >
-                <WorkflowTaskBoard :tasks="sortedTasks" />
+                <WorkflowTaskBoard :tasks="tasks" />
               </ArtSectionCard> </div
           ></ElTabPane>
           <ElTabPane name="history" label="流转记录" :lazy="false"
@@ -160,17 +160,10 @@
   let detailRequestId = 0
   let snapshotRequestId = 0
 
-  const sortedTasks = computed(() =>
-    [...(state.detail?.tasks || [])].sort(
-      (a, b) => a.nodeOrder - b.nodeOrder || a.createTime.localeCompare(b.createTime)
-    )
-  )
-  const taskNodeCount = computed(() => new Set(sortedTasks.value.map((task) => task.nodeKey)).size)
-  const sortedActions = computed(() =>
-    [...(state.detail?.actions || [])].sort((a, b) => b.createTime.localeCompare(a.createTime))
-  )
+  const tasks = computed(() => state.detail?.tasks ?? [])
+  const taskNodeCount = computed(() => new Set(tasks.value.map((task) => task.nodeKey)).size)
   const skippedNodeKeys = computed(() =>
-    sortedActions.value
+    (state.detail?.actions ?? [])
       .filter((action) => action.action === 'auto_skip' && action.nodeKey)
       .map((action) => String(action.nodeKey))
   )

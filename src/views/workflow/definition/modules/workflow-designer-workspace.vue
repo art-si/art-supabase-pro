@@ -404,7 +404,8 @@
 <script setup lang="ts">
   import ArtSectionCard from '@/components/core/surfaces/art-section-card/index.vue'
   import type { FormRules } from 'element-plus'
-  import { cloneDeep, isEqual, trim } from 'lodash-es'
+  import { cloneDeep, isEqual, maxBy, trim } from 'lodash-es'
+  import { getCurrentWorkflowVersion } from '@/utils/workflow-display'
   import { normalizeNullableText } from '@/utils/form/normalize'
   import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
@@ -1081,13 +1082,11 @@
     if (!detail) throw new Error('流程定义不存在')
     currentDefinition.value = detail
     identityLocked.value = Boolean(detail.currentVersionId)
-    const versions = [...(detail.versions || [])].sort(
-      (left, right) => right.versionNo - left.versionNo
-    )
     const editableVersion =
-      versions.find((version) => version.status === 'draft') ||
-      versions.find((version) => version.id === detail.currentVersionId) ||
-      versions[0]
+      maxBy(
+        detail.versions?.filter((version) => version.status === 'draft'),
+        (version) => version.versionNo
+      ) ?? getCurrentWorkflowVersion(detail)
     form.data = {
       id: detail.id,
       tenantId: detail.tenantId,
