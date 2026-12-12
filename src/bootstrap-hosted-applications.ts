@@ -1,115 +1,27 @@
 import type { Component } from 'vue'
+import { groupBy } from 'lodash-es'
 import { registerApplicationViewModules } from '@/router/core/component-loader'
 
 type HostedRouteComponentModule = { default: Component }
-type HostedIntegrationModule = {
-  registerFmsRecognitionIntegration?: () => void
-}
+type HostedIntegrationModule = { registerFmsRecognitionIntegration?: () => void }
 
-function registerHostedApplication(
-  applicationCode: string,
-  sourceRoot: string,
-  sourceModules: Record<string, () => Promise<HostedRouteComponentModule>>
-): void {
-  registerApplicationViewModules(applicationCode, sourceRoot, sourceModules)
-}
-
-// FMS 的识别器是可选集成。子仓未初始化时 glob 为空，平台仍可独立启动和构建。
-const fmsIntegrationModules = import.meta.glob<HostedIntegrationModule>(
-  '../modules/art-supabase-fms/src/integrations/index.ts',
+// 可选的识别器属于功能集成，目录本身完全由服务端提供。
+const integrations = import.meta.glob<HostedIntegrationModule>(
+  '../modules/art-supabase-*/src/integrations/index.ts',
   { eager: true }
 )
-Object.values(fmsIntegrationModules).forEach((module) => {
-  module.registerFmsRecognitionIntegration?.()
-})
+Object.values(integrations).forEach((module) => module.registerFmsRecognitionIntegration?.())
 
-registerHostedApplication(
-  'fms',
-  '../modules/art-supabase-fms/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-fms/src/views/**/*.vue',
-    '!../modules/art-supabase-fms/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-fms/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'hr',
-  '../modules/art-supabase-hr/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-hr/src/views/**/*.vue',
-    '!../modules/art-supabase-hr/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-hr/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'mdm',
-  '../modules/art-supabase-mdm/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-mdm/src/views/**/*.vue',
-    '!../modules/art-supabase-mdm/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-mdm/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'mes',
-  '../modules/art-supabase-mes/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-mes/src/views/**/*.vue',
-    '!../modules/art-supabase-mes/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-mes/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'pmis',
-  '../modules/art-supabase-pmis/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-pmis/src/views/**/*.vue',
-    '!../modules/art-supabase-pmis/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-pmis/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'scm',
-  '../modules/art-supabase-scm/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-scm/src/views/**/*.vue',
-    '!../modules/art-supabase-scm/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-scm/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'smis',
-  '../modules/art-supabase-smis/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-smis/src/views/**/*.vue',
-    '!../modules/art-supabase-smis/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-smis/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'tms',
-  '../modules/art-supabase-tms/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-tms/src/views/**/*.vue',
-    '!../modules/art-supabase-tms/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-tms/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'vms',
-  '../modules/art-supabase-vms/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-vms/src/views/**/*.vue',
-    '!../modules/art-supabase-vms/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-vms/src/views/**/components/**/*.vue'
-  ])
-)
-registerHostedApplication(
-  'wms',
-  '../modules/art-supabase-wms/src/views',
-  import.meta.glob<HostedRouteComponentModule>([
-    '../modules/art-supabase-wms/src/views/**/*.vue',
-    '!../modules/art-supabase-wms/src/views/**/modules/**/*.vue',
-    '!../modules/art-supabase-wms/src/views/**/components/**/*.vue'
-  ])
-)
+const views = import.meta.glob<HostedRouteComponentModule>([
+  '../modules/art-supabase-*/src/views/**/*.vue',
+  '!../modules/art-supabase-*/src/views/**/modules/**/*.vue',
+  '!../modules/art-supabase-*/src/views/**/components/**/*.vue'
+])
+const modules = groupBy(Object.entries(views), ([path]) => path.split('/')[2])
+for (const [directory, entries] of Object.entries(modules)) {
+  registerApplicationViewModules(
+    directory.slice('art-supabase-'.length),
+    `../modules/${directory}/src/views`,
+    Object.fromEntries(entries)
+  )
+}

@@ -57,6 +57,7 @@
 
   interface MenuFormData extends MenuFormSelectData {
     id?: string
+    appCode?: string
     parentId?: string | null
     name: string
     title: string
@@ -97,6 +98,10 @@
   type MenuType = 'folder' | 'menu' | 'button'
   type MenuFormModel = MenuFormData & { type: MenuType }
 
+  const props = defineProps<{
+    applications: { value: string; label: string }[]
+    selectedApplication?: string
+  }>()
   const emit = defineEmits<Emits>()
   const dialogRef = ref<ArtDialogExpose<MenuDialogOpenData>>()
   const menuTreeSession = useArtOverlaySession(() => Boolean(unref(dialogRef.value?.visible)))
@@ -108,6 +113,7 @@
 
   const createInitialForm = (): MenuFormModel => ({
     id: undefined,
+    appCode: props.selectedApplication || undefined,
     type: 'menu',
     parentId: '',
     name: '',
@@ -209,6 +215,22 @@
    */
   const formItems = computed<FormItem[]>(() => {
     const baseItems: FormItem[] = [
+      {
+        key: 'appCode',
+        label: '所属应用',
+        type: 'select',
+        options: props.applications,
+        hidden: !!form.value.parentId || form.value.type === 'button',
+        props: {
+          filterable: true,
+          placeholder: '选择顶级菜单所属应用',
+          disabled: ['System', 'Dashboard'].includes(form.value.name)
+        },
+        formItemProps: {
+          rules: [{ required: true, message: '请选择所属应用', trigger: 'change' }]
+        },
+        description: '下级菜单和按钮自动继承。调整归属会保留原网址和角色授权。'
+      },
       {
         label: '菜单类型',
         key: 'type',
@@ -498,6 +520,7 @@
     const meta = routeMeta as NonNullable<AppRouteRecord['meta']>
     Object.assign(form.value, {
       id,
+      appCode: row.appCode || form.value.appCode,
       parentId,
       type: type || defaultType,
       title: formatMenuTitle(meta?.title || ''),
@@ -538,7 +561,17 @@
     }
 
     try {
-      const { id, parentId, path, component = '', name, type, sort, ...rest } = toRaw(form.value)
+      const {
+        id,
+        appCode,
+        parentId,
+        path,
+        component = '',
+        name,
+        type,
+        sort,
+        ...rest
+      } = toRaw(form.value)
       const normalizedParentId = normalizeMenuParentId(parentId)
       if (!isMenuParentAvailable(sourceMenuTree.value, id, normalizedParentId)) {
         ElMessage.error('父级菜单无效，不能选择当前菜单或其下级')
@@ -567,6 +600,7 @@
         : []
       const normalizedSort = sortUpdates.find((item) => item.id === id)?.sort ?? sort
       const params: AppRouteRecord = {
+        ...(!normalizedParentId && appCode ? { appCode } : {}),
         parentId: normalizedParentId,
         path: submitPath,
         component: submitComponent,

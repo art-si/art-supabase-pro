@@ -27,6 +27,7 @@
  *
  * @module store/modules/menu
  */
+import type { AccessibleApplication } from '@/api/system-manage/application-access'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { AppRouteRecord } from '@/types/router'
@@ -38,6 +39,10 @@ import { HOME_PAGE_PATH } from '@/router'
  */
 export const useMenuStore = defineStore('menuStore', () => {
   /** 首页路径 */
+  const applications = ref<AccessibleApplication[]>([])
+  const setApplications = (rows: AccessibleApplication[]) => {
+    applications.value = rows
+  }
   const homePath = ref(HOME_PAGE_PATH)
   /** 菜单列表 */
   const menuList = ref<AppRouteRecord[]>([])
@@ -92,6 +97,7 @@ export const useMenuStore = defineStore('menuStore', () => {
    * 执行所有存储的路由移除函数并清空数组
    */
   const removeAllDynamicRoutes = () => {
+    applications.value = []
     buttonList.value = []
     removeRouteFns.value.forEach((fn) => fn())
     removeRouteFns.value = []
@@ -105,6 +111,8 @@ export const useMenuStore = defineStore('menuStore', () => {
   }
 
   return {
+    applications,
+    setApplications,
     menuList,
     buttonList,
     menuWidth,

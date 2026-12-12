@@ -9,8 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_CLOUDBASE_REGION?: string
   readonly VITE_CLOUDBASE_HTTP_ORIGIN?: string
   readonly VITE_CLOUDBASE_EDGE_ORIGIN?: string
-  readonly VITE_APP_CODE?:
-    'platform' | 'fms' | 'hr' | 'mdm' | 'mes' | 'smis' | 'tms' | 'vms' | 'wms'
+  readonly VITE_APP_CODE?: string
 }
 
 interface ImportMeta {

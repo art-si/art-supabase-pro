@@ -84,12 +84,9 @@ test('accepts independently built application view registrations before bootstra
   assert.equal(registered['../../views/vms/vehicle-query/index.vue'], loader)
 })
 
-test('identifies missing business application pages for the host fallback', () => {
-  assert.equal(resolveHostedApplicationCode('/vms/vehicle-query'), 'vms')
-  assert.equal(resolveHostedApplicationCode('/fms/accounting/account-set'), 'fms')
-  assert.equal(resolveHostedApplicationCode('/mdm/workbench'), 'mdm')
-  assert.equal(resolveHostedApplicationCode('/mes/workbench'), 'mes')
-  assert.equal(resolveHostedApplicationCode('/wms/workbench'), 'wms')
-  assert.equal(resolveHostedApplicationCode('/system/user'), null)
-  assert.equal(resolveHostedApplicationCode('/unknown/page'), null)
+test('missing modules use the authorized menu owner, never an inferred URL prefix', () => {
+  assert.equal(resolveHostedApplicationCode('unlisted-crm'), 'unlisted-crm')
+  assert.equal(resolveHostedApplicationCode('platform'), null)
+  assert.equal(resolveHostedApplicationCode('/old/page'), null)
+  assert.equal(resolveHostedApplicationCode(), null)
 })

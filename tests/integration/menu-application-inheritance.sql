@@ -128,20 +128,32 @@ begin
     or scm_parent is null or wms_parent is null or real_menu is null or real_child is null then
     raise exception '[menu-application] Required actors or menu fixtures are missing';
   end if;
-  if before_parent is distinct from scm_parent or before_code is distinct from 'scm' then
-    raise exception '[menu-application] Purchase inbound is not below SCM purchase management';
+  if before_code is null or not exists (
+    select from public.sys_menu where id=before_parent and app_code=before_code
+  ) then
+    raise exception '[menu-application] Purchase inbound does not inherit its configured parent';
   end if;
   if (select path from public.sys_menu where id = real_menu)
     is distinct from '/wms/inbound-business/purchase-inbound' then
     raise exception '[menu-application] Purchase inbound address changed before test';
   end if;
   real_child_route := pg_temp.menu_full_path(real_child);
-  perform pg_temp.assert_subtree_application(real_menu, 'scm');
+  perform pg_temp.assert_subtree_application(real_menu, before_code);
 
   perform set_config('request.jwt.claim.sub', super_uid::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', super_uid, 'role', 'authenticated')::text, true);
   perform set_config('request.headers', '{}', true);
   execute 'set local role authenticated';
+
+  -- The configured parent can change. Establish the SCM starting point in this transaction only.
+  if before_parent is distinct from scm_parent then
+    update public.sys_menu set parent_id = scm_parent where id = real_menu;
+  end if;
+  perform pg_temp.assert_subtree_application(real_menu, 'scm');
+  if (select path from public.sys_menu where id = real_menu) is distinct from '/wms/inbound-business/purchase-inbound'
+    or pg_temp.menu_full_path(real_child) is distinct from real_child_route then
+    raise exception '[menu-application] Purchase inbound URL changed when preparing the SCM fixture';
+  end if;
 
   -- A new descendant must inherit its parent even when the submitted code is forged.
   insert into public.sys_menu(name, path, component, parent_id, type, app_code, meta, sort)

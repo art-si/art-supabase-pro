@@ -760,7 +760,7 @@
     /** 勾选数据后显示在表格上方的批量操作；未勾选时不占用空间。 */
     selectionActions?: ArtTableQueryHeaderAction[]
     /** 内管模式的数据接口。传入后 ArtTableQuery 会内部创建 useTable 并接管查询、分页、刷新。 */
-    apiFn?: ArtTableQueryApiFn
+    apiFn?(...args: Parameters<ArtTableQueryApiFn>): ReturnType<ArtTableQueryApiFn>
     /** 内管模式的默认接口参数，默认会合并 { current: 1, size: 20 }。 */
     apiParams?: TableQueryRecord
     /** 内管模式是否挂载后立即请求接口，默认 true。false 时可通过 ref.getData()/refreshData() 手动加载。 */
@@ -780,7 +780,9 @@
     /** 数据转换函数 */
     dataTransformer?: ArtTableQueryDataTransformer
     /** 响应适配器，用于把接口响应转成 records/total/current/size */
-    responseAdapter?: ArtTableQueryResponseAdapter
+    responseAdapter?(
+      ...args: Parameters<ArtTableQueryResponseAdapter>
+    ): ReturnType<ArtTableQueryResponseAdapter>
     /** 请求成功回调 */
     onSuccess?: ArtTableQuerySuccessHandler
     /** 请求失败回调 */

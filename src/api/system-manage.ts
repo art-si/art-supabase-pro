@@ -849,6 +849,7 @@ export async function saveRoleMenuList(params: {
 export interface MenuListParams {
   name?: string
   path?: string
+  appCode?: string
   recordId?: string
 }
 
@@ -873,10 +874,13 @@ async function fetchMenuRows(
     p_include_child_state: Boolean(options.includeChildState)
   })
 
-  return await responseHandle<AppRouteRecord[]>(
+  const result = await responseHandle<AppRouteRecord[]>(
     () => (signal ? query.abortSignal(signal) : query),
     {}
   )
+  if (!params.appCode || !result.data) return result
+  const data = result.data.filter((row) => row.appCode === params.appCode)
+  return { ...result, data, total: data.length }
 }
 
 // 菜单管理默认只加载一级节点；搜索和定向定位保留全局查询能力。

@@ -7,7 +7,7 @@
  */
 
 import { defineComponent, h, type Component } from 'vue'
-import { APPLICATION_CODES, type ApplicationCode } from '@/config/application'
+import { isApplicationCode, type ApplicationCode } from '@/config/application'
 import { loadPlatformHostRouteModules } from '@/router/core/platform-route-modules'
 
 type AsyncRouteComponent = () => Promise<Component>
@@ -51,17 +51,8 @@ export async function preloadRouteComponent(component: unknown): Promise<void> {
   await component[ROUTE_COMPONENT_PRELOAD]()
 }
 
-export function resolveHostedApplicationCode(componentPath: string): HostedApplicationCode | null {
-  const applicationCode = componentPath.split('/').filter(Boolean)[0]
-  if (
-    !applicationCode ||
-    applicationCode === 'platform' ||
-    !APPLICATION_CODES.includes(applicationCode as ApplicationCode)
-  ) {
-    return null
-  }
-
-  return applicationCode as HostedApplicationCode
+export function resolveHostedApplicationCode(owner?: string): HostedApplicationCode | null {
+  return owner !== 'platform' && isApplicationCode(owner) ? owner : null
 }
 
 export function mapApplicationViewModules(
@@ -117,7 +108,7 @@ export class ComponentLoader {
   /**
    * 加载组件
    */
-  load(componentPath: string): AsyncRouteComponent {
+  load(componentPath: string, owner?: string): AsyncRouteComponent {
     if (!componentPath) {
       return this.createEmptyComponent()
     }
@@ -130,7 +121,7 @@ export class ComponentLoader {
     const module = this.modules[fullPath] || this.modules[fullPathWithIndex]
 
     if (!module) {
-      const hostedApplicationCode = resolveHostedApplicationCode(componentPath)
+      const hostedApplicationCode = resolveHostedApplicationCode(owner)
       if (hostedApplicationCode) {
         if (!warnedMissingHostedApplications.has(hostedApplicationCode)) {
           warnedMissingHostedApplications.add(hostedApplicationCode)
@@ -138,7 +129,7 @@ export class ComponentLoader {
             `[ComponentLoader] ${hostedApplicationCode.toUpperCase()} 子模块未装载，相关授权菜单将使用缺失模块提示页`
           )
         }
-        return this.createErrorComponent(componentPath)
+        return this.createErrorComponent(componentPath, hostedApplicationCode)
       }
 
       console.error(
@@ -179,8 +170,10 @@ export class ComponentLoader {
   /**
    * 创建错误提示组件
    */
-  private createErrorComponent(componentPath: string): AsyncRouteComponent {
-    const applicationCode = resolveHostedApplicationCode(componentPath)
+  private createErrorComponent(
+    componentPath: string,
+    applicationCode?: string
+  ): AsyncRouteComponent {
     if (applicationCode) {
       return async () => {
         const { default: ModuleUnavailable } =

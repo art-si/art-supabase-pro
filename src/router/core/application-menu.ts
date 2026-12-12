@@ -93,11 +93,12 @@ function buildFullPath(path: string, parentPath: string): string {
  */
 export function flattenStandaloneApplicationMenu(
   menuList: AppRouteRecord[],
-  applicationCode: ApplicationCode
+  applicationCode: ApplicationCode,
+  rootPath?: string
 ): AppRouteRecord[] {
   if (applicationCode === 'platform') return menuList
 
-  const applicationRootPath = `/${applicationCode}`
+  const applicationRootPath = rootPath ?? (menuList.length === 1 ? menuList[0]?.path : undefined)
   return menuList.flatMap((item) => {
     const normalizedPath = item.path.replace(/\/$/, '')
     if (normalizedPath !== applicationRootPath || !item.children?.length) {
@@ -109,4 +110,38 @@ export function flattenStandaloneApplicationMenu(
       component: child.component || (child.children?.length ? RoutesAlias.Layout : child.component)
     }))
   })
+}
+
+/** Only consider visible authorized leaves. A menu may keep an absolute URL from its previous parent. */
+export function resolveApplicationLanding(
+  roots: AppRouteRecord[],
+  preferred?: string | null
+): string {
+  let first = ''
+  function visit(nodes: AppRouteRecord[]): string {
+    for (const node of nodes) {
+      if (
+        node.meta.isHide ||
+        node.meta.isEnable === false ||
+        node.type === 'button' ||
+        node.meta.link
+      )
+        continue
+      if (node.children?.length) {
+        const selected = visit(node.children)
+        if (selected) return selected
+      }
+      if (
+        node.type === 'folder' ||
+        node.component === RoutesAlias.Layout ||
+        !node.path.startsWith('/') ||
+        !(node.component || node.meta.isIframe)
+      )
+        continue
+      if (preferred && node.id === preferred) return node.path
+      if (!first) first = node.path
+    }
+    return ''
+  }
+  return visit(roots) || first
 }

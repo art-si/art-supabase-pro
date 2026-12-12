@@ -114,7 +114,7 @@
     deepClone: true
   })
 
-  const applicationLabel = computed(() => (menu.value?.appCode || 'platform').toUpperCase())
+  const applicationLabel = computed(() => menu.value?.appCode?.toUpperCase() || '—')
   const menuDescription = computed(() => {
     if (menu.value?.type === 'button') {
       return '该节点用于控制页面内具体操作，可在角色权限树中独立分配。'

@@ -44,7 +44,12 @@
 
     <!-- 菜单详情与维护弹窗 -->
     <MenuDetailDrawer ref="menuDetailDrawerRef" />
-    <MenuDialog ref="menuDialogRef" @submit="handleMenuChanged" />
+    <MenuDialog
+      ref="menuDialogRef"
+      :applications="applicationOptions"
+      :selected-application="formFilters.appCode"
+      @submit="handleMenuChanged"
+    />
     <MenuSortDialog ref="menuSortDialogRef" @submit="handleMenuChanged" />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSubmit" />
   </div>
@@ -52,6 +57,10 @@
 
 <script setup lang="ts">
   import { getFriendlySupabaseErrorMessage } from '@/utils/supabase'
+  import { fetchApplicationRegistry } from '@/api/system-manage/application-registry'
+  import { useUserStore } from '@/store/modules/user'
+  import { useMenuStore } from '@/store/modules/menu'
+  import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
   import { useRecordDeleteGuard } from '@/hooks/core/useRecordDeleteGuard'
   import { formatMenuTitle } from '@/utils/router'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
@@ -101,6 +110,28 @@
   defineOptions({ name: 'Menus' })
 
   const route = useRoute()
+  const user = useUserStore()
+  const menuStore = useMenuStore()
+  const applicationOptions = ref<{ label: string; value: string }[]>([])
+  const initialApplication = () =>
+    typeof route.query.appCode === 'string' ? route.query.appCode : ''
+  async function loadApplications() {
+    try {
+      const apps = user.isPlatformSuper ? await fetchApplicationRegistry() : menuStore.applications
+      applicationOptions.value = apps
+        .filter((app) => app.appType !== 'external')
+        .map((app) => ({
+          value: app.code,
+          label: [app.shortName, app.name].filter(Boolean).join(' ')
+        }))
+    } catch (cause) {
+      notifyFriendlyError(cause, '应用选项加载失败，请刷新后重试')
+    }
+  }
+  onMounted(loadApplications)
+  onActivated(() => {
+    if (applicationOptions.value.length) void loadApplications()
+  })
 
   const treeUtils = new TreeUtils({
     idKey: 'id',
@@ -141,7 +172,7 @@
   const { hasAuth } = useAuth()
   const canSortMenu = computed(() => hasAuth('System:Menu:Edit'))
 
-  const showSearchBar = ref(false)
+  const showSearchBar = ref(Boolean(initialApplication()))
   // 弹窗相关
   const tableQueryRef = ref<ArtTableQueryExpose>()
   const menuDialogRef = ref<MenuDialogExpose>()
@@ -156,6 +187,7 @@
   // 搜索相关
   const initialSearchState = {
     name: '',
+    appCode: initialApplication(),
     path: ''
   }
 
@@ -166,6 +198,13 @@
   }
 
   const formItems = computed<SearchFormItem[]>(() => [
+    {
+      label: '所属应用',
+      key: 'appCode',
+      type: 'select',
+      options: applicationOptions.value,
+      props: { clearable: true, filterable: true, placeholder: '全部应用' }
+    },
     {
       label: '菜单名称',
       key: 'name',
@@ -268,6 +307,15 @@
           ])
         ])
       }
+    },
+    {
+      prop: 'appCode',
+      label: '所属应用',
+      minWidth: 148,
+      formatter: (row) =>
+        applicationOptions.value.find((item) => item.value === row.appCode)?.label ||
+        row.appCode?.toUpperCase() ||
+        '—'
     },
     {
       prop: 'type',
@@ -428,6 +476,7 @@
   const fetchTableData = (params: MenuListParams, context?: { signal?: AbortSignal }) => {
     const query: MenuListParams = {
       name: params.name,
+      appCode: params.appCode,
       path: params.path,
       recordId: typeof route.query.recordId === 'string' ? route.query.recordId : undefined
     }
@@ -600,9 +649,11 @@
   }
 
   watch(
-    () => route.query.recordId,
+    () => [route.query.recordId, route.query.appCode],
     () => {
-      formFilters.value = { ...initialSearchState }
+      if (route.name !== 'Menu') return
+      formFilters.value = { ...initialSearchState, appCode: initialApplication() }
+      if (initialApplication()) showSearchBar.value = true
       void tableQueryRef.value?.refreshCreate()
     }
   )

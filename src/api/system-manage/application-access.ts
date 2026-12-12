@@ -1,4 +1,10 @@
-import type { ApplicationCode } from '@/config/application'
+import { chunk } from 'lodash-es'
+import {
+  currentApplication,
+  isApplicationCode,
+  type ApplicationCode,
+  type ApplicationType
+} from '@/config/application'
 import { useSupabase } from '@/hooks/core/useSupabase'
 import type { QueryResult } from '@/types/api/response'
 import type { AppRouteRecord } from '@/types/router'
@@ -26,6 +32,17 @@ export async function fetchCurrentUserMenus(
   applicationCodes: ApplicationCode[],
   signal?: AbortSignal
 ) {
+  const groups = chunk(applicationCodes, 20)
+  const batches = await Promise.all(groups.map((codes) => fetchMenuBatch(codes, signal)))
+  const failure = batches.find((batch) => batch.error)
+  if (failure) return failure
+  return {
+    data: Object.fromEntries(batches.flatMap((batch) => Object.entries(batch.data ?? {}))),
+    error: null
+  }
+}
+
+async function fetchMenuBatch(applicationCodes: ApplicationCode[], signal?: AbortSignal) {
   const query = supabase.rpc('get_menus_for_current_applications', {
     p_app_codes: applicationCodes
   })
@@ -43,7 +60,15 @@ export async function fetchCurrentUserMenus(
       if (!Array.isArray(rows) || !rows.every(isAuthorizedMenuRow)) {
         throw new Error('菜单服务返回的数据无效')
       }
-      return [code, rows.map((row) => ({ ...row, path: row.path ?? '' }))] as const
+      return [
+        code,
+        rows.map((row) => ({
+          ...row,
+          appCode: code,
+          meta: { ...row.meta, appCode: code },
+          path: row.path ?? ''
+        }))
+      ] as const
     })
   )
   return { ...result, data }
@@ -72,6 +97,50 @@ export interface AccessibleApplication {
   description: string | null
   baseUrl: string
   sort: number
+  shortName?: string
+  category?: string
+  categoryName?: string
+  appType?: ApplicationType
+  icon?: string
+  iconUrl?: string | null
+  themeColor?: string | null
+  visible?: boolean
+  available?: boolean
+  newWindow?: boolean
+  defaultMenuId?: string | null
+  rootPath?: string
+  revision?: string
+}
+
+function validApplication(row: unknown): row is AccessibleApplication {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false
+  const item: Record<string, unknown> = { ...row }
+  return (
+    isApplicationCode(item.code) &&
+    typeof item.name === 'string' &&
+    typeof item.baseUrl === 'string' &&
+    (item.appType === undefined ||
+      item.appType === 'hosted' ||
+      item.appType === 'standalone' ||
+      item.appType === 'external') &&
+    [
+      'shortName',
+      'icon',
+      'iconUrl',
+      'description',
+      'category',
+      'categoryName',
+      'defaultMenuId',
+      'revision',
+      'themeColor',
+      'rootPath'
+    ].every((key) => item[key] == null || typeof item[key] === 'string') &&
+    ['available', 'visible', 'newWindow'].every(
+      (key) => item[key] === undefined || typeof item[key] === 'boolean'
+    ) &&
+    (item.sort === undefined || Number.isFinite(item.sort)) &&
+    (!item.iconUrl || (typeof item.iconUrl === 'string' && /^https:\/\//.test(item.iconUrl)))
+  )
 }
 
 const ACCESSIBLE_APPLICATIONS_CACHE_TTL_MS = 30_000
@@ -102,7 +171,10 @@ async function requestAccessibleApplications(
   signal?: AbortSignal
 ): Promise<QueryResult<AccessibleApplication[]>> {
   const requestCacheVersion = accessibleApplicationsCacheVersion
-  const query = supabase.rpc('get_accessible_applications')
+  const query = supabase.rpc('get_accessible_applications', {
+    p_client: 'web',
+    p_environment: currentApplication.environment
+  })
   const result = await responseHandle<AccessibleApplication[]>(
     () => (signal ? query.abortSignal(signal) : query),
     {
@@ -110,6 +182,8 @@ async function requestAccessibleApplications(
     }
   )
 
+  if (!result.error && (!Array.isArray(result.data) || !result.data.every(validApplication)))
+    throw new Error('应用目录数据无效，请重试')
   if (requestCacheVersion === accessibleApplicationsCacheVersion && !result.error && result.data) {
     accessibleApplicationsCache = {
       data: result.data.slice(),
@@ -121,8 +195,8 @@ async function requestAccessibleApplications(
 }
 
 /** 获取当前用户可进入的独立应用。 */
-export async function fetchAccessibleApplications(signal?: AbortSignal) {
-  const cached = getCachedAccessibleApplications()
+export async function fetchAccessibleApplications(signal?: AbortSignal, force = false) {
+  const cached = force ? undefined : getCachedAccessibleApplications()
   if (cached) return cached
 
   // 路由初始化携带的 signal 只服务当前导航，不能共享给壳层组件。

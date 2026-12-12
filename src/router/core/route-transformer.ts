@@ -44,7 +44,7 @@ export class RouteTransformer {
     } else if (this.isFirstLevelRoute(route, depth)) {
       this.handleFirstLevelRoute(converted, route, component as string)
     } else {
-      this.handleNormalRoute(converted, component as string)
+      this.handleNormalRoute(converted, component as string, route.appCode)
     }
 
     // 递归处理子路由
@@ -107,7 +107,7 @@ export class RouteTransformer {
     converted.children = [
       {
         ...route,
-        component: component ? this.componentLoader.load(component) : undefined
+        component: component ? this.componentLoader.load(component, route.appCode) : undefined
       } as ConvertedRoute
     ]
   }
@@ -115,9 +115,13 @@ export class RouteTransformer {
   /**
    * 处理普通路由
    */
-  private handleNormalRoute(converted: ConvertedRoute, component: string | undefined): void {
+  private handleNormalRoute(
+    converted: ConvertedRoute,
+    component: string | undefined,
+    owner?: string
+  ): void {
     if (component) {
-      converted.component = this.componentLoader.load(component)
+      converted.component = this.componentLoader.load(component, owner)
     }
   }
 

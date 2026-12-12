@@ -3808,6 +3808,19 @@ export const systemButtonPermissionCatalog: BusinessMenuButtonCatalogEntry[] = [
     ]
   },
   {
+    menuName: 'ApplicationManagement',
+    buttons: [
+      button('View', '查看应用', 'System:Application:View'),
+      button('Add', '新增应用', 'System:Application:Add'),
+      button('Edit', '编辑应用', 'System:Application:Edit'),
+      button('Status', '启停应用', 'System:Application:Status'),
+      button('Bind', '关联菜单', 'System:Application:Bind'),
+      button('Endpoint', '配置入口', 'System:Application:Endpoint'),
+      button('Trust', '授权单点登录', 'System:Application:Trust'),
+      button('Delete', '删除应用', 'System:Application:Delete')
+    ]
+  },
+  {
     menuName: 'DocumentNumberRule',
     buttons: [
       button('Add', '新增编号规则', 'System:DocumentNumberRule:Add'),

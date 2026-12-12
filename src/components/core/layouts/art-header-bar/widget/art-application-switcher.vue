@@ -1,30 +1,48 @@
 <template>
   <ElDropdown
-    v-if="switcherEntries.length > 1"
+    v-if="switcherEntries.length"
+    :max-height="'min(75vh, 680px)'"
     trigger="click"
     placement="bottom-end"
+    @visible-change="onVisible"
     @command="switchApplication"
   >
     <button class="application-switcher" type="button" aria-label="切换业务应用">
       <ArtSvgIcon icon="ri:apps-2-line" />
-      <span>{{ activeApplicationCode.toUpperCase() }}</span>
+      <span class="max-w-28 truncate" :title="activeLabel">{{ activeLabel }}</span>
       <ArtSvgIcon class="application-switcher__arrow" icon="ri:arrow-down-s-line" />
     </button>
 
     <template #dropdown>
-      <ElDropdownMenu class="application-switcher__menu">
+      <ElDropdownMenu class="application-switcher__menu" :class="{ 'is-refreshing': refreshing }">
         <ElDropdownItem
           v-for="application in switcherEntries"
           :key="application.code"
           :command="application.code"
-          :disabled="application.code === activeApplicationCode"
+          :disabled="application.code === activeApplicationCode || application.available === false"
         >
           <span class="application-switcher__item-icon">
-            <ArtSvgIcon :icon="iconByApplication[application.code] ?? 'ri:apps-line'" />
+            <img
+              v-if="application.iconUrl"
+              :src="application.iconUrl"
+              width="24"
+              height="24"
+              alt=""
+              class="rounded object-contain"
+            />
+            <ArtSvgIcon
+              v-else
+              :icon="application.icon || 'ri:apps-line'"
+              :style="{ color: application.themeColor || undefined }"
+            />
           </span>
           <span class="application-switcher__item-copy">
-            <strong>{{ application.name }}</strong>
-            <small>{{ application.description || '独立业务应用' }}</small>
+            <strong :title="displayName(application)">{{ displayName(application) }}</strong>
+            <small>{{
+              application.available === false
+                ? '暂未开放'
+                : application.description || application.shortName
+            }}</small>
           </span>
           <ArtSvgIcon
             v-if="application.code === activeApplicationCode"
@@ -38,107 +56,48 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    fetchAccessibleApplications,
-    type AccessibleApplication
-  } from '@/api/system-manage/application-access'
-  import {
-    APPLICATION_PROFILES,
-    currentApplication,
-    resolveApplicationCode,
-    type ApplicationCode
-  } from '@/config/application'
   import { useMenuStore } from '@/store/modules/menu'
-  import { getFirstMenuPath, resolveMenuRootPath } from '@/utils/navigation/route'
+  import { currentApplication } from '@/config/application'
+  import type { AccessibleApplication } from '@/api/system-manage/application-access'
   import { navigateToApplication } from '@/utils/application-navigation'
-  import { WEB_LINKS } from '@/utils/constants'
-  import { ElMessage } from 'element-plus'
+  import { refreshApplicationDirectory } from '@/router/core/refresh-applications'
+  import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
 
   defineOptions({ name: 'ArtApplicationSwitcher' })
-
-  type SwitcherEntryCode = ApplicationCode | 'docs'
-
-  interface SwitcherEntry {
-    code: SwitcherEntryCode
-    name: string
-    description: string | null
-    baseUrl: string
-  }
-
-  const applications = ref<AccessibleApplication[]>([])
   const route = useRoute()
   const menuStore = useMenuStore()
-  const activeApplicationCode = computed(() =>
-    currentApplication.code === 'platform'
-      ? resolveApplicationCode(resolveMenuRootPath(route.matched, route.path).split('/')[1])
-      : currentApplication.code
+  const refreshing = ref(false)
+  const activeApplicationCode = computed(() => route.meta.appCode || currentApplication.code)
+  const switcherEntries = computed(() =>
+    menuStore.applications.filter((item) => item.visible !== false)
   )
-  const documentationEntry: SwitcherEntry = {
-    code: 'docs',
-    name: 'DOC官方文档',
-    description: '官方文档、使用指南与技术支持',
-    baseUrl: WEB_LINKS.DOCS
+  const activeLabel = computed(
+    () =>
+      menuStore.applications.find((item) => item.code === activeApplicationCode.value)?.shortName ||
+      String(activeApplicationCode.value).toUpperCase()
+  )
+  function displayName(app: AccessibleApplication) {
+    return app.shortName && !app.name.startsWith(app.shortName)
+      ? app.shortName + ' ' + app.name
+      : app.name
   }
-  const switcherEntries = computed<SwitcherEntry[]>(() => [
-    ...(applications.value.length
-      ? applications.value.map((application) => ({
-          ...application,
-          name: APPLICATION_PROFILES[application.code].name
-        }))
-      : [
-          {
-            code: currentApplication.code,
-            name: currentApplication.name,
-            description: currentApplication.description,
-            baseUrl: window.location.href
-          }
-        ]),
-    documentationEntry
-  ])
-
-  const iconByApplication: Record<SwitcherEntryCode, string> = {
-    platform: 'ri:building-4-line',
-    fms: 'ri:bank-card-line',
-    hr: 'ri:team-line',
-    mdm: 'ri:database-2-line',
-    mes: 'ri:tools-line',
-    pmis: 'ri:settings-5-line',
-    scm: 'ri:links-line',
-    smis: 'ri:shield-check-line',
-    tms: 'ri:apps-2-line',
-    vms: 'ri:truck-line',
-    wms: 'ri:store-3-line',
-    docs: 'ri:book-open-line'
-  }
-
-  onMounted(async () => {
-    const { data, error } = await fetchAccessibleApplications()
-    if (!error) applications.value = data ?? []
-  })
-
-  async function switchApplication(code: SwitcherEntryCode): Promise<void> {
-    if (code === 'docs') {
-      window.open(WEB_LINKS.DOCS, '_blank', 'noopener,noreferrer')
-      return
-    }
-
-    if (code === activeApplicationCode.value) return
-
-    const target = applications.value.find((application) => application.code === code)
-    if (!target) {
-      ElMessage.error('暂时无法打开该业务应用，请刷新页面后重试')
-      return
-    }
-
-    const menuRoot = menuStore.menuList.find((menu) => menu.path === `/${code}`)
-    const routePath = menuRoot
-      ? getFirstMenuPath([menuRoot]) || APPLICATION_PROFILES[code].defaultPath
-      : APPLICATION_PROFILES[code].defaultPath
-
+  async function onVisible(open: boolean) {
+    if (!open || refreshing.value) return
+    refreshing.value = true
     try {
-      await navigateToApplication(code, routePath)
-    } catch {
-      ElMessage.error('业务应用切换失败，请稍后重试')
+      await refreshApplicationDirectory()
+    } catch (cause) {
+      notifyFriendlyError(cause, '应用目录加载失败，请重新打开后重试')
+    } finally {
+      refreshing.value = false
+    }
+  }
+  async function switchApplication(code: string) {
+    if (code === activeApplicationCode.value) return
+    try {
+      await navigateToApplication(code)
+    } catch (cause) {
+      notifyFriendlyError(cause, '业务应用切换失败，请检查入口或菜单权限后重试')
     }
   }
 </script>
@@ -181,6 +140,12 @@
       gap: 10px;
       align-items: center;
       min-height: 60px;
+    }
+  }
+
+  .application-switcher__menu {
+    &.is-refreshing {
+      cursor: progress;
     }
   }
 

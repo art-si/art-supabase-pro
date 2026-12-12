@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import language from '@/locales'
 import { store } from '@/store'
 import { useMenuStore } from '@/store/modules/menu'
+import { fetchAccessibleApplications } from '@/api/system-manage/application-access'
 import { useSettingStore } from '@/store/modules/setting'
 import { MenuTypeEnum } from '@/enums/app-enum'
 import ArtSidebarMenu from '@/components/core/layouts/art-menus/art-sidebar-menu/index.vue'
@@ -18,6 +19,7 @@ const router = createRouter({
     {
       path: '/scm',
       name: 'ScmRootPreview',
+      meta: { appCode: 'scm' },
       component: RouterView,
       children: [
         {
@@ -89,4 +91,9 @@ useMenuStore().setMenuList([
 void router
   .push(path)
   .then(() => router.isReady())
+  .then(async () => {
+    const { data, error } = await fetchAccessibleApplications()
+    if (error) throw error
+    useMenuStore().setApplications(data ?? [])
+  })
   .then(() => app.mount('#menu-moved-route-preview'))

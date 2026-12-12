@@ -241,6 +241,10 @@ test.describe('菜单层级隔离只读集成', () => {
       route.fulfill({ json: { enabled: false, profiles: [] } })
     )
     await mockApplicationMenus(page, { platform: menus })
+    await page.route('**/rest/v1/rpc/manage_application', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ p_action: 'list', p_input: {} })
+      return route.fulfill({ json: [] })
+    })
     const readonlyRpc = new Set([
       'current_is_super',
       'current_user_role_names',
@@ -259,6 +263,7 @@ test.describe('菜单层级隔离只读集成', () => {
       const path = new URL(request.url()).pathname
       if (
         request.method() !== 'GET' &&
+        !(path.endsWith('/rpc/manage_application') && request.postDataJSON().p_action === 'list') &&
         !(path.includes('/rpc/') && readonlyRpc.has(path.split('/').at(-1) ?? ''))
       ) {
         writes.push(`${request.method()} ${path}`)
@@ -283,6 +288,7 @@ test.describe('菜单层级隔离只读集成', () => {
       await route.fulfill({
         json: rows.map((row) => ({
           ...row,
+          app_code: 'platform',
           hasChildren: menus.some((child) => child.parentId === row.id)
         }))
       })

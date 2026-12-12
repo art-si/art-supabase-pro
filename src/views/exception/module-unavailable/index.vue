@@ -36,21 +36,26 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
-  import { APPLICATION_PROFILES, type ApplicationCode } from '@/config/application'
+  import { useMenuStore } from '@/store/modules/menu'
   import { useCommon } from '@/hooks/core/useCommon'
 
   defineOptions({ name: 'ModuleUnavailable' })
 
-  type HostedApplicationCode = Exclude<ApplicationCode, 'platform'>
-
   const props = defineProps<{
-    applicationCode: HostedApplicationCode
+    applicationCode: string
     componentPath: string
   }>()
 
   const router = useRouter()
   const { homePath } = useCommon()
-  const application = computed(() => APPLICATION_PROFILES[props.applicationCode])
+  const store = useMenuStore()
+  const application = computed(
+    () =>
+      store.applications.find((app) => app.code === props.applicationCode) ?? {
+        code: props.applicationCode,
+        name: props.applicationCode.toUpperCase()
+      }
+  )
 
   const handleBackHome = (): void => {
     void router.push(homePath.value || '/dashboard')

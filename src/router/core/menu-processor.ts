@@ -17,11 +17,7 @@ import {
 } from '@/api/system-manage/application-access'
 import { asyncRoutes } from '../routes/async-routes'
 import { RoutesAlias } from '../routes-alias'
-import {
-  APPLICATION_CODES,
-  currentApplication,
-  resolveHostedApplicationCodes
-} from '@/config/application'
+import { currentApplication, resolveHostedApplicationCodes } from '@/config/application'
 import {
   buildApplicationMenuTree,
   flattenStandaloneApplicationMenu,
@@ -44,7 +40,11 @@ export class MenuProcessor {
 
     // 规范化路径（将相对路径转换为完整路径）
     const normalizedMenuList = normalizeApplicationMenuPaths(menuList)
-    return flattenStandaloneApplicationMenu(normalizedMenuList, currentApplication.code)
+    return flattenStandaloneApplicationMenu(
+      normalizedMenuList,
+      currentApplication.code,
+      useMenuStore().applications.find((item) => item.code === currentApplication.code)?.rootPath
+    )
   }
 
   /**
@@ -63,25 +63,16 @@ export class MenuProcessor {
   private async processBackendMenu(signal?: AbortSignal): Promise<AppRouteRecord[]> {
     const menuStore = useMenuStore()
     menuStore.setButtonList([])
-    const isPlatform = currentApplication.code === 'platform'
-    const [accessibleApplicationsResult, menuResponse, buttonResponse] = await Promise.all([
-      isPlatform ? fetchAccessibleApplications(signal) : Promise.resolve(null),
-      fetchCurrentUserMenus(
-        isPlatform ? [...APPLICATION_CODES] : [currentApplication.code],
-        signal
-      ),
+    const [accessibleApplicationsResult, buttonResponse] = await Promise.all([
+      fetchAccessibleApplications(signal),
       fetchCurrentUserButtonPermissions(signal)
     ])
-    if (accessibleApplicationsResult?.error) {
-      throw new Error('可访问应用范围加载失败', {
-        cause: accessibleApplicationsResult.error
-      })
+    if (accessibleApplicationsResult.error) {
+      throw new Error('可访问应用范围加载失败', { cause: accessibleApplicationsResult.error })
     }
-
-    const applicationCodes = resolveHostedApplicationCodes(
-      currentApplication.code,
-      accessibleApplicationsResult?.data ?? []
-    )
+    const applications = accessibleApplicationsResult.data ?? []
+    const applicationCodes = resolveHostedApplicationCodes(currentApplication.code, applications)
+    const menuResponse = await fetchCurrentUserMenus(applicationCodes, signal)
     if (menuResponse.error) {
       throw new Error('菜单权限加载失败', { cause: menuResponse.error })
     }
@@ -89,6 +80,7 @@ export class MenuProcessor {
       throw new Error('按钮权限加载失败', { cause: buttonResponse.error })
     }
 
+    menuStore.setApplications(applications)
     const tree = applicationCodes.flatMap((code) =>
       buildApplicationMenuTree(menuResponse.data?.[code] ?? [])
     )

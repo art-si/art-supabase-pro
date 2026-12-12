@@ -28,6 +28,7 @@ import { RouteRecordRaw } from 'vue-router'
 export interface RouteMeta extends Record<string | number | symbol, unknown> {
   /** 路由标题 */
   title: string
+  appCode?: string
   /** 路由图标 */
   icon?: string
   /** 是否显示徽章 */
@@ -67,6 +68,7 @@ export interface RouteMeta extends Record<string | number | symbol, unknown> {
  * 扩展 Vue Router 的路由记录类型
  */
 export interface AppRouteRecord extends Omit<RouteRecordRaw, 'meta' | 'children' | 'component'> {
+  appCode?: string
   id?: string | undefined
   parentId?: string | null
   name: string
