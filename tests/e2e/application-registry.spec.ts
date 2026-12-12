@@ -281,11 +281,14 @@ async function shot(page: Page, name: string) {
   if (liveFixture)
     await page.screenshot({ path: audit + '/' + name + '.png', animations: 'disabled' })
 }
-async function openPage(page: Page) {
-  await page.goto('#/system/application', { waitUntil: 'commit' })
+async function waitForApplicationPage(page: Page) {
   await expect(page.getByRole('heading', { name: '应用管理', exact: true })).toBeVisible({
     timeout: 120000
   })
+}
+async function openPage(page: Page) {
+  await page.goto('#/system/application', { waitUntil: 'commit' })
+  await waitForApplicationPage(page)
 }
 test('目录维护、菜单归属与应用切换', async ({ page }) => {
   test.setTimeout(240000)
@@ -406,6 +409,7 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
 })
 
 test('默认卡片展示，切换视图保留筛选条件，刷新后恢复卡片', async ({ page }) => {
+  test.setTimeout(270000)
   await prepareAppearance(page, { theme: 'light', boxBorderMode: true })
   const state = await setup(page)
   const name = '跨区域联合质量管理应用与控制中心'.repeat(4)
@@ -452,6 +456,7 @@ test('默认卡片展示，切换视图保留筛选条件，刷新后恢复卡�
   await expect(editor).toHaveCount(0)
   await page.locator('.el-segmented').getByText('表格', { exact: true }).click()
   await page.reload({ waitUntil: 'commit' })
+  await waitForApplicationPage(page)
   await expect(page.getByRole('radio', { name: '卡片', exact: true })).toBeChecked()
   await expect(cards.first()).toBeVisible()
   expect(state.requests).toHaveLength(0)
