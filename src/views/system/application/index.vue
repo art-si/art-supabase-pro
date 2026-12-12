@@ -9,7 +9,24 @@
       :metrics="metrics"
       :tags="[{ label: '全平台配置', type: 'primary' }]"
     >
-      <template #actions><BusinessTableWorkspaceActions v-if="canView" :table="table" /></template>
+      <template v-if="canView" #actions>
+        <ElSegmented
+          v-model="viewMode"
+          aria-label="应用展示方式"
+          :options="viewOptions"
+          @change="showToolbar = false"
+        >
+          <template #default="{ item }">
+            <span class="flex items-center gap-1">
+              <ArtSvgIcon :icon="item.icon" />{{ item.label }}
+            </span>
+          </template>
+        </ElSegmented>
+        <BusinessTableWorkspaceActions
+          :table="table"
+          :show-display-controls="viewMode === 'table'"
+        />
+      </template>
     </BusinessWorkspaceHeader>
     <ArtEmptyState
       v-if="!canView"
@@ -20,7 +37,8 @@
       v-else
       ref="table"
       v-model="search"
-      focusable
+      :focusable="viewMode === 'table'"
+      v-model:show-table-toolbar="showToolbar"
       :search-items="filters"
       :api-fn="load"
       :columns-factory="columns"
@@ -33,7 +51,48 @@
         paginationOptions: { hideOnSinglePage: true }
       }"
       :api-params="{ current: 1, size: 100 }"
-    />
+    >
+      <template v-if="viewMode === 'cards'" #content>
+        <ElScrollbar class="min-h-0 flex-1" :key="pagination?.current">
+          <ArtAsyncState
+            :loading="cardLoading"
+            :error="cardError"
+            :empty="!cardLoading && !cardError && !cardRows.length"
+            empty-text="没有匹配的应用"
+            empty-description="请调整应用名称、分类或状态后重试。"
+            :min-height="220"
+            @retry="table?.refreshData()"
+          >
+            <div class="application-grid">
+              <ApplicationCard
+                v-for="row in cardRows"
+                :key="row.code"
+                :row="row"
+                :category="
+                  categories.find((item) => item.value === row.category)?.label || row.category
+                "
+                :entries="
+                  clients.map(({ label, client }) => ({ label, ...entryState(row, client) }))
+                "
+                @detail="editor?.open('view', row)"
+              >
+                <RowActions :row="row" />
+              </ApplicationCard>
+            </div>
+          </ArtAsyncState>
+        </ElScrollbar>
+        <ElPagination
+          v-if="pagination && pagination.total > pagination.size && !cardError"
+          class="justify-end pt-3"
+          :current-page="pagination.current"
+          :page-size="pagination.size"
+          :total="pagination.total"
+          :pager-count="5"
+          layout="total, prev, pager, next"
+          @current-change="table?.changePage($event)"
+        />
+      </template>
+    </ArtTableQuery>
     <ApplicationEditor ref="editor" :applications="rows" @saved="saved" />
     <ApplicationEndpointDrawer ref="endpoints" @saved="saved" />
     <MasterDataDeleteGuard ref="guard" />
@@ -41,8 +100,9 @@
 </template>
 
 <script setup lang="tsx">
-  import { ElMessage, ElTag } from 'element-plus'
+  import { ElMessage, ElSegmented, ElTag } from 'element-plus'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import ArtAsyncState from '@/components/core/feedback/art-async-state/index.vue'
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtButtonMore, {
@@ -72,6 +132,8 @@
   import { useArtFeedback, notifyFriendlyError } from '@/hooks/core/useArtFeedback'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
   import { refreshApplicationDirectory } from '@/router/core/refresh-applications'
+  import ApplicationIdentity from './modules/application-identity.vue'
+  import ApplicationCard from './modules/application-card.vue'
   import ApplicationEditor from './modules/application-editor.vue'
   import ApplicationEndpointDrawer from './modules/application-endpoint.vue'
   import { resolveEndpoint } from './modules/endpoints'
@@ -84,6 +146,23 @@
   const router = useRouter()
   const route = useRoute()
   const table = ref<ArtTableQueryExpose>()
+  const viewMode = ref<'cards' | 'table'>('cards')
+  const viewOptions = [
+    { label: '卡片', value: 'cards', icon: 'ri:layout-grid-line' },
+    { label: '表格', value: 'table', icon: 'ri:table-line' }
+  ]
+  const clients = [
+    { client: 'web', label: 'Web' },
+    { client: 'h5', label: 'H5' },
+    { client: 'weixin', label: '小程序' }
+  ] as const
+  const showToolbar = ref(false)
+  const cardRows = computed(() => (table.value?.dataState.rows.value ?? []) as ManagedApplication[])
+  const cardLoading = computed(() => table.value?.dataState.loading.value ?? true)
+  const cardError = computed(() =>
+    table.value?.dataState.error.value ? '应用列表加载失败，请重试。' : null
+  )
+  const pagination = computed(() => table.value?.dataState.pagination.value)
   const guard = ref<InstanceType<typeof MasterDataDeleteGuard>>()
   const editor = ref<InstanceType<typeof ApplicationEditor>>()
   const endpoints = ref<InstanceType<typeof ApplicationEndpointDrawer>>()
@@ -170,14 +249,36 @@
     const start = ((params.current || 1) - 1) * size
     return { data: filtered.slice(start, start + size), total: filtered.length, error: null }
   }
-  function summary(row: ManagedApplication, client: 'web' | 'h5') {
+  function entryState(row: ManagedApplication, client: (typeof clients)[number]['client']) {
     const config = resolveEndpoint(row, client, currentApplication.environment)
-    if (!config?.visible) return '隐藏'
-    if (!config.enabled) return '未开放'
-    return client === 'web'
-      ? { hosted: '平台内', standalone: '独立应用', external: '外部链接' }[row.appType]
-      : '已开放'
+    if (!config?.visible) return { text: '隐藏', available: false }
+    if (!config.enabled) return { text: '未开放', available: false }
+    const text =
+      client === 'web'
+        ? { hosted: '平台内', standalone: '独立应用', external: '外部链接' }[row.appType]
+        : '已开放'
+    return { text, available: row.enabled }
   }
+  const RowActions = ({ row }: { row: ManagedApplication }) => (
+    <BusinessTableRowActions row={row}>
+      <ArtButtonTable
+        type="edit"
+        label="编辑应用"
+        permission="System:Application:Edit"
+        onClick={() => editor.value?.open('edit', row)}
+      />
+      <ArtButtonTable
+        icon="ri:links-line"
+        label="配置入口"
+        permission="System:Application:Endpoint"
+        onClick={() => endpoints.value?.open(row)}
+      />
+      <ArtButtonMore
+        list={more(row)}
+        onClick={(item: ButtonMoreItem) => void handleAction(item, row)}
+      />
+    </BusinessTableRowActions>
+  )
   const columns = (): ColumnOption<ManagedApplication>[] => [
     {
       prop: 'name',
@@ -187,30 +288,7 @@
         permission: 'System:Application:View',
         onClick: (row) => editor.value?.open('view', row)
       },
-      formatter: (row) => (
-        <div class="flex min-w-0 items-center gap-3">
-          <span
-            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--art-gray-100)] text-lg"
-            style={{ color: row.themeColor || 'var(--theme-color)' }}
-          >
-            {row.iconUrl ? (
-              <img alt="" width="28" height="28" class="rounded object-contain" src={row.iconUrl} />
-            ) : (
-              <ArtSvgIcon icon={row.icon} />
-            )}
-          </span>
-          <div class="grid min-w-0 gap-1 text-left">
-            <strong class="truncate text-sm font-semibold" title={row.name}>
-              {row.name}
-            </strong>
-            <span class="truncate text-xs text-[var(--art-gray-600)]">
-              {row.shortName.toLowerCase() === row.code
-                ? row.code
-                : row.shortName + ' · ' + row.code}
-            </span>
-          </div>
-        </div>
-      )
+      formatter: (row) => <ApplicationIdentity row={row} />
     },
     {
       prop: 'category',
@@ -232,8 +310,8 @@
           '—'
         )
     },
-    { prop: 'web', label: 'Web 入口', width: 106, formatter: (row) => summary(row, 'web') },
-    { prop: 'mobile', label: '移动端', width: 96, formatter: (row) => summary(row, 'h5') },
+    { prop: 'web', label: 'Web 入口', width: 106, formatter: (row) => entryState(row, 'web').text },
+    { prop: 'mobile', label: '移动端', width: 96, formatter: (row) => entryState(row, 'h5').text },
     { prop: 'sort', label: '排序', width: 75 },
     {
       prop: 'enabled',
@@ -249,26 +327,7 @@
       fixed: 'right',
       align: 'right',
       width: 148,
-      formatter: (row) => (
-        <BusinessTableRowActions>
-          <ArtButtonTable
-            type="edit"
-            label="编辑应用"
-            permission="System:Application:Edit"
-            onClick={() => editor.value?.open('edit', row)}
-          />
-          <ArtButtonTable
-            icon="ri:links-line"
-            label="配置入口"
-            permission="System:Application:Endpoint"
-            onClick={() => endpoints.value?.open(row)}
-          />
-          <ArtButtonMore
-            list={more(row)}
-            onClick={(item: ButtonMoreItem) => void handleAction(item, row)}
-          />
-        </BusinessTableRowActions>
-      )
+      formatter: (row) => <RowActions row={row} />
     }
   ]
   function more(row: ManagedApplication): ButtonMoreItem[] {
@@ -405,3 +464,12 @@
     }
   })
 </script>
+
+<style scoped lang="scss">
+  .application-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr));
+    gap: var(--art-space-4);
+    padding: 1px var(--art-space-1) 1px 1px;
+  }
+</style>

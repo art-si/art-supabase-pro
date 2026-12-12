@@ -292,6 +292,14 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
   await prepareAppearance(page, { theme: 'light', boxBorderMode: true })
   const state = await setup(page, true, true)
   await openPage(page)
+  const card = page.getByRole('article', { name: '平台管理', exact: true })
+  await expect(card).toBeVisible({ timeout: 30000 })
+  await expect(card).toContainText('Web')
+  await expect(card).toContainText('小程序')
+  await expect(page.getByRole('radio', { name: '卡片', exact: true })).toBeChecked()
+  await expect(page.getByPlaceholder('名称、简称或标识')).toBeVisible()
+  await shot(page, 'registry-cards')
+  await page.locator('.el-segmented').getByText('表格', { exact: true }).click()
   const main = page.locator('.art-table')
   await expect(main.getByText('平台管理', { exact: true }).first()).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.el-table__row').first()).toContainText('平台管理')
@@ -332,7 +340,10 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
   await fill('简称', 'QC')
   await choose('应用分类', '业务')
   await save('创建应用')
-  const row = page.locator('.el-table__row').filter({ hasText: 'qa-new' }).first()
+  const row = page
+    .locator('.el-table__row, .application-card')
+    .filter({ hasText: 'qa-new' })
+    .first()
   await expect(row).toContainText('停用')
   const more = async (label: string) => {
     const target = row.getByRole('button', { name: '更多操作' }).first()
@@ -382,6 +393,7 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '菜单管理', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '切换业务应用' }).click()
   await page.getByRole('menuitem', { name: /PLATFORM 平台管理/ }).click()
+  await expect(page.getByRole('article', { name: '质量中心', exact: true })).toBeVisible()
   await expect(row).toBeVisible()
   await more('停用应用')
   await page.locator('.el-message-box:visible').getByRole('button', { name: '停用应用' }).click()
@@ -390,6 +402,87 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
   await expect(page.getByText('暂时无法删除应用', { exact: true })).toBeVisible()
   await shot(page, 'blocked')
   await expect(page.getByText('应用入口', { exact: true }).first()).toBeVisible()
+  expect(state.faults).toEqual([])
+})
+
+test('默认卡片展示，切换视图保留筛选条件，刷新后恢复卡片', async ({ page }) => {
+  await prepareAppearance(page, { theme: 'light', boxBorderMode: true })
+  const state = await setup(page)
+  const name = '跨区域联合质量管理应用与控制中心'.repeat(4)
+  state.apps.push({
+    ...structuredClone(basic),
+    name,
+    description: '覆盖多个区域的质检、抽样与报告复核。'.repeat(8),
+    shortName: '联合质检',
+    code: 'qa-long',
+    category: 'business',
+    isBuiltin: false,
+    enabled: false
+  })
+  await openPage(page)
+  const cards = page.locator('.application-card')
+  const app = cards.filter({ hasText: name })
+  await expect(app).toContainText('业务')
+  await expect(app).toContainText('停用')
+  await expect(app.getByRole('button', { name: '编辑应用' })).toBeVisible()
+  const input = page.getByPlaceholder('名称、简称或标识')
+  await input.fill('qa-long')
+  await input.press('Enter')
+  await expect(cards).toHaveCount(1)
+  await expect
+    .poll(() => app.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1)
+  await page.locator('.el-segmented').getByText('表格', { exact: true }).click()
+  await expect(page.locator('.el-table__row')).toHaveCount(1)
+  await expect(page.locator('.el-table__row')).toContainText('qa-long')
+  await expect(input).toHaveValue('qa-long')
+  await page
+    .locator('.el-switch')
+    .filter({ has: page.getByRole('switch', { name: '显示表格右侧工具栏' }) })
+    .click()
+  await expect(page.locator('.art-table-query__command-bar')).toBeVisible()
+  await page.locator('.el-segmented').getByText('卡片', { exact: true }).click()
+  await expect(app).toBeVisible()
+  await expect(cards).toHaveCount(1)
+  await expect(page.locator('.art-table-query__command-bar')).toHaveCount(0)
+  await app.getByRole('button', { name: '编辑应用' }).click()
+  const editor = page.locator('.el-drawer:visible')
+  await expect(editor.getByText('编辑应用', { exact: true }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await page.locator('.el-segmented').getByText('表格', { exact: true }).click()
+  await page.reload({ waitUntil: 'commit' })
+  await expect(page.getByRole('radio', { name: '卡片', exact: true })).toBeChecked()
+  await expect(cards.first()).toBeVisible()
+  expect(state.requests).toHaveLength(0)
+  expect(state.faults).toEqual([])
+})
+
+test('应用超过一页时，两种视图共用当前页和查询结果', async ({ page }) => {
+  const state = await setup(page)
+  while (state.apps.length < 101) {
+    const index = state.apps.length + 1
+    state.apps.push({
+      ...structuredClone(basic),
+      name: '质检分区 ' + index,
+      shortName: 'QA' + index,
+      code: 'qa-' + index,
+      enabled: false,
+      isBuiltin: false
+    })
+  }
+  await openPage(page)
+  const cards = page.locator('.application-card')
+  await expect(cards).toHaveCount(100)
+  await page.locator('.art-table-query .el-pagination .btn-next').click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toContainText('qa-101')
+  await page.locator('.el-segmented').getByText('表格', { exact: true }).click()
+  await expect(page.locator('.el-table__row')).toHaveCount(1)
+  await expect(page.locator('.el-table__row')).toContainText('qa-101')
+  await page.locator('.el-segmented').getByText('卡片', { exact: true }).click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toContainText('qa-101')
   expect(state.faults).toEqual([])
 })
 
@@ -411,7 +504,7 @@ test('从应用进入菜单管理，新增顶级页面携带所属应用并保�
     return route.fulfill({ status: 201, json: [] })
   })
   await openPage(page)
-  const row = page.locator('.el-table__row').filter({ hasText: 'qa-inspect' }).first()
+  const row = page.locator('.application-card').filter({ hasText: 'qa-inspect' }).first()
   await row.getByRole('button', { name: '更多操作' }).first().hover()
   await page.locator('.el-dropdown-menu:visible').getByText('查看菜单', { exact: true }).click()
   await expect(page).toHaveURL(/system\/menu\?appCode=qa-inspect/)
@@ -442,7 +535,7 @@ test('多端入口、可信来源、环境覆盖和恢复继承', async ({ page 
   test.setTimeout(150000)
   const state = await setup(page)
   await openPage(page)
-  const row = page.locator('.el-table__row').first()
+  const row = page.locator('.application-card').first()
   const drawer = page.locator('.el-drawer:visible').last()
   const field = (label: string) =>
     drawer.locator('.el-form-item').filter({ hasText: label }).first()
@@ -514,7 +607,7 @@ test('加载失败与查询无结果分开显示，重试可以恢复应用列�
   await expect(page.getByText('没有匹配的应用', { exact: true })).toHaveCount(0)
   state.fail(false)
   await retry.click()
-  await expect(page.locator('.el-table__row').first()).toContainText('平台管理')
+  await expect(page.locator('.application-card').first()).toContainText('平台管理')
   await expect(retry).toHaveCount(0)
   expect(state.requests).toHaveLength(0)
   expect(state.faults).toEqual([])
@@ -525,6 +618,7 @@ test('普通账号无法加载管理数据', async ({ page }) => {
   await openPage(page)
   await expect(page.getByText('没有应用管理权限', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '新增应用' })).toHaveCount(0)
+  await expect(page.getByRole('radiogroup', { name: '应用展示方式' })).toHaveCount(0)
   expect(state.denied()).toBe(0)
   expect(state.requests).toHaveLength(0)
 })
@@ -535,7 +629,7 @@ test('暗色窄屏下查看详情、搜索、空结果和恢复', async ({ page 
   await prepareAppearance(page, { theme: 'dark', boxBorderMode: false })
   const state = await setup(page)
   await openPage(page)
-  const row = page.locator('.el-table__row').first()
+  const row = page.locator('.application-card').first()
   await expect(row).toContainText('平台管理')
   await expect(row).not.toContainText('待核对')
   await expect
@@ -587,7 +681,7 @@ test('外部链接配置、实际跳转、撤下、删除以及错误地址校�
   await choose('打开方式', '外部链接')
   await expect(field('准入方式')).toContainText('所有登录用户')
   await save('创建应用')
-  const row = page.locator('.el-table__row').filter({ hasText: 'qa-portal' }).first()
+  const row = page.locator('.application-card').filter({ hasText: 'qa-portal' }).first()
   const change = async (label: string) => {
     await row.getByRole('button', { name: '更多操作' }).first().hover()
     await page.locator('.el-dropdown-menu:visible').getByText(label, { exact: true }).click()
