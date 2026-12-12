@@ -42,7 +42,8 @@ const handler = createOAuthProviderBridge({
   callbackUrl,
   issuer,
   signingSecret: await deriveSigningSecret(),
-  wecomAgentId: Deno.env.get('WECOM_AGENT_ID')?.trim()
+  wecomAgentId: Deno.env.get('WECOM_AGENT_ID')?.trim(),
+  dingtalkClientId: Deno.env.get('DINGTALK_CLIENT_ID')?.trim()
 })
 
 Deno.serve(handler)

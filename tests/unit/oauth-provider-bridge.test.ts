@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createOAuthProviderBridge } from '../../supabase/functions/_shared/oauth-provider-bridge'
+import { createHash } from 'node:crypto'
+import {
+  createOAuthProviderBridge,
+  type OAuthBridgeProvider
+} from '../../supabase/functions/_shared/oauth-provider-bridge'
 
 const CALLBACK_URL = 'https://project-ref.supabase.co/auth/v1/callback'
 const BRIDGE_URL = 'https://project-ref.supabase.co/functions/v1/oauth-provider-bridge'
@@ -19,7 +23,7 @@ const createHandler = (fetcher: typeof fetch = fetch, wecomAgentId?: string) =>
   )
 
 const createAuthorizeRequest = (
-  provider: 'wechat' | 'wecom' | 'feishu',
+  provider: OAuthBridgeProvider,
   extra: Record<string, string> = {}
 ): Request => {
   const url = new URL(`${BRIDGE_URL}/${provider}/authorize`)
@@ -32,7 +36,7 @@ const createAuthorizeRequest = (
 }
 
 const createTokenRequest = (
-  provider: 'wechat' | 'wecom' | 'feishu',
+  provider: OAuthBridgeProvider,
   code = 'authorization-code'
 ): Request => {
   const credentials = btoa('client-id:client-secret')
@@ -379,4 +383,196 @@ test('rejects a bridge token at a different provider user-info endpoint', async 
     error: 'invalid_token',
     error_description: '登录凭证与身份渠道不匹配'
   })
+})
+
+const dingTalkHandler = (
+  fetcher: typeof fetch = async () => assert.fail('Unexpected provider request'),
+  now = FIXED_NOW,
+  clientId = 'client-id'
+) =>
+  createOAuthProviderBridge(
+    {
+      callbackUrl: CALLBACK_URL,
+      issuer: BRIDGE_URL,
+      signingSecret: SIGNING_SECRET,
+      dingtalkClientId: clientId
+    },
+    { fetch: fetcher, now: () => now }
+  )
+
+const dingTalkCallback = (query: string) => new Request(`${BRIDGE_URL}/dingtalk/callback?${query}`)
+
+test('DingTalk browser login targets the dedicated fixed relay with only openid', async () => {
+  const response = await dingTalkHandler()(
+    createAuthorizeRequest('dingtalk', { scope: 'openid corpid', prompt: 'none' })
+  )
+  assert.equal(response.status, 302)
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer')
+  const target = new URL(response.headers.get('location') || '')
+  assert.equal(target.origin + target.pathname, 'https://login.dingtalk.com/oauth2/auth')
+  assert.deepEqual(Object.fromEntries(target.searchParams), {
+    client_id: 'client-id',
+    redirect_uri: `${BRIDGE_URL}/dingtalk/callback`,
+    response_type: 'code',
+    prompt: 'consent',
+    scope: 'openid',
+    state: 'csrf-state'
+  })
+})
+
+test('DingTalk rejects missing configuration and wrong client or callback before fetching', async () => {
+  assert.equal((await createHandler()(createAuthorizeRequest('dingtalk'))).status, 503)
+  assert.equal((await createHandler()(createTokenRequest('dingtalk'))).status, 503)
+  const other = dingTalkHandler(undefined, FIXED_NOW, 'different-app')
+  assert.equal((await other(createAuthorizeRequest('dingtalk'))).status, 401)
+  assert.equal((await other(createTokenRequest('dingtalk'))).status, 401)
+  const request = createAuthorizeRequest('dingtalk', { redirect_uri: 'https://example.com' })
+  assert.equal((await dingTalkHandler()(request)).status, 400)
+  const wrongIssuer = createOAuthProviderBridge({
+    callbackUrl: CALLBACK_URL,
+    issuer: 'https://other.example/functions/v1/oauth-provider-bridge',
+    signingSecret: SIGNING_SECRET,
+    dingtalkClientId: 'client-id'
+  })
+  assert.equal((await wrongIssuer(createAuthorizeRequest('dingtalk'))).status, 503)
+})
+
+test('DingTalk normalizes callbacks without forwarding untrusted parameters', async () => {
+  for (const code of ['authCode=ok', 'code=ok', 'code=ok&authCode=ok']) {
+    const response = await dingTalkHandler()(
+      dingTalkCallback(
+        `state=a%2Bb.c&${code}&redirect_uri=https://other.example&access_token=hidden`
+      )
+    )
+    assert.equal(response.status, 302)
+    assert.equal(response.headers.get('location'), `${CALLBACK_URL}?state=a%2Bb.c&code=ok`)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+  }
+  const cancel = await dingTalkHandler()(
+    dingTalkCallback('state=state&error=denied&error_description=hidden')
+  )
+  assert.equal(cancel.headers.get('location'), `${CALLBACK_URL}?state=state&error=access_denied`)
+  const other = await dingTalkHandler()(new Request(`${BRIDGE_URL}/feishu/callback?state=s&code=c`))
+  assert.equal(other.status, 404)
+  const extra = await dingTalkHandler()(
+    new Request(`${BRIDGE_URL}/dingtalk/callback/other?state=s&code=c`)
+  )
+  assert.equal(extra.status, 404)
+  const post = await dingTalkHandler()(
+    new Request(`${BRIDGE_URL}/dingtalk/callback?state=s&code=c`, { method: 'POST' })
+  )
+  assert.equal(post.status, 405)
+})
+
+test('DingTalk rejects ambiguous, missing or malformed callback fields', async () => {
+  for (const query of [
+    'code=x',
+    'state=s',
+    'state=s&authCode=',
+    'state=s&authCode=x&code=y',
+    'state=s&state=t&code=x',
+    'state=s&code=x&code=x',
+    'state=s&error=denied&authCode=x',
+    'state=s&error=',
+    'state=s&error=a&error=b',
+    'state=s&authCode=x%0Ay',
+    `state=s&authCode=${'x'.repeat(2049)}`
+  ]) {
+    const response = await dingTalkHandler()(dingTalkCallback(query))
+    assert.equal(response.status, 400)
+    assert.equal(response.headers.has('location'), false)
+  }
+})
+
+test('DingTalk exchanges server-side and binds identity only to the configured app and returned unionId', async () => {
+  const calls: string[] = []
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input)
+    calls.push(url)
+    assert.equal(init?.redirect, 'error')
+    if (url === 'https://api.dingtalk.com/v1.0/oauth2/userAccessToken') {
+      assert.equal(init.method, 'POST')
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        clientId: 'client-id',
+        clientSecret: 'client-secret',
+        code: 'authorization-code',
+        grantType: 'authorization_code'
+      })
+      return json({ accessToken: 'user-token', refreshToken: 'never-return', expireIn: 7200 })
+    }
+    assert.equal(url, 'https://api.dingtalk.com/v1.0/contact/users/me')
+    assert.equal(init.method, 'GET')
+    assert.equal(new Headers(init.headers).get('x-acs-dingtalk-access-token'), 'user-token')
+    return json({
+      unionId: 'union-01',
+      openId: 'open-01',
+      nick: '钉钉用户甲',
+      avatarUrl: 'https://example.com/avatar.png',
+      email: 'not-verified@example.com',
+      mobile: 'do-not-copy'
+    })
+  }
+  const handler = dingTalkHandler(fetcher)
+  const response = await handler(createTokenRequest('dingtalk'))
+  assert.equal(response.status, 200)
+  assert.equal(calls.length, 2)
+  const token = (await response.json()) as { access_token: string; expires_in: number }
+  assert.equal(token.expires_in, 600)
+  const decoded = Buffer.from(token.access_token.split('.')[1], 'base64url').toString()
+  assert.doesNotMatch(decoded, /user-token|never-return|do-not-copy|not-verified|open-01|union-01/)
+  const request = () =>
+    new Request(`${BRIDGE_URL}/dingtalk/userinfo`, {
+      headers: { Authorization: `Bearer ${token.access_token}` }
+    })
+  const profile = await handler(request())
+  const subject =
+    'dingtalk:' +
+    createHash('sha256')
+      .update(JSON.stringify(['client-id', 'union-01']))
+      .digest('base64url')
+  assert.deepEqual(await profile.json(), {
+    sub: subject,
+    provider_id: subject,
+    provider: 'dingtalk',
+    email_verified: false,
+    name: '钉钉用户甲',
+    full_name: '钉钉用户甲',
+    avatar_url: 'https://example.com/avatar.png',
+    picture: 'https://example.com/avatar.png'
+  })
+  const changedApp = dingTalkHandler(undefined, FIXED_NOW, 'different-app')
+  assert.equal((await changedApp(request())).status, 401)
+  const expired = dingTalkHandler(undefined, FIXED_NOW + 600_000)
+  assert.equal((await expired(request())).status, 401)
+  assert.equal(calls.length, 2)
+})
+
+test('DingTalk rejects untrusted errors, expired tokens, and profiles without unionId', async () => {
+  for (const bad of [
+    json({ accessToken: 'user-token', expireIn: 0 }),
+    json({ code: 'invalidAuthCode', accessToken: 'user-token' }),
+    json({ code: 'invalidAuthCode', msg: 'upstream-sensitive' }, 400),
+    json({ error: 'failed', error_description: 'upstream-sensitive' })
+  ]) {
+    let count = 0
+    const response = await dingTalkHandler(async () => {
+      count += 1
+      return bad
+    })(createTokenRequest('dingtalk'))
+    assert.equal(count, 1)
+    assert.equal(response.status, 400)
+    assert.doesNotMatch(await response.text(), /user-token|upstream-sensitive/)
+  }
+
+  for (const bad of [
+    { openId: 'open-01' },
+    { unionId: ' ' },
+    { code: 'Denied', unionId: 'must-not-sign' }
+  ]) {
+    const response = await dingTalkHandler(async (input) =>
+      String(input).endsWith('/userAccessToken') ? json({ accessToken: 'user-token' }) : json(bad)
+    )(createTokenRequest('dingtalk'))
+    assert.equal(response.status, 400)
+    assert.equal(((await response.json()) as { error: string }).error, 'invalid_grant')
+  }
 })
