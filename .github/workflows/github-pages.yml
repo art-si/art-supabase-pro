@@ -28,8 +28,11 @@ jobs:
           persist-credentials: false
       - name: Check out pinned business modules
         run: |
+          # An interrupted parallel clone may leave HEAD at the pin but no files on disk.
+          # Always populate and verify the working trees on this fresh runner, including retries.
           for attempt in 1 2 3 4 5; do
-            if git -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1 --jobs 2; then
+            if git -c http.version=HTTP/1.1 submodule update --init --recursive --checkout --force --depth 1 --jobs 2 &&
+               git submodule foreach --recursive 'test "$(git rev-parse HEAD)" = "$sha1" && git diff --quiet HEAD --'; then
               break
             fi
             if [ "$attempt" -eq 5 ]; then

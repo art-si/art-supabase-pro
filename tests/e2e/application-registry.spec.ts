@@ -164,7 +164,7 @@ async function setup(page: Page, superAdmin = true, capture = false) {
   await page.route('**/rest/v1/rpc/get_accessible_applications', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
       p_client: 'web',
-      p_environment: 'production'
+      p_environment: new URL(page.url()).hostname.endsWith('.github.io') ? 'pages' : 'production'
     })
     return route.fulfill({
       json: apps
