@@ -217,6 +217,13 @@
       render: (value) => renderBooleanTag(value, '显示', '隐藏')
     },
     {
+      key: 'mobileVisible',
+      label: '移动端配置',
+      value: (row: MenuRecord) =>
+        row.type === 'button' ? null : row.meta?.mobileVisible !== false,
+      render: (value) => (value === null ? '不适用' : renderBooleanTag(value, '显示', '隐藏'))
+    },
+    {
       key: 'isHideTab',
       label: '标签页显示',
       value: (row: MenuRecord) => row.meta?.isHideTab !== true,

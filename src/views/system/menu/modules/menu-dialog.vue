@@ -74,6 +74,7 @@
     sort: number
     keepAlive: boolean
     isHide: boolean
+    mobileVisible: boolean
     isHideTab: boolean
     link: string
     isIframe: boolean
@@ -131,6 +132,7 @@
     sort: 1,
     keepAlive: true,
     isHide: false,
+    mobileVisible: true,
     isHideTab: false,
     link: '',
     isIframe: false,
@@ -261,6 +263,16 @@
     ]
     // Switch 组件的 span：小屏幕 12，大屏幕 6
     const switchSpan = width.value < 640 ? 12 : 6
+    const mobileVisibilityItem = {
+      label: '移动端显示',
+      key: 'mobileVisible',
+      type: 'switch' as const,
+      span: switchSpan,
+      help:
+        form.value.type === 'folder'
+          ? '关闭后，本目录下所有入口都从移动工作台隐藏。不会改动网页导航或角色授权。'
+          : '控制是否出现在移动工作台。不改动网页导航、角色授权，也不会自动开通移动页面。'
+    }
     if (['folder'].includes(form.value.type)) {
       return [
         ...baseItems,
@@ -336,6 +348,7 @@
         },
         { label: '是否启用', key: 'isEnable', type: 'switch', span: switchSpan },
         { label: '隐藏菜单', key: 'isHide', type: 'switch', span: switchSpan },
+        mobileVisibilityItem,
         { label: '显示徽章', key: 'showBadge', type: 'switch', span: switchSpan }
       ]
     }
@@ -441,6 +454,7 @@
         { label: '是否启用', key: 'isEnable', type: 'switch', span: switchSpan },
         { label: '页面缓存', key: 'keepAlive', type: 'switch', span: switchSpan },
         { label: '隐藏菜单', key: 'isHide', type: 'switch', span: switchSpan },
+        mobileVisibilityItem,
         { label: '是否内嵌', key: 'isIframe', type: 'switch', span: switchSpan },
         { label: '显示徽章', key: 'showBadge', type: 'switch', span: switchSpan },
         { label: '固定标签', key: 'fixedTab', type: 'switch', span: switchSpan },
@@ -537,6 +551,7 @@
       icon: meta.icon ?? '',
       keepAlive: meta.keepAlive ?? false,
       isHide: meta.isHide ?? false,
+      mobileVisible: meta.mobileVisible !== false,
       isHideTab: meta.isHideTab ?? false,
       isEnable: meta.isEnable ?? true,
       link: meta.link ?? '',
@@ -605,6 +620,7 @@
           })
         : []
       const normalizedSort = sortUpdates.find((item) => item.id === id)?.sort ?? sort
+      const { mobileVisible, ...menuMeta } = rest
       const params: AppRouteRecord = {
         ...(!normalizedParentId && appCode ? { appCode } : {}),
         parentId: normalizedParentId,
@@ -613,7 +629,7 @@
         name,
         type,
         sort: normalizedSort,
-        meta: { ...rest }
+        meta: { ...menuMeta, ...(type === 'button' ? {} : { mobileVisible }) }
       }
       await saveMenuDefinition(id == null ? params : { ...params, id }, sortUpdates, {
         version: originalVersion.value,

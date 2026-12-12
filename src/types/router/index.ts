@@ -37,6 +37,8 @@ export interface RouteMeta extends Record<string | number | symbol, unknown> {
   showTextBadge?: string
   /** 是否在菜单中隐藏 */
   isHide?: boolean
+  /** 是否在已接入的移动工作台展示；缺省沿用原有显示规则。 */
+  mobileVisible?: boolean
   /** 是否在标签页中隐藏 */
   isHideTab?: boolean
   /** 外部链接 */
