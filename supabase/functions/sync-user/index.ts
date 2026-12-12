@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.35.0'
+import { syncUserAuditInput, syncUserAuditResult } from './audit.ts'
 import { validateUserAccountIdentity } from '../_shared/user-account-identity-policy.ts'
 
 const allowedOrigins = [
@@ -266,18 +267,18 @@ async function insertAudit(auditId: string, requestId: string, action: string, i
   try {
     const { error } = await supabaseDB
       .from('sync_user_audit')
-      .insert([{ id: auditId, request_id: requestId, action, input }])
-    if (error) console.warn('Audit insert skipped:', error.message)
-  } catch (e) {
-    console.warn('Audit insert skipped:', e)
+      .insert([{ id: auditId, request_id: requestId, action, input: syncUserAuditInput(action, input) }])
+    if (error) console.warn('Sync-user audit insert failed', auditId)
+  } catch {
+    console.warn('Sync-user audit insert failed', auditId)
   }
 }
 async function updateAudit(auditId: string, result: unknown) {
   try {
-    const { error } = await supabaseDB.from('sync_user_audit').update({ result }).eq('id', auditId)
-    if (error) console.warn('Audit update skipped:', error.message)
-  } catch (e) {
-    console.warn('Audit update skipped:', e)
+    const { error } = await supabaseDB.from('sync_user_audit').update({ result: syncUserAuditResult(result) }).eq('id', auditId)
+    if (error) console.warn('Sync-user audit update failed', auditId)
+  } catch {
+    console.warn('Sync-user audit update failed', auditId)
   }
 }
 async function deleteAuthUser(authUserId: string) {
