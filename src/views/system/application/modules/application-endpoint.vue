@@ -1,5 +1,5 @@
 <template>
-  <ArtDrawer ref="drawer" size="md" show-fullscreen-button>
+  <ArtDrawer ref="drawer" size="md" show-fullscreen-button :confirm-disabled="!form?.readyToSubmit">
     <ArtForm
       ref="form"
       v-model="model"

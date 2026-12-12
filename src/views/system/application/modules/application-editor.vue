@@ -1,5 +1,10 @@
 <template>
-  <ArtDrawer ref="drawer" size="lg" show-fullscreen-button>
+  <ArtDrawer
+    ref="drawer"
+    size="lg"
+    show-fullscreen-button
+    :confirm-disabled="!(mode === 'bind' ? binding : editor)?.readyToSubmit"
+  >
     <ArtDescriptions
       v-if="mode === 'view' && record"
       :data="{ ...record }"
@@ -240,7 +245,6 @@
         type: 'uploadImage',
         props: {
           title: '上传应用图标',
-          size: 68,
           limit: 1,
           resourceTenantId: user.getUserInfo.tenantId
         },

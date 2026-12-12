@@ -303,6 +303,8 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
   await expect(drawer.getByText('应用标识', { exact: true })).toBeVisible()
   await expect(drawer.locator('.el-input__inner').first()).toBeVisible()
   await expect(drawer.locator('.el-input-number')).toBeVisible()
+  await expect(drawer.getByRole('button', { name: '从资源库选择图片' })).toBeVisible()
+  await expect(drawer.getByRole('button', { name: '创建应用' })).toBeEnabled()
   await shot(page, 'create')
   const fill = async (label: string, value: string) =>
     drawer
@@ -351,6 +353,7 @@ test('目录维护、菜单归属与应用切换', async ({ page }) => {
   await expect(row).toContainText('质量中心')
   await row.getByRole('button', { name: '配置入口' }).click()
   await expect(drawer.getByText('客户端', { exact: true })).toBeVisible()
+  await choose('部署环境', '生产环境')
   await drawer.getByText('移动端 H5', { exact: true }).click()
   await expect(drawer.getByText('移动端 H5 地址', { exact: true })).toBeVisible()
   await shot(page, 'endpoint')
@@ -449,12 +452,9 @@ test('多端入口、可信来源、环境覆盖和恢复继承', async ({ page 
     await row.getByRole('button', { name: '配置入口' }).click()
     await drawer.getByText(client, { exact: true }).click()
   }
-  const stage = async () => {
+  const environment = async (label: string) => {
     await field('部署环境').locator('.el-select').click()
-    await page
-      .locator('.el-select-dropdown:visible')
-      .getByText('预发布环境', { exact: true })
-      .click()
+    await page.locator('.el-select-dropdown:visible').getByText(label, { exact: true }).click()
   }
   const save = async () => drawer.getByRole('button', { name: '保存入口' }).click()
   const confirm = async () => {
@@ -462,6 +462,7 @@ test('多端入口、可信来源、环境覆盖和恢复继承', async ({ page 
     await expect(drawer).toHaveCount(0)
   }
   await open('微信小程序')
+  await environment('生产环境')
   await toggle('允许打开')
   await input('小程序 AppID').fill('bad')
   await save()
@@ -471,7 +472,7 @@ test('多端入口、可信来源、环境覆盖和恢复继承', async ({ page 
   await save()
   await expect(drawer).toHaveCount(0)
   await open('移动端 H5')
-  await stage()
+  await environment('预发布环境')
   await expect(input('移动端 H5 地址')).toBeDisabled()
   await toggle('沿用生产配置')
   await toggle('允许打开')
@@ -484,7 +485,7 @@ test('多端入口、可信来源、环境覆盖和恢复继承', async ({ page 
   await save()
   await confirm()
   await open('移动端 H5')
-  await stage()
+  await environment('预发布环境')
   await expect(input('可信来源')).toHaveValue('https://quality.example.invalid')
   await toggle('沿用生产配置')
   await save()
@@ -592,8 +593,14 @@ test('外部链接配置、实际跳转、撤下、删除以及错误地址校�
     await page.locator('.el-dropdown-menu:visible').getByText(label, { exact: true }).click()
     await page.locator('.el-message-box:visible').getByRole('button', { name: label }).click()
   }
-  await row.getByRole('button', { name: '配置入口' }).click()
-  await field('允许打开').locator('.el-switch').click()
+  const togglePortal = async () => {
+    await row.getByRole('button', { name: '配置入口' }).click()
+    await choose('部署环境', '生产环境')
+    const fieldSwitch = field('允许打开').getByRole('switch')
+    await expect(fieldSwitch).toBeEnabled()
+    await field('允许打开').locator('.el-switch').click()
+  }
+  await togglePortal()
   await fill('Web 访问地址', 'javascript:void(0)')
   await drawer.getByRole('button', { name: '保存入口' }).click()
   await expect(page.getByText(/请检查应用访问地址/)).toBeVisible()
@@ -615,9 +622,12 @@ test('外部链接配置、实际跳转、撤下、删除以及错误地址校�
   await popup.close()
   await change('停用应用')
   await expect(row).toContainText('停用')
-  await row.getByRole('button', { name: '配置入口' }).click()
-  await field('允许打开').locator('.el-switch').click()
+  await togglePortal()
   await save('保存入口')
+  expect(state.requests.at(-1)).toMatchObject({
+    action: 'endpoint',
+    input: { environment: 'production', enabled: false }
+  })
   await change('删除应用')
   await expect(row).toHaveCount(0)
   expect(state.faults).toEqual([])
