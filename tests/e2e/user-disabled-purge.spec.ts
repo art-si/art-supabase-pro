@@ -132,11 +132,10 @@ test('用户管理仅对未使用的停用普通账号开放单个永久删除�
   for (const name of ['验收账号1', '验收账号2']) {
     await open(name)
     await menu.click()
-    const prompt = page.getByPlaceholder('请输入「永久删除」')
-    await prompt.fill('永久删除')
-    await page.getByRole('button', { name: '下一步', exact: true }).click()
     const submit = page.getByRole('button', { name: '确认永久删除', exact: true })
     await expect(submit).toBeVisible()
+    await expect(page.getByPlaceholder('请输入「永久删除」')).toHaveCount(0)
+    expect(events.at(-1)).toBe('inspect_disabled')
     await page.screenshot({ path: testInfo.outputPath(name + '-confirm.png') })
     await submit.click()
     await expect(rows.filter({ hasText: name })).toHaveCount(0)

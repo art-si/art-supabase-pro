@@ -144,7 +144,7 @@
 
   defineOptions({ name: 'User' })
 
-  const { confirmAction, promptText, confirmDelete } = useArtFeedback()
+  const { confirmAction, confirmDelete } = useArtFeedback()
   const menuStore = useMenuStore()
   const capturePurge = useTenantOperationGuard(purgePermission)
   const purgeGuard = ref<InstanceType<typeof MasterDataDeleteGuard>>()
@@ -806,17 +806,7 @@
     purging.value = true
     try {
       if ((await blocked()) || !isCurrent()) return
-      const phrase = await promptText(
-        `将永久删除「${target.userName}」的登录账号、用户资料和登录会话，无法恢复。仍有角色或业务关联的账号不能删除。`,
-        '永久删除账号',
-        { placeholder: '请输入「永久删除」', confirmButtonText: '下一步', maxLength: 4 }
-      )
-      if (!isCurrent()) return
-      if (phrase !== '永久删除') {
-        ElMessage.warning('确认文字不匹配，未删除账号')
-        return
-      }
-      await confirmDelete(`确认永久删除「${target.userName}」？删除后无法恢复。`, {
+      await confirmDelete(`将永久删除「${target.userName}」的账号及登录会话，无法恢复。业务和审计记录会保留。`, {
         title: '永久删除账号',
         confirmButtonText: '确认永久删除',
         closeOnClickModal: false
