@@ -807,7 +807,7 @@
     try {
       if ((await blocked()) || !isCurrent()) return
       const phrase = await promptText(
-        `将删除「${target.userName}」的登录账号和用户资料，无法恢复。有登录记录、角色或业务关联的账号不能删除。`,
+        `将永久删除「${target.userName}」的登录账号、用户资料和登录会话，无法恢复。仍有角色或业务关联的账号不能删除。`,
         '永久删除账号',
         { placeholder: '请输入「永久删除」', confirmButtonText: '下一步', maxLength: 4 }
       )

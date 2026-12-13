@@ -1,5 +1,5 @@
 -- Reviewed direct SQL; not applied by the repository migration runner.
--- Intentionally conservative: only unused, disabled, unlinked accounts.
+-- Intentionally conservative: only disabled, unlinked accounts; authentication sessions are disposable.
 begin;
 create schema if not exists app_user_purge_private;
 revoke all on schema app_user_purge_private from public, anon, authenticated;
@@ -69,9 +69,17 @@ begin
   if not found or v_auth.banned_until is null or v_auth.banned_until <= now() then
     return jsonb_build_object('outcome', 'must_disable');
   end if;
-  -- Do not erase accounts with login history or leave a previously issued token behind.
-  if v_auth.last_sign_in_at is not null or exists (select 1 from auth.sessions where user_id = v_auth.id) then
-    return jsonb_build_object('outcome', 'in_use', 'reason', 'login_history');
+  -- Require the Auth schema that can remove active and legacy refresh credentials atomically.
+  if to_regclass('auth.sessions') is null or to_regclass('auth.refresh_tokens') is null
+     or not exists (select 1 from pg_attribute where attrelid = 'auth.refresh_tokens'::regclass
+       and attname = 'user_id' and attnum > 0 and not attisdropped)
+     or not exists (select 1 from pg_constraint where contype = 'f' and confdeltype = 'c'
+       and conrelid = 'auth.sessions'::regclass and confrelid = 'auth.users'::regclass
+       and pg_get_constraintdef(oid) = 'FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE')
+     or not exists (select 1 from pg_constraint where contype = 'f' and confdeltype = 'c'
+       and conrelid = 'auth.refresh_tokens'::regclass and confrelid = 'auth.sessions'::regclass
+       and pg_get_constraintdef(oid) = 'FOREIGN KEY (session_id) REFERENCES auth.sessions(id) ON DELETE CASCADE') then
+    return jsonb_build_object('outcome', 'unavailable');
   end if;
 
   if v_target.hr_employee_id is not null or v_target.account_identity_type = 'employee' then
@@ -83,6 +91,14 @@ begin
   if coalesce(to_jsonb(v_target.user_roles), '[]'::jsonb) <> '[]'::jsonb then
     return jsonb_build_object('outcome', 'in_use', 'reason', 'roles');
   end if;
+
+  -- Do not cascade session or token deletion into a non-Auth dependency.
+  if exists (
+    select 1 from pg_constraint f join pg_class c on c.oid=f.conrelid
+    join pg_namespace n on n.oid=c.relnamespace
+    where f.contype='f' and f.confrelid in ('auth.sessions'::regclass,'auth.refresh_tokens'::regclass)
+      and (n.nspname <> 'auth' or f.confdeltype <> 'c')
+  ) then return jsonb_build_object('outcome','unavailable'); end if;
 
   -- Storage ownership is not necessarily an FK. Treat absent/unrecognized schema as unavailable.
   if to_regclass('storage.objects') is null then
@@ -116,7 +132,7 @@ begin
     join pg_attribute p on p.attrelid = f.confrelid and p.attnum = f.confkey[k.i]
     where f.contype = 'f' and f.conparentid = 0
       and f.confrelid in ('public.sys_user'::regclass,'auth.users'::regclass)
-      and not (f.confrelid = 'auth.users'::regclass and cn.nspname = 'auth')
+      and not (f.confrelid = 'auth.users'::regclass and cn.nspname = 'auth' and f.confdeltype = 'c')
     group by f.oid, cn.nspname, cr.relname, pn.nspname, pr.relname
     order by cn.nspname, cr.relname, f.oid
   loop
@@ -137,8 +153,15 @@ begin
   end if;
   delete from public.sys_user where id=v_target.id and auth_user_id=v_auth.id;
   if not found then raise exception 'purge_target_changed'; end if;
+  -- The Auth deletion cascades to sessions and their refresh tokens. Also remove older tokens
+  -- without a session reference for this Auth identity. No business/history tables are deleted.
+  delete from auth.refresh_tokens where user_id = v_auth.id::text and session_id is null;
   delete from auth.users where id=v_auth.id;
   if not found then raise exception 'purge_auth_changed'; end if;
+  if exists (select 1 from auth.sessions where user_id=v_auth.id)
+     or exists (select 1 from auth.refresh_tokens where user_id=v_auth.id::text) then
+    raise exception 'purge_auth_sessions_remaining';
+  end if;
   insert into app_user_purge_private.account_purge_audit(operator_id,target_id)
   values (v_operator.id,v_target.id);
   return jsonb_build_object('outcome','purged','user_id',v_target.id);
