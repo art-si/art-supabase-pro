@@ -120,6 +120,21 @@ test('mobile creates two unprivileged Auth accounts without sending, returning o
   assert.equal(fixture.audit.length,4)
   assert.doesNotMatch(JSON.stringify(fixture.audit),/password|example\.test|mobile-one|mobile-two|fixture purpose|Aa1!/)
 })
+test('password audit capability requires create permission and does not write any records',async()=>{
+  reset()
+  const check=()=>handler(new Request('https://fixture.invalid/sync-user',{
+    method:'POST',headers:{authorization:'Bearer fixture-token'},
+    body:JSON.stringify({action:'check_create_password_support'}),
+  }))
+  const yes=await check()
+  assert.equal(yes.status,200)
+  assert.deepEqual(await yes.json(),{ok:true,audit_contract:'allowlist-v1'})
+  fixture.allowed=false
+  const denied=await check()
+  assert.equal(denied.status,403)
+  assert.doesNotMatch(await denied.text(),/allowlist-v1/)
+  assert.deepEqual([fixture.audit,fixture.secrets,fixture.created],[[],[],[]])
+})
 test('Web form with explicit credential remains valid, never passes password to sys_user or audit',async()=>{
   reset()
   const response=await create('web',{},'web-fixture-only')

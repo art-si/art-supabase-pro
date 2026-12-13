@@ -299,12 +299,12 @@ Deno.serve(async (req: Request) => {
   const body = await json(req)
   const auditId = crypto.randomUUID()
   const action = (body.action || '').toLowerCase()
-  if (!['create', 'update', 'assign_roles', 'deactivate', 'delete', 'inspect_disabled', 'purge_disabled'].includes(action))
+  if (!['check_create_password_support', 'create', 'update', 'assign_roles', 'deactivate', 'delete', 'inspect_disabled', 'purge_disabled'].includes(action))
     return new Response(JSON.stringify({ ok: false, error: 'invalid action' }), {
       status: 400,
       headers: corsHeaders(origin)
     })
-  if (action !== 'inspect_disabled') await insertAudit(auditId, requestId, action, body)
+  if (action !== 'inspect_disabled' && action !== 'check_create_password_support') await insertAudit(auditId, requestId, action, body)
 
   const authHeader = req.headers.get('authorization') || req.headers.get('Authorization')
   const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null
@@ -326,6 +326,7 @@ Deno.serve(async (req: Request) => {
   const callerProfile = await getCallerProfile(callerAuthUserId)
   const callerIsSuper = isPlatformSuper(callerProfile)
   const permissionByAction: Record<string, string> = {
+    check_create_password_support: 'System:User:Add',
     create: 'System:User:Add',
     update: 'System:User:Edit',
     assign_roles: 'System:User:AssignRole',
@@ -338,6 +339,13 @@ Deno.serve(async (req: Request) => {
   if (!(await hasPermission(callerSupabase, requiredPermission))) {
     return new Response(JSON.stringify({ ok: false, error: `缺少权限：${requiredPermission}` }), {
       status: 403,
+      headers: corsHeaders(origin)
+    })
+  }
+
+  if (action === 'check_create_password_support') {
+    return new Response(JSON.stringify({ ok: true, audit_contract: 'allowlist-v1' }), {
+      status: 200,
       headers: corsHeaders(origin)
     })
   }
