@@ -31,6 +31,7 @@
     />
 
     <TenantDialog ref="dialogRef" @success="handleSaveSuccess" />
+    <TenantPurge ref="purgeRef" :can-purge="canPurge" @deleted="handlePurged" />
   </div>
 </template>
 
@@ -63,6 +64,13 @@
     fetchTenantList
   } from '@/api/system-manage/tenant'
   import TenantDialog from './modules/tenant-dialog.vue'
+  import TenantPurge from './modules/tenant-purge.vue'
+  import {
+    disabledTenantTarget,
+    tenantPurgeAvailable,
+    tenantPurgePermission
+  } from '@/api/system-manage/tenant-purge'
+  import { useMenuStore } from '@/store/modules/menu'
   import { useTenantScopeStore } from '@/store/modules/tenant-scope'
   import { useUserStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -90,7 +98,58 @@
   const { getDictMap } = storeToRefs(userStore)
   const { hasAuth } = useAuth()
 
+  const menuStore = useMenuStore()
+  const purgeRef = ref<InstanceType<typeof TenantPurge>>()
   const tableQueryRef = ref<ArtTableQueryExpose>()
+  const hasPurgeGrant = computed(
+    () =>
+      userStore.isPlatformSuper &&
+      hasAuth(tenantPurgePermission) &&
+      menuStore.buttonList.some(
+        (item) => item.type === 'button' && item.name === tenantPurgePermission
+      )
+  )
+  const purgeAvailable = ref(false)
+  watch(
+    [
+      hasPurgeGrant,
+      () => userStore.getUserInfo.userId,
+      () => userStore.getUserInfo.tenantId,
+      () => tenantScopeStore.revision
+    ],
+    async ([allowed], _, onCleanup) => {
+      purgeAvailable.value = false
+      if (!allowed) return
+      let stale = false
+      onCleanup(() => {
+        stale = true
+      })
+      const enabled = await tenantPurgeAvailable()
+      if (!stale) purgeAvailable.value = enabled
+    },
+    { immediate: true, flush: 'sync' }
+  )
+  function canPurge(row: Tenant) {
+    const scope = tenantScopeStore.effectiveTenantId
+    return (
+      hasPurgeGrant.value &&
+      purgeAvailable.value &&
+      (!scope || scope === row.id) &&
+      row.id !== userStore.getUserInfo.tenantId &&
+      Boolean(disabledTenantTarget(row))
+    )
+  }
+  async function handlePurged(id: string) {
+    if (tenantScopeStore.effectiveTenantId === id) tenantScopeStore.setTenantScope(null)
+    try {
+      await Promise.all([
+        tableQueryRef.value?.refreshRemove(),
+        tenantScopeStore.loadTenantOptions(true)
+      ])
+    } catch (e) {
+      notifyFriendlyError(e, '租户已删除，列表更新失败，请刷新页面')
+    }
+  }
   const dialogRef = ref<DialogExpose>()
   const overview = reactive<{ total: number; rows: TenantOverviewRow[] }>({
     total: 0,
@@ -354,7 +413,7 @@
           },
           row.status === '1'
             ? {
-                key: 'delete',
+                key: 'disable',
                 label: '停用租户',
                 icon: 'ri:pause-circle-line',
                 color: 'var(--el-color-danger)',
@@ -365,7 +424,18 @@
                 label: '启用租户',
                 icon: 'ri:play-circle-line',
                 auth: 'System:Tenant:Edit'
-              }
+              },
+          ...(canPurge(row)
+            ? [
+                {
+                  key: 'purge',
+                  label: '永久删除租户',
+                  icon: 'ri:delete-bin-line',
+                  color: 'var(--el-color-danger)',
+                  auth: 'System:Tenant:Delete'
+                }
+              ]
+            : [])
         ]
   }
 
@@ -374,7 +444,10 @@
       case 'edit':
         openDialog(row)
         break
-      case 'delete':
+      case 'purge':
+        if (canPurge(row)) void purgeRef.value?.open(row)
+        break
+      case 'disable':
         void handleDelete(row)
         break
       case 'enable':

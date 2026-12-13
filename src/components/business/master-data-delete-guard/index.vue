@@ -33,7 +33,7 @@
           <template v-if="blockingResources.length"
             >{{ blockingResources.length }} 条不可删除 ·
           </template>
-          {{ dependencies.length }} 条关联
+          {{ dependencyCount }} 条关联
         </ElTag>
       </div>
 
@@ -99,7 +99,7 @@
                 全选可清理项
               </ElCheckbox>
               <ElTag type="warning" effect="plain" size="small">
-                {{ group.records.length }} {{ group.meta.unit }}
+                {{ group.meta.totalCount ?? group.records.length }} {{ group.meta.unit }}
               </ElTag>
             </div>
           </header>
@@ -264,6 +264,8 @@
   }
 
   export interface MasterDataDeleteDependencyMeta {
+    /** 聚合预检可只返回一条可定位的样本，数量仍按服务端统计展示。 */
+    totalCount?: number
     label: string
     unit: string
     description: string
@@ -947,6 +949,13 @@
       }))
       .sort((left, right) => left.meta.order - right.meta.order)
   })
+
+  const dependencyCount = computed(() =>
+    dependencyGroups.value.reduce(
+      (sum, group) => sum + (group.meta.totalCount ?? group.records.length),
+      0
+    )
+  )
 
   const formatRecordMeta = (record: MasterDataDeleteDependencyDetail): string => {
     const hasStatusDictionary = (

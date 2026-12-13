@@ -1,0 +1,10 @@
+# Guarded permanent tenant deletion
+This reviewed SQL artifact is not an automatic migration. Apply only through the repository's reviewed database-release process and only after testing against a staging schema representative of production. The Web and mobile client hide the operation if the capability RPC is absent or false.
+
+- The only accepted target is a currently disabled, non-built-in, in-scope tenant at the inspected revision. Only a protected platform super-admin with the existing tenant Delete grant may ask for preflight or execution; the login tenant itself is ineligible.
+- The operation waits for an explicit confirmation. Execution checks the same constraints again in one transaction. Any blocked condition, lock contention, foreign-key violation or uncertain outcome is not treated as a deletion.
+- Only system initialization captured by the AFTER INSERT trigger is eligible. Each eligible row must still match its protected creation fingerprint. Custom settings, members, roles, business, audit, deliveries and numbered-document counters block. Cross-tenant or otherwise external FK references also block, including CASCADE and SET NULL.
+- Deletion removes the single verified root and unchanged initialization rows as part of the transaction, and appends a minimal audit record. Direct organization deletion is still blocked for roots.
+- **No historical backfill.** Existing tenants do not have this evidence. Do not copy a current-state snapshot into the baseline table or mark rows as seeded manually.
+- Before rollout, exercise two disabled disposable tenants with the live schema's seed definitions in staging, verify cancellation, revocation, dependency races and lock timing. Do not test by deleting production tenants. Keep the API closed if any catalog condition changes.
+- To disable the capability and execution quickly, revoke authenticated access to both public RPCs and the private execution wrapper. The creation-time provenance and root protections can stay intact during rollback. Rollback cannot restore data already deliberately removed.
