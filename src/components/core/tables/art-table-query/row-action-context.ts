@@ -34,6 +34,7 @@ export function commandIcon(key: string | number, label: string): string | undef
   const action = `${key}:${label}`
   if (/二维码/.test(action)) return 'ri:qr-code-line'
   if (/print|打印/.test(action)) return 'ri:printer-line'
+  if (/^注销(?:用户|账号|账户)$/.test(singleActionLabel(label))) return 'ri:user-unfollow-line'
   if (/delete|remove|删除|注销/.test(action)) return 'ri:delete-bin-line'
   if (/copy|复制/.test(action)) return 'ri:file-copy-line'
   if (/unbind|解绑/.test(action)) return 'ri:link-unlink-m'

@@ -120,6 +120,11 @@ test('用户管理仅对未使用的停用普通账号开放单个永久删除�
     await page.locator('.user-page').click({ position: { x: 2, y: 2 } })
   }
   await open('验收账号1')
+  const deactivateIcon = page.getByRole('menuitem', { name: '注销用户', exact: true }).locator('svg path').first()
+  const purgeIcon = menu.locator('svg path').first()
+  await expect(deactivateIcon).toBeVisible()
+  await expect(purgeIcon).toBeVisible()
+  expect(await deactivateIcon.getAttribute('d')).not.toBe(await purgeIcon.getAttribute('d'))
   await menu.click()
   await expect(page.getByText('正式服务尚未启用永久删除，本次没有删除任何记录。', {exact:true})).toBeVisible()
   expect(events).toEqual(['inspect_disabled'])
