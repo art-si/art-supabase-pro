@@ -27,7 +27,8 @@ returns text[] language sql immutable set search_path='' as $$
   select array['sys_role_field_permission','sys_permission_field','sys_permission_resource',
     'sys_dictionary','sys_dict_type','sys_notification_rule','sys_notification_channel_config',
     'sys_notification_subject','sys_document_number_rule','mdm_document_type','mdm_payment_purpose',
-    'mdm_payment_term','mdm_settlement_method','fms_payable_writeoff_scheme','tms_expense_item','mdm_organization']::text[];
+    'mdm_payment_term','mdm_settlement_method','fms_payable_writeoff_scheme','fms_receivable_writeoff_scheme',
+    'tms_expense_item','mdm_organization']::text[];
 $$;
 
 -- Only service-lifecycle columns on the single synthetic tenant-expiry subject can vary.

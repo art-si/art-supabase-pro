@@ -27,6 +27,7 @@ try{
   organization_name text not null, organization_type text not null, parent_id uuid references public.mdm_organization(id) on delete restrict, is_system boolean not null,status text not null);
  create table public.sys_notification_subject(id uuid primary key default gen_random_uuid(),tenant_id uuid not null references public.sys_tenant(id) on delete cascade,
  business_type text,business_id uuid,subject_key text,subject_title text,status text,update_by text,update_time timestamptz,due_at timestamptz);
+ create table public.fms_receivable_writeoff_scheme(id uuid primary key default gen_random_uuid(),tenant_id uuid not null references public.sys_tenant(id) on delete restrict,name text not null);
  create table public.sys_document_number_rule(id uuid primary key default gen_random_uuid(),tenant_id uuid not null references public.sys_tenant(id) on delete cascade,rule_key text not null);
  create table public.sys_user(id uuid primary key default gen_random_uuid(),tenant_id uuid not null references public.sys_tenant(id) on delete restrict,user_name text not null);
  create table public.sys_role(id uuid primary key default gen_random_uuid(),tenant_id uuid not null references public.sys_tenant(id) on delete restrict,role_name text not null);
@@ -37,6 +38,7 @@ try{
  begin
   insert into public.mdm_organization(tenant_id,organization_code,organization_name,organization_type,is_system,status) values(new.id,'ROOT',new.tenant_name,'company',true,'1');
   insert into public.sys_document_number_rule(tenant_id,rule_key) values(new.id,'system-seed');
+  insert into public.fms_receivable_writeoff_scheme(tenant_id,name) values(new.id,'按往来单位和币别相同');
   insert into public.sys_notification_subject(tenant_id,business_type,business_id,subject_key,subject_title,status,update_by)
     values(new.id,'sys_tenant',new.id,'service_end','automatic','active','system-reminder');
   return new;
@@ -88,6 +90,9 @@ try{
  assert.equal((await execute(9,true)).blockers[0].code,'outside_reference')
  await seed(10); await db.query('insert into public.unlinked_history(tenant_id,details) values($1,$2)',[id(10),'retained'])
  assert.equal((await execute(10,true)).blockers[0].code,'unlinked_history')
+ await seed(14)
+ await db.query('update public.fms_receivable_writeoff_scheme set name=$2 where tenant_id=$1',[id(14),'operator-customized'])
+ assert.equal((await execute(14,true)).blockers[0].code,'fms_receivable_writeoff_scheme')
  for(const n of [11,12]){
   await seed(n)
   await db.query("update public.sys_notification_subject set status='cancelled',update_time=now() where tenant_id=$1",[id(n)])
@@ -98,7 +103,7 @@ try{
   assert.deepEqual(await execute(n,true),{state:'deleted',root_removed:true,blockers:[]})
   await db.exec('reset role')
   if(process.env.PLATFORM_TENANT_SCHEMA_SCALE==='1') console.log('isolation timings (ms)',Math.round(inspected-started),Math.round(performance.now()-inspected))
-  assert.equal((await db.query('select (select count(*) from public.sys_tenant where id=$1)+(select count(*) from public.mdm_organization where tenant_id=$1)+(select count(*) from public.sys_document_number_rule where tenant_id=$1) n',[id(n)])).rows[0].n,0)
+  assert.equal((await db.query('select (select count(*) from public.sys_tenant where id=$1)+(select count(*) from public.mdm_organization where tenant_id=$1)+(select count(*) from public.sys_document_number_rule where tenant_id=$1)+(select count(*) from public.fms_receivable_writeoff_scheme where tenant_id=$1) n',[id(n)])).rows[0].n,0)
   assert.equal((await db.query('select root_removed from app_private.tenant_purge_audit where tenant_id=$1',[id(n)])).rows[0].root_removed,true)
  }
  await seed(13)
