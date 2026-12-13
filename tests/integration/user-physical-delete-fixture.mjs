@@ -88,7 +88,48 @@ try {
   assert.equal((await db.query('select count(*)::int as n from auth.users where id=$1',[id(4)])).rows[0].n,1)
   assert.equal((await db.query('select count(*)::int as n from auth.sessions where user_id=$1',[id(4)])).rows[0].n,1)
   assert.equal((await db.query('select count(*)::int as n from auth.refresh_tokens where user_id=$1',[id(4)])).rows[0].n,2)
-  console.log('PASS account/session/refresh-token cleanup including legacy tokens, retained auth audit and business history, roles, restricted callers, and atomic rollback')
+  // Production synchronizes hard deletions in both directions. Verify the Auth
+  // row already absent via the profile trigger is success, without weakening rollback.
+  await execute(`
+    drop trigger block_auth_delete on auth.users;
+    create function public.fixture_app_to_auth() returns trigger language plpgsql as $fn$
+    begin
+      if old.auth_user_id is not null and exists (select 1 from auth.users where id=old.auth_user_id) then
+        delete from auth.users where id=old.auth_user_id;
+      end if;
+      return old;
+    end $fn$;
+    create trigger sys_user_after_delete_sync_auth_user after delete on public.sys_user
+      for each row execute function public.fixture_app_to_auth();
+    create function public.fixture_auth_to_app() returns trigger language plpgsql as $fn$
+    begin
+      delete from public.sys_user where auth_user_id=old.id;
+      return old;
+    end $fn$;
+    create trigger auth_users_after_delete_sync_app_users after delete on auth.users
+      for each row execute function public.fixture_auth_to_app();
+  `)
+  await execute('set role service_role')
+  assert.deepEqual(await purge(id(30),id(10)),{outcome:'purged',user_id:id(30)})
+  await execute('reset role')
+  for (const [table,column] of [['public.sys_user','auth_user_id'],['auth.users','id'],['auth.sessions','user_id'],['auth.refresh_tokens','user_id']]) {
+    assert.equal((await db.query('select count(*)::int as n from '+table+' where '+column+'=$1',[id(10)])).rows[0].n,0)
+  }
+  assert.equal((await db.query('select count(*)::int as n from app_user_purge_private.account_purge_audit where target_id=$1',[id(30)])).rows[0].n,1)
+
+  // A trigger that silently skips Auth deletion must still roll back all writes.
+  await execute(`
+    create function auth.skip_delete() returns trigger language plpgsql as $fn$
+    begin return null; end $fn$;
+    create trigger skip_delete before delete on auth.users for each row execute function auth.skip_delete();
+  `)
+  await execute('set role service_role')
+  await assert.rejects(purge(id(24),id(4)),/purge_identity_remaining/)
+  await execute('reset role')
+  assert.equal((await db.query('select count(*)::int as n from public.sys_user where id=$1',[id(24)])).rows[0].n,1)
+  assert.equal((await db.query('select count(*)::int as n from auth.refresh_tokens where user_id=$1',[id(4)])).rows[0].n,2)
+  console.log('PASS account/session cleanup with and without synchronization triggers; retained business/audit history; rejection and rollback')
+
 } finally {
   await db.close()
 }

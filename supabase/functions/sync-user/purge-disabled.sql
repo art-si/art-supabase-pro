@@ -151,13 +151,18 @@ begin
   if p_execute is distinct from true then
     return jsonb_build_object('outcome','eligible','user_id',v_target.id);
   end if;
+  -- Clear legacy tokens before either synchronized delete can fire.
+  delete from auth.refresh_tokens where user_id = v_auth.id::text and session_id is null;
   delete from public.sys_user where id=v_target.id and auth_user_id=v_auth.id;
   if not found then raise exception 'purge_target_changed'; end if;
-  -- The Auth deletion cascades to sessions and their refresh tokens. Also remove older tokens
-  -- without a session reference for this Auth identity. No business/history tables are deleted.
-  delete from auth.refresh_tokens where user_id = v_auth.id::text and session_id is null;
+  -- Production's app->Auth trigger can already have deleted the locked Auth identity.
+  -- The explicit DELETE is a fallback for installations without that trigger. Do not
+  -- treat zero affected rows as failure; assert both identities and sessions are gone.
   delete from auth.users where id=v_auth.id;
-  if not found then raise exception 'purge_auth_changed'; end if;
+  if exists (select 1 from auth.users where id=v_auth.id)
+     or exists (select 1 from public.sys_user where id=v_target.id or auth_user_id=v_auth.id) then
+    raise exception 'purge_identity_remaining';
+  end if;
   if exists (select 1 from auth.sessions where user_id=v_auth.id)
      or exists (select 1 from auth.refresh_tokens where user_id=v_auth.id::text) then
     raise exception 'purge_auth_sessions_remaining';
