@@ -17,7 +17,7 @@ export function syncUserAuditInput(action: string, payload: unknown) {
 export function syncUserAuditResult(payload: unknown) {
   const value = object(payload)
   const outcome = value.ok === true ? 'success' : 'failure'
-  const id = object(value.app_user).id ?? value.deactivated_app_user_id
+  const id = object(value.app_user).id ?? value.deactivated_app_user_id ?? value.purged_app_user_id
   return {
     outcome,
     ...(outcome === 'success' && typeof id === 'string' && uuid.test(id) ? { userId: id } : {}),

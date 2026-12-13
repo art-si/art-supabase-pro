@@ -71,6 +71,7 @@
     <UserDetailDrawer ref="userDetailRef" />
     <UserRoleDialog ref="userRoleRef" @success="tableQueryRef?.refreshUpdate()" />
     <MobileAccountManager ref="mobileAccountsRef" />
+    <MasterDataDeleteGuard ref="purgeGuard" />
     <ArtDrawer ref="organizationDrawerRef">
       <OrganizationScopeFilter
         class="user-page__drawer-filter"
@@ -89,7 +90,16 @@
 
 <script setup lang="ts">
   import { getFriendlySupabaseErrorMessage } from '@/utils/supabase'
-  import { useArtFeedback } from '@/hooks/core/useArtFeedback'
+  import { useArtFeedback, notifyFriendlyError } from '@/hooks/core/useArtFeedback'
+  import { useTenantOperationGuard } from '@/hooks/core/useTenantOperationGuard'
+  import { useMenuStore } from '@/store/modules/menu'
+  import MasterDataDeleteGuard from '@/components/business/master-data-delete-guard/index.vue'
+  import {
+    checkDisabledUser,
+    purgeInUse,
+    purgePermission,
+    userPurgeTarget
+  } from '@/api/system-manage/user-purge'
   import { useMediaQuery } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import BusinessTableRowActions from '@/components/business/business-table-row-actions/index.vue'
@@ -134,7 +144,11 @@
 
   defineOptions({ name: 'User' })
 
-  const { confirmAction } = useArtFeedback()
+  const { confirmAction, promptText, confirmDelete } = useArtFeedback()
+  const menuStore = useMenuStore()
+  const capturePurge = useTenantOperationGuard(purgePermission)
+  const purgeGuard = ref<InstanceType<typeof MasterDataDeleteGuard>>()
+  const purging = ref(false)
   const route = useRoute()
 
   type UserListItem = Api.SystemManage.UserListItem
@@ -621,6 +635,15 @@
       }
     ]
 
+    if (canPurge(row)) {
+      buttonList.push({
+        key: 'purge',
+        label: '永久删除账号',
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)',
+        auth: purgePermission
+      })
+    }
     if (!isCurrentUser(row) && !isProtectedUser(row)) return buttonList
     return buttonList.filter((item) => !selfExcludeButtonKeys.includes(item.key as string))
   }
@@ -677,6 +700,9 @@
       case 'delete':
         void handleDeleteUser(row)
         break
+      case 'purge':
+        void handlePurgeUser(row)
+        break
     }
   }
 
@@ -719,6 +745,97 @@
       await tableQueryRef.value?.refreshUpdate()
     } catch {
       // 用户取消时无需额外提示。
+    }
+  }
+
+  function canPurge(row: UserListItem) {
+    return (
+      userStore.isPlatformSuper &&
+      hasAuth(purgePermission) &&
+      menuStore.buttonList.some(
+        (button) => button.type === 'button' && button.name === purgePermission
+      ) &&
+      !isCurrentUser(row) &&
+      Boolean(userPurgeTarget(row, getUserInfo.value.userId))
+    )
+  }
+
+  async function handlePurgeUser(row: UserListItem) {
+    const target = userPurgeTarget(row, getUserInfo.value.userId)
+    if (purging.value || !target || !canPurge(row) || !purgeGuard.value) return
+    const current = capturePurge()
+    const isCurrent = () =>
+      current() &&
+      canPurge(row) &&
+      row.id === target.id &&
+      row.authUserId === target.authUserId &&
+      row.tenantId === target.tenantId &&
+      row.userName === target.userName
+    const resource = {
+      id: target.id,
+      label: target.userName,
+      status: row.status,
+      statusDictCode: 'status'
+    }
+    const blocked = () =>
+      purgeGuard.value?.inspect({
+        resourceLabel: '账号',
+        resources: [resource],
+        resolveResources: async () => {
+          const reason = await checkDisabledUser(target, 'inspect_disabled', isCurrent)
+          if (reason !== purgeInUse) return [{ ...resource, blockReason: reason }]
+          const roleNames = row.roleNames?.length ? row.roleNames : row.userRoles
+          const employee = row.hrEmployee
+          const detail = [
+            roleNames?.length ? '角色：' + roleNames.join('、') : '',
+            employee ? '关联员工：' + employee.employeeName + '（' + employee.employeeNo + '）' : ''
+          ]
+            .filter(Boolean)
+            .join('；')
+          return [
+            {
+              ...resource,
+              blockReason: detail || reason,
+              to: { path: route.path, query: { recordId: target.id } }
+            }
+          ]
+        },
+        // The privileged preflight returns eligibility, not private login or storage history.
+        fetchDependencies: async () => []
+      }) ?? true
+    purging.value = true
+    try {
+      if ((await blocked()) || !isCurrent()) return
+      const phrase = await promptText(
+        `将删除「${target.userName}」的登录账号和用户资料，无法恢复。有登录记录、角色或业务关联的账号不能删除。`,
+        '永久删除账号',
+        { placeholder: '请输入「永久删除」', confirmButtonText: '下一步', maxLength: 4 }
+      )
+      if (!isCurrent()) return
+      if (phrase !== '永久删除') {
+        ElMessage.warning('确认文字不匹配，未删除账号')
+        return
+      }
+      await confirmDelete(`确认永久删除「${target.userName}」？删除后无法恢复。`, {
+        title: '永久删除账号',
+        confirmButtonText: '确认永久删除',
+        closeOnClickModal: false
+      })
+      if (!isCurrent()) return
+      const refusal = await checkDisabledUser(target, 'purge_disabled', isCurrent)
+      if (!isCurrent()) return
+      if (refusal) {
+        if (!(await blocked()) && isCurrent()) ElMessage.warning(refusal)
+        return
+      }
+      await tableQueryRef.value?.refreshRemove()
+      if (current()) ElMessage.success('账号已永久删除')
+    } catch (error) {
+      if (error !== 'cancel' && error !== 'close' && current()) {
+        notifyFriendlyError(error, '未能确认删除结果，请刷新后再核对')
+      }
+    } finally {
+      purging.value = false
     }
   }
 

@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.35.0'
 import { syncUserAuditInput, syncUserAuditResult } from './audit.ts'
+import { createScopeError, initialAccountSecret } from './creation.ts'
 import { validateUserAccountIdentity } from '../_shared/user-account-identity-policy.ts'
 
 const allowedOrigins = [
@@ -298,12 +299,12 @@ Deno.serve(async (req: Request) => {
   const body = await json(req)
   const auditId = crypto.randomUUID()
   const action = (body.action || '').toLowerCase()
-  if (!['create', 'update', 'assign_roles', 'deactivate', 'delete'].includes(action))
+  if (!['create', 'update', 'assign_roles', 'deactivate', 'delete', 'inspect_disabled', 'purge_disabled'].includes(action))
     return new Response(JSON.stringify({ ok: false, error: 'invalid action' }), {
       status: 400,
       headers: corsHeaders(origin)
     })
-  await insertAudit(auditId, requestId, action, body)
+  if (action !== 'inspect_disabled') await insertAudit(auditId, requestId, action, body)
 
   const authHeader = req.headers.get('authorization') || req.headers.get('Authorization')
   const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null
@@ -329,7 +330,9 @@ Deno.serve(async (req: Request) => {
     update: 'System:User:Edit',
     assign_roles: 'System:User:AssignRole',
     deactivate: 'System:User:Delete',
-    delete: 'System:User:Delete'
+    delete: 'System:User:Delete',
+    inspect_disabled: 'System:User:Delete',
+    purge_disabled: 'System:User:Delete'
   }
   const requiredPermission = permissionByAction[action]
   if (!(await hasPermission(callerSupabase, requiredPermission))) {
@@ -362,9 +365,45 @@ Deno.serve(async (req: Request) => {
           headers: corsHeaders(origin)
         })
       const cleanedAppUserData = cleanAppUserData(appUserData)
+      const scopeError = createScopeError(cleanedAppUserData, callerProfile, callerIsSuper)
+      if (scopeError || !callerSupabase) {
+        return new Response(JSON.stringify({ ok: false, error: scopeError || '请重新登录' }), {
+          status: 403,
+          headers: corsHeaders(origin)
+        })
+      }
+      cleanedAppUserData.user_roles = []
       const targetTenantId = callerIsSuper
         ? String(cleanedAppUserData.tenant_id || callerProfile.tenant_id)
         : callerProfile.tenant_id
+      // Check with the caller's RLS context before touching Auth with the service client.
+      const { data: tenant, error: tenantErr } = await callerSupabase
+        .from('sys_tenant')
+        .select('id')
+        .eq('id', targetTenantId)
+        .eq('status', '1')
+        .maybeSingle()
+      if (tenantErr || tenant?.id !== targetTenantId) {
+        return new Response(JSON.stringify({ ok: false, error: '无权在该租户创建账号' }), {
+          status: 403,
+          headers: corsHeaders(origin)
+        })
+      }
+      if (cleanedAppUserData.organization_id != null) {
+        const { data: org, error: orgErr } = await callerSupabase
+          .from('mdm_organization')
+          .select('id,tenant_id')
+          .eq('id', cleanedAppUserData.organization_id)
+          .eq('tenant_id', targetTenantId)
+          .eq('status', '1')
+          .maybeSingle()
+        if (orgErr || org?.id !== cleanedAppUserData.organization_id || org?.tenant_id !== targetTenantId) {
+          return new Response(JSON.stringify({ ok: false, error: '组织不可用或不属于该租户' }), {
+            status: 403,
+            headers: corsHeaders(origin)
+          })
+        }
+      }
       const employeeLinkError = await validateAccountIdentityLink(
         {
           identityType: cleanedAppUserData.account_identity_type,
@@ -379,7 +418,7 @@ Deno.serve(async (req: Request) => {
           status: 400,
           headers: corsHeaders(origin)
         })
-      const password = appUserData.password || body.password || crypto.randomUUID().slice(0, 12)
+      const password = appUserData.password || body.password || initialAccountSecret()
       const requestedStatus = String(appUserData.status ?? '1')
       const normalizedStatus = requestedStatus === '0' ? '2' : requestedStatus
       if (String(password).length < 6)
@@ -610,6 +649,47 @@ Deno.serve(async (req: Request) => {
       const result = { ok: true, app_user: updatedUser }
       await updateAudit(auditId, result)
       return new Response(JSON.stringify(result), { status: 200, headers: corsHeaders(origin) })
+    }
+
+    if (action === 'purge_disabled' || action === 'inspect_disabled') {
+      const execute = action === 'purge_disabled'
+      const reply = (status: number, payload: Record<string, unknown>) => new Response(
+        JSON.stringify(payload), { status, headers: corsHeaders(origin) }
+      )
+      const target = body.id
+      const expectedAuth = body.auth_user_id
+      const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+      if (!callerIsSuper || !callerAuthUserId)
+        return reply(403, { ok: false, error: '只有获授权的平台超级管理员能永久删除停用账号' })
+      if (typeof target !== 'string' || !uuid.test(target) || typeof expectedAuth !== 'string' || !uuid.test(expectedAuth))
+        return reply(400, { ok: false, error: '账号资料已变更，请刷新后重试' })
+
+      // Profile and authentication rows are removed in one restricted database transaction.
+      const { data, error } = await supabaseDB.rpc('purge_unused_disabled_account', {
+        p_operator_auth_user_id: callerAuthUserId,
+        p_user_id: target,
+        p_expected_auth_user_id: expectedAuth,
+        p_execute: execute
+      })
+      if (error) {
+        if (execute) await updateAudit(auditId, { ok: false })
+        return reply(503, { ok: false, error: '永久删除暂不可用，请刷新列表核对结果' })
+      }
+      if (!execute && data?.outcome === 'eligible' && data.user_id === target)
+        return reply(200, { ok: true, inspected_app_user_id: target })
+      if (execute && data?.outcome === 'purged' && data.user_id === target) {
+        const result = { ok: true, purged_app_user_id: target }
+        await updateAudit(auditId, result)
+        return reply(200, result)
+      }
+      if (execute) await updateAudit(auditId, { ok: false })
+      if (data?.outcome === 'must_disable')
+        return reply(409, { ok: false, error: '请先停用账号并确认禁止登录' })
+      if (data?.outcome === 'in_use')
+        return reply(409, { ok: false, error: '该账号有登录记录、仍有角色或关联业务，不能永久删除' })
+      if (data?.outcome === 'forbidden')
+        return reply(403, { ok: false, error: '不能删除受保护账号、本人账号或已变更的记录' })
+      return reply(503, { ok: false, error: '永久删除暂不可用，请刷新列表核对结果' })
     }
 
     if (action === 'deactivate' || action === 'delete') {

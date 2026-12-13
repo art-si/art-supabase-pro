@@ -17,5 +17,6 @@ test('result retains trusted row UUID and outcome but not full row, auth identit
   deepEqual(syncUserAuditResult({ok:true,auth_user_id:sensitive,app_user:{id,email:sensitive,extra:{nested:sensitive}}}),{outcome:'success',userId:id})
   deepEqual(syncUserAuditResult({ok:false,error:sensitive,deactivated_app_user_id:id}),{outcome:'failure'})
   deepEqual(syncUserAuditResult({ok:true,deactivated_app_user_id:id,history_preserved:true}),{outcome:'success',userId:id,historyPreserved:true})
+  deepEqual(syncUserAuditResult({ok:true,purged_app_user_id:id}),{outcome:'success',userId:id})
   equal(Object.hasOwn(syncUserAuditResult({ok:true,app_user:{id:sensitive}}),'userId'),false)
 })
