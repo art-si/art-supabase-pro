@@ -629,7 +629,7 @@
       {
         key: 'delete',
         label: '注销用户',
-        icon: 'ri:logout-box-r-line',
+        icon: 'ri:user-unfollow-line',
         color: 'var(--el-color-danger)',
         auth: 'System:User:Delete'
       }
