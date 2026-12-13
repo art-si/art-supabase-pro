@@ -87,3 +87,16 @@ test('permanent purge returns a confirmed ID; database failures do not leak raw 
     assert.doesNotMatch(JSON.stringify(state.audit),/private schema|fixture-token/)
   }
 })
+test('linked role and login blockers are actionable and do not disclose database details',async()=>{
+  for (const [reason,message] of [['roles','分配角色'],['login_history','请保留停用状态'],['organization_reference','组织管理']]) {
+    reset()
+    state.result={outcome:'in_use',reason,unsafe_detail:'private trace'}
+    const response=await send()
+    assert.equal(response.status,409)
+    const body=await response.json()
+    assert.equal(body.reason,reason)
+    assert.ok(body.error.includes(message))
+    assert.doesNotMatch(JSON.stringify(body),/private trace|unsafe_detail/)
+    assert.deepEqual(state.audit,[])
+  }
+})

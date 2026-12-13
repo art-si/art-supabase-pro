@@ -62,6 +62,7 @@ test('用户管理仅对未使用的停用普通账号开放单个永久删除�
   const verified = new Set<string>()
   const events: string[] = []
   let inUse = true
+  let preflightMissing = true
   await page.route('**/rest/v1/sys_user?*', (route) => {
     const query = new URL(route.request().url()).searchParams
     if (query.get('auth_user_id') === 'eq.permission-test-auth') return route.fallback()
@@ -89,10 +90,11 @@ test('用户管理仅对未使用的停用普通账号开放单个永久删除�
     expect(user?.status).toBe('2')
     expect(body).toEqual({ action: body.action, id: user?.id, auth_user_id: user?.auth_user_id })
     events.push(body.action)
+    if (preflightMissing) return route.fulfill({status:400,json:{ok:false,error:'invalid action'}})
     if (inUse)
       return route.fulfill({
         status: 409,
-        json: { ok: false, error: '该账号有登录记录、仍有角色或关联业务，不能永久删除' }
+        json: { ok: false, reason: 'roles', error: '该账号还有角色授权，请在用户管理的「分配角色」中移除该账号的角色后重试。' }
       })
     if (body.action === 'inspect_disabled')
       return route.fulfill({ json: { ok: true, inspected_app_user_id: body.id } })
@@ -119,10 +121,12 @@ test('用户管理仅对未使用的停用普通账号开放单个永久删除�
   }
   await open('验收账号1')
   await menu.click()
-  await expect(
-    page.getByText('该账号有登录记录、仍有角色或关联业务，不能永久删除', { exact: true })
-  ).toBeVisible()
+  await expect(page.getByText('正式服务尚未启用永久删除，本次没有删除任何记录。', {exact:true})).toBeVisible()
   expect(events).toEqual(['inspect_disabled'])
+  preflightMissing = false
+  await page.getByRole('button',{name:'重新检查',exact:true}).click()
+  await expect(page.getByText('该账号还有角色授权，请在用户管理的「分配角色」中移除该账号的角色后重试。', { exact: true })).toBeVisible()
+  expect(events).toEqual(['inspect_disabled','inspect_disabled'])
   await page.keyboard.press('Escape')
   inUse = false
   for (const name of ['验收账号1', '验收账号2']) {
@@ -138,6 +142,7 @@ test('用户管理仅对未使用的停用普通账号开放单个永久删除�
     await expect(rows.filter({ hasText: name })).toHaveCount(0)
   }
   expect(events).toEqual([
+    'inspect_disabled',
     'inspect_disabled',
     'inspect_disabled',
     'purge_disabled',

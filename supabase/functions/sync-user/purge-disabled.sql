@@ -59,25 +59,29 @@ begin
   where u.id = p_user_id and u.auth_user_id = p_expected_auth_user_id
   for update;
   if not found or v_target.id = v_operator.id or v_target.system_protected is not false
-     or v_target.user_type::text is distinct from '1'
-     or coalesce(v_target.account_identity_type, '') not in ('external','service','pending_review') then
+     or v_target.user_type::text is distinct from '1' then
     return jsonb_build_object('outcome', 'forbidden');
   end if;
   if v_target.status::text is distinct from '2' then
     return jsonb_build_object('outcome', 'must_disable');
   end if;
-  if v_target.hr_employee_id is not null
-     or coalesce(to_jsonb(v_target.user_roles), '[]'::jsonb) <> '[]'::jsonb then
-    return jsonb_build_object('outcome', 'in_use');
-  end if;
-
   select u.* into v_auth from auth.users u where u.id = v_target.auth_user_id for update;
   if not found or v_auth.banned_until is null or v_auth.banned_until <= now() then
     return jsonb_build_object('outcome', 'must_disable');
   end if;
   -- Do not erase accounts with login history or leave a previously issued token behind.
   if v_auth.last_sign_in_at is not null or exists (select 1 from auth.sessions where user_id = v_auth.id) then
-    return jsonb_build_object('outcome', 'in_use');
+    return jsonb_build_object('outcome', 'in_use', 'reason', 'login_history');
+  end if;
+
+  if v_target.hr_employee_id is not null or v_target.account_identity_type = 'employee' then
+    return jsonb_build_object('outcome', 'in_use', 'reason', 'employee');
+  end if;
+  if coalesce(v_target.account_identity_type, '') not in ('external','service','pending_review') then
+    return jsonb_build_object('outcome', 'forbidden');
+  end if;
+  if coalesce(to_jsonb(v_target.user_roles), '[]'::jsonb) <> '[]'::jsonb then
+    return jsonb_build_object('outcome', 'in_use', 'reason', 'roles');
   end if;
 
   -- Storage ownership is not necessarily an FK. Treat absent/unrecognized schema as unavailable.
@@ -94,7 +98,7 @@ begin
   loop
     execute format('select exists (select 1 from storage.objects where %I::text = $1)', v_owner_column)
       into v_used using v_auth.id::text;
-    if v_used then return jsonb_build_object('outcome', 'in_use'); end if;
+    if v_used then return jsonb_build_object('outcome', 'in_use', 'reason', 'storage'); end if;
   end loop;
 
   -- Locking both targets prevents concurrent FK insertions from slipping under this check.
@@ -114,13 +118,18 @@ begin
       and f.confrelid in ('public.sys_user'::regclass,'auth.users'::regclass)
       and not (f.confrelid = 'auth.users'::regclass and cn.nspname = 'auth')
     group by f.oid, cn.nspname, cr.relname, pn.nspname, pr.relname
+    order by cn.nspname, cr.relname, f.oid
   loop
     execute format(
       'select exists(select 1 from %I.%I c join %I.%I p on %s where p.id = $1%s)',
       v_fk.child_schema, v_fk.child_name, v_fk.parent_schema, v_fk.parent_name, v_fk.predicate,
       case when v_fk.child_schema='public' and v_fk.child_name='sys_user' then ' and c.id <> $2' else '' end
     ) into v_used using (case when v_fk.parent_schema='auth' then v_auth.id else v_target.id end), v_target.id;
-    if v_used then return jsonb_build_object('outcome', 'in_use'); end if;
+    if v_used then
+      return jsonb_build_object('outcome', 'in_use', 'reason', case
+        when v_fk.child_schema='public' and v_fk.child_name='mdm_organization' then 'organization_reference'
+        else 'business_reference' end);
+    end if;
   end loop;
 
   if p_execute is distinct from true then
@@ -135,7 +144,7 @@ begin
   return jsonb_build_object('outcome','purged','user_id',v_target.id);
 exception
   when foreign_key_violation then
-    return jsonb_build_object('outcome', 'in_use');
+    return jsonb_build_object('outcome', 'in_use', 'reason', 'business_reference');
   when insufficient_privilege or undefined_table or undefined_column then
     return jsonb_build_object('outcome', 'unavailable');
 end

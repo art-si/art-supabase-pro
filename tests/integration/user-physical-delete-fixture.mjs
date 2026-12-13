@@ -53,7 +53,9 @@ try {
   assert.equal((await purge(id(22),id(3))).outcome,'forbidden')
   assert.equal((await purge(id(24),id(4))).outcome,'must_disable')
   assert.equal((await purge(id(25),id(5))).outcome,'forbidden')
-  for (const i of [6,7,8,9,10,11,12]) assert.equal((await purge(id(20+i),id(i))).outcome,'in_use','guard for synthetic account '+i)
+  for (const [i,reason] of [[6,'business_reference'],[7,'business_reference'],[8,'roles'],[9,'storage'],[10,'login_history'],[11,'employee'],[12,'business_reference']]) {
+    assert.deepEqual(await purge(id(20+i),id(i)),{outcome:'in_use',reason},'guard for synthetic account '+i)
+  }
   assert.deepEqual(await purge(id(22),id(2),id(1),false),{outcome:'eligible',user_id:id(22)})
   for (const i of [2,3]) assert.deepEqual(await purge(id(20+i),id(i)),{outcome:'purged',user_id:id(20+i)})
   await execute('reset role')

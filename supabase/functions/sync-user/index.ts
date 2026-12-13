@@ -693,8 +693,19 @@ Deno.serve(async (req: Request) => {
       if (execute) await updateAudit(auditId, { ok: false })
       if (data?.outcome === 'must_disable')
         return reply(409, { ok: false, error: '请先停用账号并确认禁止登录' })
-      if (data?.outcome === 'in_use')
-        return reply(409, { ok: false, error: '该账号有登录记录、仍有角色或关联业务，不能永久删除' })
+      if (data?.outcome === 'in_use') {
+        const explanations: Record<string,string> = {
+          employee: '该账号仍是员工账号或绑定了员工档案，请先在用户管理核对账号身份与员工关联。',
+          roles: '该账号还有角色授权，请在用户管理的「分配角色」中移除该账号的角色后重试。',
+          login_history: '该账号已有登录记录或会话，不能永久删除，请保留停用状态。',
+          storage: '该账号仍关联上传文件，请在资源管理中核对并迁移相关文件后重试。',
+          organization_reference: '该账号仍被组织资料引用，请在组织管理中更换或解除相应关联后重试。',
+          business_reference: '该账号仍被业务记录引用。请先核对并解除可解除的关联；历史业务记录不要删除。',
+        }
+        const reason = typeof data.reason === 'string' && Object.hasOwn(explanations, data.reason) ? data.reason : ''
+        return reply(409, { ok: false, reason: reason || undefined,
+          error: reason ? explanations[reason] : '该账号有登录记录、仍有角色或关联业务，不能永久删除' })
+      }
       if (data?.outcome === 'forbidden')
         return reply(403, { ok: false, error: '不能删除受保护账号、本人账号或已变更的记录' })
       return reply(503, { ok: false, error: '永久删除暂不可用，请刷新列表核对结果' })

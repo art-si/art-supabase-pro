@@ -9,6 +9,12 @@ const unavailable = '未能核实删除结果，请刷新用户列表后再操�
 const changed = '账号资料或权限已变更，请刷新用户列表后重试'
 const refusals = new Set([
   purgeInUse,
+  '该账号仍是员工账号或绑定了员工档案，请先在用户管理核对账号身份与员工关联。',
+  '该账号还有角色授权，请在用户管理的「分配角色」中移除该账号的角色后重试。',
+  '该账号已有登录记录或会话，不能永久删除，请保留停用状态。',
+  '该账号仍关联上传文件，请在资源管理中核对并迁移相关文件后重试。',
+  '该账号仍被组织资料引用，请在组织管理中更换或解除相应关联后重试。',
+  '该账号仍被业务记录引用。请先核对并解除可解除的关联；历史业务记录不要删除。',
   '只有获授权的平台超级管理员能永久删除停用账号',
   '账号资料已变更，请刷新后重试',
   '请先停用账号并确认禁止登录',
@@ -90,6 +96,9 @@ export async function checkDisabledUser(
       error?.context instanceof Response ? await error.context.json().catch(() => null) : data
     const reason: unknown = body?.error
     if (typeof reason === 'string' && refusals.has(reason)) return reason
+    if (reason === 'invalid action' && action === 'inspect_disabled') {
+      throw new Error('正式服务尚未启用永久删除，本次没有删除任何记录。')
+    }
     throw new Error(
       action === 'inspect_disabled' ? '暂时无法核对账号关联，请稍后重试' : unavailable
     )
