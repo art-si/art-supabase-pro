@@ -75,6 +75,7 @@
     keepAlive: boolean
     isHide: boolean
     mobileVisible: boolean
+    mobileOrderInput: string
     isHideTab: boolean
     link: string
     isIframe: boolean
@@ -133,6 +134,7 @@
     keepAlive: true,
     isHide: false,
     mobileVisible: true,
+    mobileOrderInput: '',
     isHideTab: false,
     link: '',
     isIframe: false,
@@ -455,6 +457,19 @@
         { label: '页面缓存', key: 'keepAlive', type: 'switch', span: switchSpan },
         { label: '隐藏菜单', key: 'isHide', type: 'switch', span: switchSpan },
         mobileVisibilityItem,
+        {
+          label: '移动端排序',
+          key: 'mobileOrderInput',
+          type: 'input',
+          span: 24,
+          help: '仅影响移动工作台，数字越小越靠前。留空按流程排序。',
+          props: {
+            placeholder: '留空按流程排序',
+            inputmode: 'numeric',
+            maxlength: 5,
+            clearable: true
+          }
+        },
         { label: '是否内嵌', key: 'isIframe', type: 'switch', span: switchSpan },
         { label: '显示徽章', key: 'showBadge', type: 'switch', span: switchSpan },
         { label: '固定标签', key: 'fixedTab', type: 'switch', span: switchSpan },
@@ -552,6 +567,13 @@
       keepAlive: meta.keepAlive ?? false,
       isHide: meta.isHide ?? false,
       mobileVisible: meta.mobileVisible !== false,
+      mobileOrderInput:
+        typeof meta.mobileOrder === 'number' &&
+        Number.isSafeInteger(meta.mobileOrder) &&
+        meta.mobileOrder >= 1 &&
+        meta.mobileOrder <= 99999
+          ? String(meta.mobileOrder)
+          : '',
       isHideTab: meta.isHideTab ?? false,
       isEnable: meta.isEnable ?? true,
       link: meta.link ?? '',
@@ -610,17 +632,23 @@
       const parentChanged = originalParentId.value !== normalizedParentId
       const targetSort =
         parentChanged && sort === originalSort.value ? Number.MAX_SAFE_INTEGER : sort
-      const sortUpdates = id
-        ? buildMenuEditOrderUpdates({
-            tree: sourceMenuTree.value,
-            id,
-            sourceParentId: originalParentId.value,
-            targetParentId: normalizedParentId,
-            targetSort
-          })
-        : []
+      const sortUpdates =
+        id && (parentChanged || sort !== originalSort.value)
+          ? buildMenuEditOrderUpdates({
+              tree: sourceMenuTree.value,
+              id,
+              sourceParentId: originalParentId.value,
+              targetParentId: normalizedParentId,
+              targetSort
+            })
+          : []
       const normalizedSort = sortUpdates.find((item) => item.id === id)?.sort ?? sort
-      const { mobileVisible, ...menuMeta } = rest
+      const { mobileVisible, mobileOrderInput, ...menuMeta } = rest
+      const mobileOrder = mobileOrderInput.trim()
+      if (type === 'menu' && mobileOrder && !/^[1-9][0-9]{0,4}$/.test(mobileOrder)) {
+        ElMessage.warning('移动端排序须为 1 至 99999 的整数')
+        return false
+      }
       const params: AppRouteRecord = {
         ...(!normalizedParentId && appCode ? { appCode } : {}),
         parentId: normalizedParentId,
@@ -629,7 +657,11 @@
         name,
         type,
         sort: normalizedSort,
-        meta: { ...menuMeta, ...(type === 'button' ? {} : { mobileVisible }) }
+        meta: {
+          ...menuMeta,
+          ...(type === 'button' ? {} : { mobileVisible }),
+          ...(type === 'menu' ? { mobileOrder: mobileOrder ? Number(mobileOrder) : null } : {})
+        }
       }
       await saveMenuDefinition(id == null ? params : { ...params, id }, sortUpdates, {
         version: originalVersion.value,

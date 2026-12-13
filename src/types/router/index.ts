@@ -39,6 +39,8 @@ export interface RouteMeta extends Record<string | number | symbol, unknown> {
   isHide?: boolean
   /** 是否在已接入的移动工作台展示；缺省沿用原有显示规则。 */
   mobileVisible?: boolean
+  /** 数值越小越靠前；留空时沿用移动端流程顺序。 */
+  mobileOrder?: number | null
   /** 是否在标签页中隐藏 */
   isHideTab?: boolean
   /** 外部链接 */
