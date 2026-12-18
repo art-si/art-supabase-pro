@@ -9,7 +9,7 @@
             <span v-else-if="tree.error">目录加载失败</span>
             <span v-else>{{ directoryCount }} 个目录 · {{ dictionaryCount }} 个类型</span>
           </div>
-          <ArtTooltip v-if="userStore.isPlatformSuper" content="新增根节点" placement="top">
+          <ArtTooltip v-if="canManage" content="新增根节点" placement="top">
             <ElButton
               type="primary"
               aria-label="新增根节点"
@@ -79,7 +79,7 @@
                   'is-drop-inner': isDropTarget(data, 'inner'),
                   'is-drop-after': isDropTarget(data, 'after')
                 }"
-                :draggable="userStore.isPlatformSuper && !tree.keyword.trim()"
+                :draggable="canManage && !tree.keyword.trim()"
                 @dragstart.stop="handleNodeDragStart(data, $event)"
                 @dragover.stop.prevent="handleNodeDragOver(data, $event)"
                 @dragleave.stop="handleNodeDragLeave($event)"
@@ -111,7 +111,7 @@
                   </code>
                 </button>
 
-                <div v-if="userStore.isPlatformSuper" class="dict-type-tree__actions" @click.stop>
+                <div v-if="canManage" class="dict-type-tree__actions" @click.stop>
                   <ArtIconButton
                     v-if="data.nodeType === 'directory'"
                     size="small"
@@ -152,25 +152,19 @@
         v-else-if="!tree.loading"
         title="暂无字典目录"
         :description="
-          userStore.isPlatformSuper
-            ? '新建根节点后，可继续添加目录或字典类型。'
-            : '当前没有可浏览的字典目录。'
+          canManage ? '新建根节点后，可继续添加目录或字典类型。' : '当前没有可浏览的字典目录。'
         "
         size="compact"
         :visual-size="76"
       >
-        <ElButton v-if="userStore.isPlatformSuper" type="primary" @click="handleAdd()"
-          >新增根节点</ElButton
-        >
+        <ElButton v-if="canManage" type="primary" @click="handleAdd()">新增根节点</ElButton>
       </ArtEmptyState>
     </div>
 
     <div class="dict-type-tree__footer" role="note">
       <div class="dict-type-tree__footer-hint">
         <span class="dict-type-tree__footer-icon" aria-hidden="true">
-          <ArtSvgIcon
-            :icon="userStore.isPlatformSuper ? 'ri:drag-move-2-line' : 'ri:book-2-line'"
-          />
+          <ArtSvgIcon :icon="canManage ? 'ri:drag-move-2-line' : 'ri:book-2-line'" />
         </span>
         <span class="dict-type-tree__footer-copy">
           <strong>{{ footerHint.title }}</strong>
@@ -202,11 +196,7 @@
     </div>
   </ElCard>
 
-  <DictTypeDialog
-    v-if="userStore.isPlatformSuper"
-    ref="dictTypeDialogRef"
-    @success="handleSuccess"
-  />
+  <DictTypeDialog v-if="canManage" ref="dictTypeDialogRef" @success="handleSuccess" />
   <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSuccess" />
 </template>
 
@@ -229,6 +219,8 @@
     type MasterDataDeleteGuardOpenOptions
   } from '@/components/business/master-data-delete-guard/index.vue'
 
+  import { dictionarySourceKey } from '../source'
+
   const { confirmAction } = useArtFeedback()
   const userStore = useUserStore()
   const deleteBusy = ref(false)
@@ -236,6 +228,8 @@
   const props = defineProps<{
     targetNodeId?: string
   }>()
+  const source = inject(dictionarySourceKey, null)
+  const canManage = computed(() => !source && userStore.isPlatformSuper)
 
   type DictTypeItem = Api.DataCenter.DictTypeItem
   type ActiveDropType = Exclude<NodeDropType, 'none'>
@@ -329,8 +323,7 @@
 
   const canInteract = computed(() => !tree.loading && !tree.error)
   const footerHint = computed(() => {
-    if (!userStore.isPlatformSuper)
-      return { title: '浏览字典', description: '选择字典类型查看字典项' }
+    if (!canManage.value) return { title: '浏览字典', description: '选择字典类型查看字典项' }
     if (tree.error) return { title: '排序不可用', description: '目录加载成功后可调整顺序' }
     if (tree.loading) return { title: '正在加载目录', description: '加载完成后可继续操作' }
     if (!tree.data.length) return { title: '尚无目录', description: '新增目录后可调整层级与顺序' }
@@ -871,7 +864,7 @@
   }
 
   const handleNodeDragStart = (draggingData: DictTypeItem, event: DragEvent): void => {
-    if (!userStore.isPlatformSuper || tree.keyword.trim()) {
+    if (!canManage.value || tree.keyword.trim()) {
       event.preventDefault()
       return
     }
@@ -929,7 +922,7 @@
     const dropType = resolveDropType(dropData, event)
     const dropNodeKey = getNodeKey(dropData)
 
-    if (!userStore.isPlatformSuper || !dropNodeKey || !isDropAllowed(dropData, dropType)) {
+    if (!canManage.value || !dropNodeKey || !isDropAllowed(dropData, dropType)) {
       resetDragState()
       return
     }
@@ -946,7 +939,7 @@
       applyExpandedKeys()
 
       const updates = buildTreeOrderUpdates(tree.data)
-      if (!userStore.isPlatformSuper) return
+      if (!canManage.value) return
       await saveDictTypeTreeOrder(updates, {
         collectionVersion: dragSourceData[0]?.collectionVersion
       })
@@ -977,7 +970,7 @@
   }
 
   const handleDelete = async (row: DictTypeItem): Promise<void> => {
-    if (!userStore.isPlatformSuper || !row.id || deleteBusy.value) return
+    if (!canManage.value || !row.id || deleteBusy.value) return
     if (!deleteGuardRef.value) {
       ElMessage.error('关联校验尚未就绪，请刷新页面后重试删除')
       return
@@ -1008,7 +1001,7 @@
       )
       assertScope()
       try {
-        if (!userStore.isPlatformSuper) return
+        if (!canManage.value) return
         await deleteDictType(row)
       } catch (error) {
         assertScope()
@@ -1035,7 +1028,9 @@
     const currentKey = treeRef.value?.getCurrentKey()
     Object.assign(tree, { loading: true, error: '' })
     try {
-      const { data = [], error } = await fetchDictionaryTypeList()
+      const { data = [], error } = source
+        ? { data: cloneDeep(source.types.value), error: null }
+        : await fetchDictionaryTypeList()
       if (sequence !== loadSequence) return
       if (error) throw error
       tree.data = treeUtils.listToTree(
@@ -1080,6 +1075,8 @@
       focusTargetNode()
     }
   )
+
+  if (source) watch(source.types, handleGetDictTypeList)
 
   onMounted(() => {
     void handleGetDictTypeList()

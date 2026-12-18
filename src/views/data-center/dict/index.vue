@@ -1,6 +1,7 @@
 <template>
   <div class="dict-page art-full-height business-workspace-page">
     <MasterDeleteProcessingNotice
+      v-if="!source"
       :table="route.query.dependencyCode === 'dict_type_child' ? typeTreeRef : tableQueryRef"
       action-hint="请核对关联字典类型与字典项；处理完成后可返回继续删除。"
     />
@@ -17,7 +18,9 @@
           <div class="dict-tree-panel">
             <TypeTree
               ref="typeTreeRef"
-              :target-node-id="deleteTargetTypeId"
+              :target-node-id="
+                source ? table.currentDictType?.id || source.initialTypeId : deleteTargetTypeId
+              "
               @tree-node-click="handleTreeNodeClick"
             />
           </div>
@@ -48,7 +51,7 @@
             :api-fn="fetchTableData"
             :data-transformer="transformDictTree"
             :columns-factory="dictionaryColumns"
-            :header-actions="userStore.isPlatformSuper ? table.headerActions : []"
+            :header-actions="entryActions"
             header-actions-placement="workspace"
             :immediate="false"
             :search-bar-props="table.searchBarProps"
@@ -68,8 +71,12 @@
       </ArtWorkspaceSplitter>
     </div>
 
-    <DictDialog v-if="userStore.isPlatformSuper" ref="dictDialogRef" @success="handleSaveSuccess" />
-    <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSaveSuccess" />
+    <DictDialog
+      v-if="!source && userStore.isPlatformSuper"
+      ref="dictDialogRef"
+      @success="handleSaveSuccess"
+    />
+    <MasterDataDeleteGuard v-if="!source" ref="deleteGuardRef" @cleared="handleSaveSuccess" />
   </div>
 </template>
 
@@ -109,7 +116,10 @@
   import BusinessWorkspaceHeader from '@/components/business/business-workspace-header/index.vue'
   import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
 
+  import { dictionarySourceKey } from './source'
+
   defineOptions({ name: 'Dict' })
+  const source = inject(dictionarySourceKey, null)
 
   const { confirmAction } = useArtFeedback()
   const deleteBusy = ref(false)
@@ -294,11 +304,17 @@
         fixed: 'right',
         formatter: (row) => (
           <BusinessTableRowActions>
-            <ArtButtonTable type="edit" onClick={() => handleEdit(row)} />
-            <ArtButtonMore
-              list={getRowMoreActions()}
-              onClick={(item: ButtonMoreItem) => handleRowMoreAction(item, row)}
+            <ArtButtonTable
+              type="edit"
+              permission={source?.permission}
+              onClick={() => handleEdit(row)}
             />
+            {!source && (
+              <ArtButtonMore
+                list={getRowMoreActions()}
+                onClick={(item: ButtonMoreItem) => handleRowMoreAction(item, row)}
+              />
+            )}
           </BusinessTableRowActions>
         )
       }
@@ -323,14 +339,29 @@
     }
   })
 
-  const dictionaryColumns = computed(() =>
-    userStore.isPlatformSuper
-      ? table.columnsFactory
-      : () =>
-          table
-            .columnsFactory()
-            .filter((column) => column.type !== 'selection' && column.prop !== 'operation')
-  )
+  const entryActions = computed<ArtTableQueryHeaderAction[]>(() => {
+    if (!source) return userStore.isPlatformSuper ? table.headerActions : []
+    const type = table.currentDictType
+    return type && source.canCreate(type)
+      ? [
+          {
+            type: 'add',
+            label: '新增选项',
+            permission: source.permission,
+            onClick: () => handleAdd()
+          }
+        ]
+      : []
+  })
+  const dictionaryColumns = computed(() => {
+    const type = table.currentDictType
+    const canEdit = source ? type && source.canEdit(type) : userStore.isPlatformSuper
+    if (!source && canEdit) return table.columnsFactory
+    return () =>
+      table
+        .columnsFactory()
+        .filter((column) => column.type !== 'selection' && (canEdit || column.prop !== 'operation'))
+  })
 
   const isDictionarySelected = computed(
     () => table.currentDictType?.nodeType === 'dictionary' && Boolean(table.currentDictType.id)
@@ -374,6 +405,25 @@
       })
     }
 
+    if (source) {
+      const matches = (text?: string, query?: string) =>
+        !query || (text || '').toLowerCase().includes(query.trim().toLowerCase())
+      const records = source
+        .entries(table.currentDictType)
+        .filter(
+          (row) =>
+            matches(row.label, params.label) &&
+            matches(row.code, params.code) &&
+            (!params.status || row.status === params.status) &&
+            (!params.i18nScope || row.i18nScope === params.i18nScope)
+        )
+      return Promise.resolve({
+        records,
+        total: records.length,
+        current: 1,
+        size: records.length || 1
+      })
+    }
     return fetchDictionaryListByTypeId({
       typeId: table.currentDictType.id,
       recordId: typeof route.query.recordId === 'string' ? route.query.recordId : undefined,
@@ -388,6 +438,7 @@
     ) as DictListItem[]
 
   const handleTreeNodeClick = async (node: DictTypeItem): Promise<void> => {
+    if (source && table.currentDictType?.id === node.id && table.currentDictType === node) return
     table.currentDictType = node
     if (node.nodeType !== 'dictionary') {
       table.focusMode = false
@@ -404,6 +455,10 @@
       return
     }
 
+    if (source) {
+      if (source.canCreate(table.currentDictType)) source.edit(table.currentDictType)
+      return
+    }
     void dictDialogRef.value?.handleOpen({
       typeId: table.currentDictType.id,
       parentId: parent?.id,
@@ -415,6 +470,11 @@
   }
 
   const handleEdit = (row: DictListItem): void => {
+    if (source) {
+      if (table.currentDictType && source.canEdit(table.currentDictType))
+        source.edit(table.currentDictType, row)
+      return
+    }
     void dictDialogRef.value?.handleOpen({
       ...row,
       dictTypeCode: table.currentDictType?.code,
@@ -537,6 +597,7 @@
   watch(
     () => route.fullPath,
     async () => {
+      if (source) return
       const hadDeleteTarget = Boolean(deleteTargetTypeId.value)
       await syncDeleteRouteTarget()
       if (hadDeleteTarget || deleteTargetTypeId.value) {
