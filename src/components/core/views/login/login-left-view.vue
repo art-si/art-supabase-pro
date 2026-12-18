@@ -1,6 +1,6 @@
 <!-- 登录、注册与密码找回页的品牌视觉区 -->
 <template>
-  <aside class="login-vision" aria-label="运输运营平台介绍">
+  <aside class="login-vision" :aria-label="vision.label">
     <div class="login-vision__aurora login-vision__aurora--cyan" />
     <div class="login-vision__aurora login-vision__aurora--violet" />
     <div class="login-vision__grid" />
@@ -9,23 +9,25 @@
       <span class="login-vision__logo"><ArtLogo size="38" /></span>
       <div>
         <strong>{{ siteName }}</strong>
-        <span>TRANSPORT OPERATIONS CLOUD</span>
+        <span>{{ vision.kicker }}</span>
       </div>
     </header>
 
     <main class="login-vision__content">
       <div class="login-vision__copy">
-        <p class="login-vision__eyebrow"><i /> 智慧运输 · 实时协同</p>
-        <h1>{{ $t('login.leftView.title') }}</h1>
-        <p class="login-vision__description">{{ $t('login.leftView.subTitle') }}</p>
+        <p class="login-vision__eyebrow"><i /> {{ vision.eyebrow }}</p>
+        <h1>{{ vision.title ?? $t('login.leftView.title') }}</h1>
+        <p class="login-vision__description">{{
+          vision.description ?? $t('login.leftView.subTitle')
+        }}</p>
         <div class="login-vision__features" aria-label="平台能力">
-          <span class="art-icon-label"><ArtSvgIcon icon="ri:route-line" /> 全链路追踪</span>
-          <span class="art-icon-label"><ArtSvgIcon icon="ri:radar-line" /> 风险预警</span>
-          <span class="art-icon-label"><ArtSvgIcon icon="ri:bar-chart-box-line" /> 经营洞察</span>
+          <span v-for="feature in vision.features" :key="feature.label" class="art-icon-label">
+            <ArtSvgIcon :icon="feature.icon" />{{ feature.label }}
+          </span>
         </div>
       </div>
 
-      <section class="capability-map" aria-label="运输业务协同能力概览">
+      <section class="capability-map" :aria-label="vision.workflow">
         <header class="capability-map__header">
           <div class="capability-map__heading">
             <span class="capability-map__heading-icon">
@@ -33,32 +35,20 @@
             </span>
             <div>
               <span>PLATFORM WORKFLOW</span>
-              <strong>运输业务协同链路</strong>
+              <strong>{{ vision.workflow }}</strong>
             </div>
           </div>
           <span class="capability-map__badge">能力概览</span>
         </header>
 
         <div class="capability-map__workflow">
-          <article>
-            <span class="capability-map__step">01</span>
-            <span class="capability-map__icon"><ArtSvgIcon icon="ri:file-list-3-line" /></span>
-            <div><strong>订单协同</strong><span>统一承接业务需求</span></div>
-          </article>
-          <article>
-            <span class="capability-map__step">02</span>
-            <span class="capability-map__icon"><ArtSvgIcon icon="ri:route-line" /></span>
-            <div><strong>智能调度</strong><span>连接运力与执行计划</span></div>
-          </article>
-          <article>
-            <span class="capability-map__step">03</span>
-            <span class="capability-map__icon"><ArtSvgIcon icon="ri:map-pin-time-line" /></span>
-            <div><strong>在途可视</strong><span>持续掌握运输进程</span></div>
-          </article>
-          <article>
-            <span class="capability-map__step">04</span>
-            <span class="capability-map__icon"><ArtSvgIcon icon="ri:line-chart-line" /></span>
-            <div><strong>经营洞察</strong><span>汇聚运营决策信息</span></div>
+          <article v-for="(step, index) in vision.steps" :key="step.title">
+            <span class="capability-map__step">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span class="capability-map__icon"><ArtSvgIcon :icon="step.icon" /></span>
+            <div
+              ><strong>{{ step.title }}</strong
+              ><span>{{ step.description }}</span></div
+            >
           </article>
         </div>
 
@@ -71,7 +61,7 @@
     </main>
 
     <footer class="login-vision__footer">
-      <span>可信赖的企业级运输协同平台</span>
+      <span>{{ vision.footer }}</span>
       <span>SECURE · CONNECTED · INTELLIGENT</span>
     </footer>
   </aside>
@@ -80,7 +70,10 @@
 <script setup lang="ts">
   import { useWebsiteConfig } from '@/hooks/core/useWebsiteConfig'
 
-  defineProps<{ hideContent?: boolean }>()
+  import { defaultLoginVision, type LoginVision } from './login-vision'
+  withDefaults(defineProps<{ hideContent?: boolean; vision?: LoginVision }>(), {
+    vision: () => defaultLoginVision
+  })
 
   const { siteName } = useWebsiteConfig()
 </script>

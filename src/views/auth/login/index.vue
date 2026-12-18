@@ -1,219 +1,104 @@
 <!-- 登录页面 -->
 <template>
-  <div class="auth-page auth-login-page">
-    <LoginLeftView />
-
-    <div class="auth-page__panel">
-      <AuthTopBar />
-
-      <div class="auth-right-wrap">
-        <div class="form">
-          <div class="form__eyebrow">
-            <span><ArtSvgIcon icon="ri:shield-check-line" /></span>
-            {{ hasSsoRequest ? '统一身份认证' : '安全工作区' }}
-          </div>
-          <h3 class="title">
-            {{
-              finishingOAuth || continuingSso
-                ? '正在完成登录'
-                : showFeishuQr
-                  ? '飞书扫码登录'
-                  : hasSsoRequest
-                    ? '登录 BFF 平台'
-                    : loginTitle
-            }}
-          </h3>
-          <p class="sub-title">
-            {{
-              finishingOAuth || continuingSso
-                ? '正在验证身份并准备工作台，请稍候'
-                : showFeishuQr
-                  ? '使用飞书企业身份扫码，并在手机上确认'
-                  : hasSsoRequest
-                    ? '使用统一账号，进入你的应用工作空间。'
-                    : loginSubtitle || $t('login.subTitle')
-            }}
-          </p>
-          <ElAlert
-            v-if="websiteConfig.maintenanceEnabled"
-            class="mt-4"
-            type="warning"
-            show-icon
-            :closable="false"
-            :title="websiteConfig.maintenanceMessage || '系统维护中，请稍后再试'"
-          />
-          <ElAlert
-            v-if="oauthError"
-            class="auth-oauth-error"
-            type="error"
-            show-icon
-            :closable="true"
-            :title="oauthError"
-            @close="oauthError = ''"
-          />
-          <ElButton v-if="ssoConnectionUnavailable" text class="mt-2" @click="goBackToApplication">
-            返回应用重新发起
-          </ElButton>
-          <div
-            v-if="finishingOAuth || continuingSso"
-            class="auth-callback-progress"
-            role="status"
-            aria-live="polite"
-          >
-            <ArtSvgIcon icon="ri:refresh-line" class="auth-callback-progress__spinner" />
-            <span>{{ oauthProgressText }}</span>
-          </div>
-          <ArtForm
-            custom-layout
-            v-else-if="!showFeishuQr"
-            ref="formRef"
-            v-model="formData"
-            :rules="rules"
-            :key="formKey"
-            @submit="handleSubmit"
-            form-class="mt-[25px]"
-          >
-            <ElFormItem prop="identifier">
-              <ElInput
-                ref="identifierInputRef"
-                class="custom-height"
-                :placeholder="$t('login.placeholder.identifier')"
-                v-model.trim="formData.identifier"
-                name="username"
-                autocomplete="username"
-                autocapitalize="none"
-                :spellcheck="false"
-                aria-label="邮箱或手机号"
-              >
-                <template #prefix><ArtSvgIcon icon="ri:user-3-line" /></template>
-              </ElInput>
-            </ElFormItem>
-            <ElFormItem prop="password">
-              <ElInput
-                ref="passwordInputRef"
-                class="custom-height"
-                :placeholder="$t('login.placeholder.password')"
-                v-model="formData.password"
-                type="password"
-                name="password"
-                autocomplete="current-password"
-                show-password
-                aria-label="登录密码"
-              >
-                <template #prefix><ArtSvgIcon icon="ri:lock-2-line" /></template>
-              </ElInput>
-            </ElFormItem>
-
-            <ElFormItem
-              v-if="showTurnstile"
-              class="turnstile-form-item mt-6"
-              :class="{ 'is-interaction-only': turnstileAppearance === 'interaction-only' }"
-            >
-              <ArtTurnstileCaptcha
-                ref="turnstileRef"
-                :sitekey="turnstileSiteKey"
-                :size="turnstileWidgetSize"
-                :theme="websiteConfig.turnstileTheme || 'auto'"
-                :appearance="turnstileAppearance"
-                :execution="turnstileExecution"
-                @verify="handleTurnstileVerify"
-                @expired="resetTurnstileToken"
-                @timeout="resetTurnstileToken"
-                @error="resetTurnstileToken"
-              />
-            </ElFormItem>
-
-            <div class="flex-cb mt-2 text-sm">
-              <ElCheckbox v-model="formData.rememberPassword">{{
-                $t('login.rememberPwd')
-              }}</ElCheckbox>
-              <RouterLink
-                class="auth-page__support-link text-theme"
-                :to="{ name: 'ForgetPassword' }"
-                >{{ $t('login.forgetPwd') }}</RouterLink
-              >
-            </div>
-            <div style="margin-top: 30px">
-              <ElButton
-                class="w-full custom-height"
-                type="primary"
-                native-type="submit"
-                :loading="loading || websiteConfigLoading"
-                :disabled="!websiteConfigLoaded || Boolean(oauthLoadingKey)"
-                v-ripple
-              >
-                <span>{{ websiteConfigLoaded ? $t('login.btnText') : '正在加载登录配置…' }}</span>
-                <ArtSvgIcon icon="ri:arrow-right-line" />
-              </ElButton>
-            </div>
-
-            <div v-if="websiteConfig.registerEnabled" class="mt-5 text-sm text-gray-600">
-              <span>{{ $t('login.noAccount') }}</span>
-              <RouterLink class="auth-page__support-link text-theme" :to="{ name: 'Register' }">{{
-                $t('login.register')
-              }}</RouterLink>
-            </div>
-          </ArtForm>
-
-          <div
-            v-if="!finishingOAuth && !continuingSso && !showFeishuQr && enabledAuthChannels.length"
-            class="auth-channels"
-          >
-            <div class="auth-channels__divider"><span>其他方式</span></div>
-            <ElScrollbar class="auth-channels__scrollbar" :max-height="94">
-              <div class="auth-channels__icons" role="group" aria-label="第三方登录方式">
-                <ArtTooltip
-                  v-for="channel in enabledAuthChannels"
-                  :key="channel.key"
-                  :content="`${channel.label}登录`"
-                  placement="top"
-                  effect="dark"
-                  popper-class="auth-channel-tooltip"
-                  :show-after="240"
-                  :hide-after="0"
-                  :disabled="Boolean(oauthLoadingKey)"
-                >
-                  <ArtIconButton
-                    class="auth-channels__button"
-                    :class="`is-${channel.key}`"
-                    :icon="channel.icon"
-                    :label="`使用${channel.label}登录`"
-                    :loading="oauthLoadingKey === channel.key"
-                    :disabled="Boolean(oauthLoadingKey || loading || !websiteConfigLoaded)"
-                    @click="handleAuthChannelLogin(channel)"
-                  />
-                </ArtTooltip>
-              </div>
-            </ElScrollbar>
-            <p class="auth-channels__hint">首次使用需先在个人中心绑定</p>
-          </div>
-
-          <FeishuQrLogin
-            v-if="!finishingOAuth && !continuingSso && showFeishuQr && feishuQrChannel"
-            :channel="feishuQrChannel"
-            :redirect-to="feishuQrRedirectTo"
-            @back="showFeishuQr = false"
-            @redirect="handleFeishuRedirectLogin"
-          />
-
-          <div class="form__trust">
-            <span class="art-icon-label"><ArtSvgIcon icon="ri:lock-line" /> TLS 安全连接</span>
-            <i />
-            <span>企业级权限隔离</span>
-          </div>
-        </div>
-      </div>
+  <ArtLoginLayout
+    :eyebrow="hasSsoRequest ? '统一身份认证' : '安全工作区'"
+    :title="heading"
+    :subtitle="intro"
+  >
+    <ElAlert
+      v-if="websiteConfig.maintenanceEnabled"
+      class="mt-4"
+      type="warning"
+      show-icon
+      :closable="false"
+      :title="websiteConfig.maintenanceMessage || '系统维护中，请稍后再试'"
+    />
+    <ElAlert
+      v-if="oauthError"
+      class="auth-oauth-error"
+      type="error"
+      show-icon
+      :closable="true"
+      :title="oauthError"
+      @close="oauthError = ''"
+    />
+    <ElButton v-if="ssoConnectionUnavailable" text class="mt-2" @click="goBackToApplication">
+      返回应用重新发起
+    </ElButton>
+    <div
+      v-if="finishingOAuth || continuingSso"
+      class="auth-callback-progress"
+      role="status"
+      aria-live="polite"
+    >
+      <ArtSvgIcon icon="ri:refresh-line" class="auth-callback-progress__spinner" />
+      <span>{{ oauthProgressText }}</span>
     </div>
-  </div>
+    <LoginForm
+      v-else-if="!showFeishuQr"
+      ref="formRef"
+      v-model="formData"
+      :key="formKey"
+      @submit="handleSubmit"
+      :loading="loading || websiteConfigLoading"
+      :disabled="!websiteConfigLoaded || Boolean(oauthLoadingKey)"
+      :submit-label="websiteConfigLoaded ? $t('login.btnText') : '正在加载登录配置…'"
+    >
+      <template #verification>
+        <ElFormItem
+          v-if="showTurnstile"
+          class="turnstile-form-item mt-6"
+          :class="{ 'is-interaction-only': turnstileAppearance === 'interaction-only' }"
+        >
+          <ArtTurnstileCaptcha
+            ref="turnstileRef"
+            :sitekey="turnstileSiteKey"
+            :size="turnstileWidgetSize"
+            :theme="websiteConfig.turnstileTheme || 'auto'"
+            :appearance="turnstileAppearance"
+            :execution="turnstileExecution"
+            @verify="handleTurnstileVerify"
+            @expired="resetTurnstileToken"
+            @timeout="resetTurnstileToken"
+            @error="resetTurnstileToken"
+          />
+        </ElFormItem>
+      </template>
+      <template #recovery>
+        <RouterLink class="auth-page__support-link text-theme" :to="{ name: 'ForgetPassword' }">{{
+          $t('login.forgetPwd')
+        }}</RouterLink>
+      </template>
+      <template v-if="websiteConfig.registerEnabled" #registration>
+        <RouterLink class="auth-page__support-link text-theme" :to="{ name: 'Register' }">{{
+          $t('login.register')
+        }}</RouterLink>
+      </template>
+    </LoginForm>
+    <ArtLoginChannels
+      v-if="!finishingOAuth && !continuingSso && !showFeishuQr"
+      :channels="enabledAuthChannels"
+      :loading-key="oauthLoadingKey"
+      :disabled="loading || !websiteConfigLoaded"
+      @select="handleAuthChannelLogin"
+    />
+    <FeishuQrLogin
+      v-if="!finishingOAuth && !continuingSso && showFeishuQr && feishuQrChannel"
+      :channel="feishuQrChannel"
+      :redirect-to="feishuQrRedirectTo"
+      @back="showFeishuQr = false"
+      @redirect="handleFeishuRedirectLogin"
+    />
+  </ArtLoginLayout>
 </template>
-
 <script setup lang="ts">
-  import { useEventListener } from '@vueuse/core'
-  import ArtForm from '@/components/core/forms/art-form/index.vue'
+  import LoginForm from './modules/login-form.vue'
+  import ArtLoginLayout from '@/components/core/views/login/art-login-layout.vue'
+  import ArtLoginChannels from '@/components/core/views/login/art-login-channels.vue'
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
   import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
-  import { ElInput, ElMessage, ElNotification, type FormRules } from 'element-plus'
+  import { ElMessage, ElNotification } from 'element-plus'
   import {
     checkCurrentUserAccess,
     getCurrentAuthSession,
@@ -234,7 +119,6 @@
   import { getFirstMenuPath } from '@/utils/navigation/route'
   import { useWebsiteConfig } from '@/hooks/core/useWebsiteConfig'
   import ArtTurnstileCaptcha from '@/components/core/forms/art-turnstile-captcha/index.vue'
-  import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'
   import FeishuQrLogin from './modules/feishu-qr-login.vue'
 
   import {
@@ -316,9 +200,7 @@
     execute?: () => Promise<string>
   }>()
 
-  const formRef = ref<InstanceType<typeof ArtForm>>()
-  const identifierInputRef = ref<InstanceType<typeof ElInput>>()
-  const passwordInputRef = ref<InstanceType<typeof ElInput>>()
+  const formRef = ref<InstanceType<typeof LoginForm>>()
   const rememberPasswordPreference = readRememberPasswordPreference()
   const rememberedIdentifier = readRememberedIdentifier()
 
@@ -386,10 +268,24 @@
     () => showTurnstile.value && turnstileAppearance.value !== 'interaction-only'
   )
 
-  const rules = computed<FormRules>(() => ({
-    identifier: [{ required: true, message: t('login.placeholder.identifier'), trigger: 'blur' }],
-    password: [{ required: true, message: t('login.placeholder.password'), trigger: 'blur' }]
-  }))
+  const heading = computed(() =>
+    finishingOAuth.value || continuingSso.value
+      ? '正在完成登录'
+      : showFeishuQr.value
+        ? '飞书扫码登录'
+        : hasSsoRequest.value
+          ? '登录 BFF 平台'
+          : loginTitle.value
+  )
+  const intro = computed(() =>
+    finishingOAuth.value || continuingSso.value
+      ? '正在验证身份并准备工作台，请稍候'
+      : showFeishuQr.value
+        ? '使用飞书企业身份扫码，并在手机上确认'
+        : hasSsoRequest.value
+          ? '使用统一账号，进入你的应用工作空间。'
+          : loginSubtitle.value || t('login.subTitle')
+  )
 
   const isForbiddenRedirect = (redirect?: string): boolean => {
     if (!redirect) {
@@ -425,7 +321,6 @@
       !continuingSso.value
     )
       void restoreBrowserPassword()
-    void nextTick(syncBrowserAutofill)
   })
 
   watch(
@@ -447,20 +342,10 @@
     }
   }
 
-  const syncBrowserAutofill = (): void => {
-    const identifier = identifierInputRef.value?.input?.value.trim()
-    const password = passwordInputRef.value?.input?.value
-    if (identifier && identifier !== formData.value.identifier)
-      formData.value.identifier = identifier
-    if (password && password !== formData.value.password) formData.value.password = password
-  }
-
   const goBackToApplication = (): void => {
     if (window.history.length > 1) window.history.back()
     else oauthError.value = '请在 BFF 平台页面重新发起登录。'
   }
-
-  useEventListener(window, 'pageshow', syncBrowserAutofill)
 
   const initializeLoginPage = async (): Promise<void> => {
     if (continuingSso.value) {
@@ -643,7 +528,6 @@
     if (!formRef.value || !websiteConfigLoaded.value || loading.value) return
 
     try {
-      syncBrowserAutofill()
       // 表单验证
       const valid = await formRef.value.validate()
       if (!valid) return
@@ -743,18 +627,5 @@
     height: 0;
     margin: 0;
     overflow: hidden;
-  }
-</style>
-
-<style lang="scss">
-  .auth-channel-tooltip.el-popper.is-dark {
-    padding: 7px 10px;
-    font-size: 12px;
-    line-height: 16px;
-    color: #fff;
-    background: rgb(31 33 47 / 96%);
-    border: 1px solid rgb(255 255 255 / 8%);
-    border-radius: var(--art-surface-radius);
-    box-shadow: 0 8px 24px rgb(15 18 32 / 18%);
   }
 </style>
