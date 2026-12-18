@@ -27,6 +27,11 @@ if (!isPlainObjectRecord(platformManifest) || !Array.isArray(platformManifest.fi
 const publishedPaths = platformManifest.files.filter(
   (entry): entry is string => typeof entry === 'string'
 )
+const platformRuntime = new Set(
+  isPlainObjectRecord(platformManifest.dependencies)
+    ? Object.keys(platformManifest.dependencies)
+    : []
+)
 const platformDependencies = new Set(
   ['dependencies', 'peerDependencies', 'devDependencies'].flatMap((key) => {
     const dependencies = platformManifest[key]
@@ -70,11 +75,36 @@ for (const sourceDirectory of Object.values(hostedApplicationSourceDirectories))
       return isPlainObjectRecord(dependencies) ? Object.keys(dependencies) : []
     })
   )
+  const moduleName = path.relative(process.cwd(), moduleRoot)
+  const workspaceConfig = await readFile(path.join(moduleRoot, 'pnpm-workspace.yaml'), 'utf8')
+  if (declared.has('art-supabase-pro')) {
+    // Only exact package names exposed by pnpm and supplied by Pro count as imports.
+    const patterns =
+      workspaceConfig.split(/^publicHoistPattern:[ \t]*\r?\n/m)[1]?.split(/^\S/m)[0] ?? ''
+    for (const dependency of platformRuntime) {
+      if (declared.has(dependency)) {
+        findings.add(`${moduleName}: 重复声明 Pro 公共依赖 ${dependency}，请删除子仓版本`)
+      }
+    }
+    for (const line of patterns.split(/\r?\n/)) {
+      const dependency = line.trim().match(/^-\s+(['"]?)([\w@./-]+)\1$/)?.[2]
+      if (!dependency) {
+        if (line.trim() && !line.trim().startsWith('#'))
+          findings.add(`${moduleName}: publicHoistPattern 只允许精确的包名`)
+        continue
+      }
+      if (!platformRuntime.has(dependency)) {
+        findings.add(`${moduleName}: Pro 未提供公共依赖 ${dependency}`)
+        continue
+      }
+      declared.add(dependency)
+    }
+  }
   // Bootstrap and auto-imported hooks must share the module's Vue injection contexts.
   for (const dependency of ['vue', 'pinia', 'vue-router']) {
     if (!declared.has(dependency)) {
       findings.add(
-        `${path.relative(process.cwd(), moduleRoot)}: 独立应用缺少共享单例依赖 ${dependency}，请声明与主仓兼容的版本`
+        `${path.relative(process.cwd(), moduleRoot)}: 独立应用缺少共享单例依赖 ${dependency}，请在 publicHoistPattern 中公开 Pro 提供的包名`
       )
     }
   }
@@ -88,7 +118,6 @@ for (const sourceDirectory of Object.values(hostedApplicationSourceDirectories))
       await mkdir(path.dirname(modulePatch), { recursive: true })
       await writeFile(modulePatch, canonicalPatch)
     }
-    const workspaceConfig = await readFile(path.join(moduleRoot, 'pnpm-workspace.yaml'), 'utf8')
     const patchSetting = `  ${patchName.slice(0, -6)}: patches/${patchName}`
     if (!workspaceConfig.split(/\r?\n/).includes(patchSetting)) {
       findings.add(`${moduleRoot}: pnpm-workspace.yaml 缺少共享依赖补丁 ${patchName}`)

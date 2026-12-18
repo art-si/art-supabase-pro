@@ -342,11 +342,15 @@ function listDependencyProblems(moduleRoot: string, manifest: PackageManifest): 
   )
   const duplicatedSharedDependencies = readPlatformPackageReference(manifest)
     ? hostedModuleSharedDependencies.filter(
-        (dependencyName) => dependencyName in (manifest.dependencies ?? {})
+        (dependencyName) =>
+          dependencyName in (manifest.dependencies ?? {}) ||
+          dependencyName in (manifest.peerDependencies ?? {})
       )
     : []
   for (const dependencyName of duplicatedSharedDependencies) {
-    problems.push(`公共运行时 ${dependencyName} 必须由主仓提供，请改为 peerDependencies`)
+    problems.push(
+      `公共运行时 ${dependencyName} 由主仓提供，请删除重复声明，在 publicHoistPattern 中仅列包名`
+    )
   }
   if (!hasInstalledPlatformTypes(moduleRoot, manifest)) {
     problems.push('art-supabase-pro 类型入口不可用')

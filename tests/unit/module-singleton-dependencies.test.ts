@@ -63,10 +63,13 @@ test('module audit rejects missing framework singletons even for auto-imported h
       compilerOptions: { paths: { '@model/*': ['./src/*'] } }
     })
     await writeFile(path.join(directory, 'pnpm-workspace.yaml'), '')
+    const consumer = { dependencies: { 'art-supabase-pro': 'file:../platform.tgz' } }
+    const shared = "publicHoistPattern:\n  - 'vue'\n  - 'pinia'\n  - 'vue-router'\n"
     for (const source of Object.values(hostedApplicationSourceDirectories)) {
       const moduleRoot = path.dirname(source)
       await mkdir(path.join(directory, source), { recursive: true })
-      await writeJson(path.join(moduleRoot, 'package.json'), { peerDependencies: dependencies })
+      await writeJson(path.join(moduleRoot, 'package.json'), consumer)
+      await writeFile(path.join(directory, moduleRoot, 'pnpm-workspace.yaml'), shared)
       await writeJson(path.join(moduleRoot, 'tsconfig.json'), {
         extends: '../../tsconfig.shared.json',
         include: ['src/**/*.ts']
@@ -82,7 +85,9 @@ test('module audit rejects missing framework singletons even for auto-imported h
     assert.match(complete.stdout, /模块依赖审计通过/)
 
     const pmisManifest = 'modules/art-supabase-pmis/package.json'
-    await writeJson(pmisManifest, { peerDependencies: { vue: dependencies.vue } })
+    const pmisWorkspace = path.join(directory, 'modules/art-supabase-pmis/pnpm-workspace.yaml')
+    await writeFile(pmisWorkspace, "publicHoistPattern:\n  - 'vue'\n  - '*'\n  - 'unprovided'\n")
+    await writeJson(pmisManifest, { ...consumer, peerDependencies: { vue: dependencies.vue } })
     const missing = run()
     assert.ifError(missing.error)
     assert.equal(missing.status, 1, missing.stdout)
@@ -90,8 +95,12 @@ test('module audit rejects missing framework singletons even for auto-imported h
     assert.match(stderr, /art-supabase-pmis: 独立应用缺少共享单例依赖 pinia/)
     assert.match(stderr, /art-supabase-pmis: 独立应用缺少共享单例依赖 vue-router/)
 
-    // A direct dependency is also a valid local resolver, not only a peer declaration.
-    await writeJson(pmisManifest, { dependencies })
+    assert.match(stderr, /重复声明 Pro 公共依赖 vue/)
+    assert.match(stderr, /publicHoistPattern 只允许精确的包名/)
+    assert.match(stderr, /Pro 未提供公共依赖 unprovided/)
+
+    await writeJson(pmisManifest, consumer)
+    await writeFile(pmisWorkspace, shared)
     const restored = run()
     assert.ifError(restored.error)
     assert.equal(restored.status, 0, restored.stderr)
