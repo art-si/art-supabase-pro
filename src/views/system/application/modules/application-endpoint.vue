@@ -1,6 +1,20 @@
 <template>
-  <ArtDrawer ref="drawer" size="md" show-fullscreen-button :confirm-disabled="!form?.readyToSubmit">
+  <ArtDrawer
+    ref="drawer"
+    size="md"
+    show-fullscreen-button
+    :confirm-disabled="tab === 'workspace' ? !workspace?.readyToSubmit : !form?.readyToSubmit"
+  >
+    <ElSegmented
+      v-if="record?.workspace"
+      v-model="tab"
+      aria-label="入口配置范围"
+      class="mb-4 w-full"
+      :options="tabs"
+    />
+    <WorkspaceEntry v-if="record && tab === 'workspace'" ref="workspace" :record="record" />
     <ArtForm
+      v-show="tab === 'entry'"
       ref="form"
       v-model="model"
       :items="items"
@@ -12,6 +26,7 @@
   </ArtDrawer>
 </template>
 <script setup lang="ts">
+  import WorkspaceEntry from './workspace-entry.vue'
   import { ElMessage } from 'element-plus'
   import ArtDrawer from '@/components/core/drawers/art-drawer/index.vue'
   import type { ArtDrawerExpose } from '@/components/core/drawers/art-drawer/types'
@@ -50,6 +65,12 @@
       sso: false
     }
   }
+  const tabs = [
+    { label: '客户端入口', value: 'entry' },
+    { label: '工作台', value: 'workspace' }
+  ]
+  const tab = ref('entry')
+  const workspace = ref<InstanceType<typeof WorkspaceEntry>>()
   const model = ref(empty())
   function selectEndpoint() {
     if (!record.value) return
@@ -176,6 +197,12 @@
     ]
   })
   async function save() {
+    if (tab.value === 'workspace') {
+      if (!(await workspace.value?.save())) return false
+      ElMessage.success('工作台设置已保存')
+      emit('saved')
+      return true
+    }
     const row = record.value
     if (!row || !form.value || !(await validateArtFormForSubmit(form.value))) return false
     const { sso, ...config } = model.value
@@ -233,6 +260,7 @@
     }
   }
   async function open(row: ManagedApplication, endpoint?: ApplicationEndpoint) {
+    tab.value = 'entry'
     record.value = row
     model.value = { ...empty(), ...endpoint }
     selectEndpoint()

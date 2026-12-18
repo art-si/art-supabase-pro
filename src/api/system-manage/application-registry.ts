@@ -6,6 +6,12 @@ import {
 } from '@/config/application'
 import { isPlainObjectRecord } from '@/utils/type-guards'
 import type { MasterDataDeleteDependencyDetail } from '@/api/master-data-delete'
+import {
+  isWorkspaceProfile,
+  isDeliveryChoices,
+  planJSON,
+  type WorkspaceProfile
+} from './application-workspace'
 import { clearAccessibleApplicationsCache } from './application-access'
 
 const { supabase, responseHandle } = useSupabase()
@@ -40,6 +46,7 @@ export interface ManagedApplication extends ApplicationFields {
   isBuiltin: boolean
   roots: { id: string; name: string; title: string; path: string }[]
   endpoints: ApplicationEndpoint[]
+  workspace?: Record<string, WorkspaceProfile>
 }
 type Target = Pick<ManagedApplication, 'code' | 'revision'>
 type RegistryChange =
@@ -48,6 +55,10 @@ type RegistryChange =
   | { action: 'status'; input: Target & { enabled: boolean } }
   | { action: 'bind'; input: Target & { menuId: string; sourceCode: string } }
   | { action: 'endpoint'; input: Target & ApplicationEndpoint & { inherit: boolean } }
+  | {
+      action: 'endpoint'
+      input: Target & { client: 'workspace'; target: string; profile: WorkspaceProfile }
+    }
   | { action: 'delete'; input: Target }
 
 function isEntry(row: unknown): row is ManagedApplication {
@@ -74,6 +85,9 @@ function isEntry(row: unknown): row is ManagedApplication {
         typeof item.title === 'string' &&
         typeof item.path === 'string'
     ) &&
+    (row.workspace === undefined ||
+      (isPlainObjectRecord(row.workspace) &&
+        Object.values(row.workspace).every(isWorkspaceProfile))) &&
     Array.isArray(row.endpoints) &&
     row.endpoints.every(
       (item) =>
@@ -91,7 +105,7 @@ function isEntry(row: unknown): row is ManagedApplication {
 }
 
 async function callRegistry(
-  action: RegistryChange['action'] | 'list' | 'references',
+  action: RegistryChange['action'] | 'list' | 'references' | 'workspace-options' | 'workspace-plan',
   input: object,
   signal?: AbortSignal
 ) {
@@ -102,6 +116,16 @@ async function callRegistry(
   )
   if (error) throw error
   return data
+}
+
+export async function fetchDeliveryChoices(signal?: AbortSignal) {
+  const result = await callRegistry('workspace-options', {}, signal)
+  if (!isDeliveryChoices(result)) throw new Error('工作台选项加载失败，请刷新后重试')
+  return result
+}
+
+export async function fetchWorkspacePlan() {
+  return planJSON(await callRegistry('workspace-plan', {}))
 }
 
 export async function fetchApplicationRegistry(

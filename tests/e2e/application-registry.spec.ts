@@ -198,6 +198,49 @@ async function setup(page: Page, superAdmin = true, capture = false) {
       errors++
       return route.fulfill({ status: 403, json: { message: '禁止访问' } })
     }
+    if (action === 'workspace-options')
+      return route.fulfill({
+        json: {
+          clients: ['platform', 'tms', 'mdm'],
+          queries: ['fms'],
+          tenants: [{ value: 't1', label: '示例组织' }],
+          roles: [{ value: 'r1', label: '业务员' }],
+          modes: [
+            { value: 'builtin', label: '内置工作台' },
+            { value: 'online', label: '在线打开' },
+            { value: 'standalone', label: '独立打开' }
+          ],
+          statuses: [
+            { value: 'active', label: '正常' },
+            { value: 'maintenance', label: '维护中' },
+            { value: 'disabled', label: '停用' }
+          ],
+          platforms: [
+            { value: 'android', label: 'Android' },
+            { value: 'ios', label: 'iOS' },
+            { value: 'harmony', label: '鸿蒙' },
+            { value: 'h5', label: '手机网页' },
+            { value: 'weixin', label: '微信小程序' }
+          ],
+          audiences: [
+            { value: 'all', label: '全部授权用户' },
+            { value: 'tenant', label: '指定租户' },
+            { value: 'role', label: '指定角色' }
+          ],
+          logins: [
+            { value: 'shared', label: '工作台登录' },
+            { value: 'separate', label: '独立登录' }
+          ],
+          fallbacks: [
+            { value: 'online', label: '打开在线版' },
+            { value: 'store', label: '前往应用市场' }
+          ]
+        }
+      })
+    if (action === 'workspace-plan')
+      return route.fulfill({
+        json: { version: 1, targets: { android: ['platform'], ios: [], harmony: [] } }
+      })
     if (action === 'list')
       return failed
         ? route.fulfill({ status: 400, json: { message: '应用目录加载失败' } })
@@ -248,7 +291,9 @@ async function setup(page: Page, superAdmin = true, capture = false) {
         graph.platform = menus
         graph[source] = [directory, leaf]
       }
-      if (action === 'endpoint') {
+      if (action === 'endpoint' && input.client === 'workspace') {
+        row.workspace = { ...row.workspace, [input.target]: input.profile }
+      } else if (action === 'endpoint') {
         row.endpoints = row.endpoints.filter(
           (e) => !(e.client === input.client && e.environment === input.environment)
         )
@@ -600,6 +645,61 @@ test('多端入口、可信来源、环境覆盖和恢复继承', async ({ page 
     },
     { action: 'endpoint', input: { client: 'h5', environment: 'staging', inherit: true } }
   ])
+  expect(state.faults).toEqual([])
+})
+
+test('工作台打包方式、独立入口与清单导出', async ({ page }, testInfo) => {
+  test.setTimeout(180000)
+  const state = await setup(page)
+  state.apps[0].workspace = {
+    platform: {
+      mode: 'online',
+      status: 'active',
+      audience: 'all',
+      ids: [],
+      platforms: ['android', 'h5', 'ios', 'harmony', 'weixin'],
+      login: 'shared',
+      link: '',
+      fallback: 'online',
+      storeUrl: ''
+    }
+  }
+  await openPage(page)
+  const drawer = page.locator('.el-drawer:visible').last()
+  const open = async () => {
+    await page
+      .locator('.application-card')
+      .first()
+      .getByRole('button', { name: '配置入口' })
+      .click()
+    await drawer.getByText('工作台', { exact: true }).click()
+    await expect(drawer.getByText('内置工作台', { exact: true })).toBeVisible()
+  }
+  const save = async () => {
+    await drawer.getByRole('button', { name: '保存入口' }).click()
+    await expect(drawer).toHaveCount(0)
+  }
+  await open()
+  await drawer.getByText('内置工作台', { exact: true }).click()
+  await page.screenshot({ path: testInfo.outputPath('builtin.png') })
+  await save()
+  expect(state.apps[0].workspace?.platform.mode).toBe('builtin')
+  const download = page.waitForEvent('download', { timeout: 10000 })
+  await page.getByText('导出打包清单', { exact: true }).first().click()
+  expect((await download).suggestedFilename()).toBe('workspace-plan.json')
+  await open()
+  await drawer.getByText('独立打开', { exact: true }).click()
+  await drawer.getByText('前往应用市场', { exact: true }).click()
+  await drawer.getByPlaceholder(/artmdm/).fill('artsapp://open')
+  await drawer.getByPlaceholder('https://…').fill('https://example.org/app')
+  await page.screenshot({ path: testInfo.outputPath('independent.png') })
+  await save()
+  expect(state.apps[0].workspace?.platform).toMatchObject({
+    mode: 'standalone',
+    login: 'separate',
+    fallback: 'store'
+  })
+  expect(state.apps[0].endpoints).toEqual(basic.endpoints)
   expect(state.faults).toEqual([])
 })
 

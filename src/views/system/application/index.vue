@@ -121,11 +121,14 @@
   import type { SearchFormItem } from '@/components/core/forms/art-search-bar/index.vue'
   import type { ColumnOption } from '@/types'
   import {
+    fetchWorkspacePlan,
     fetchApplicationRegistry,
     changeApplication,
     fetchApplicationReferences,
     type ManagedApplication
   } from '@/api/system-manage/application-registry'
+  import { downloadBlob } from '@/utils/file'
+  import { deliveryLabel } from '@/api/system-manage/application-workspace'
   import { currentApplication } from '@/config/application'
   import { useUserStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -153,7 +156,7 @@
   ]
   const clients = [
     { client: 'web', label: 'Web' },
-    { client: 'h5', label: 'H5' },
+    { client: 'h5', label: '工作台' },
     { client: 'weixin', label: '小程序' }
   ] as const
   const showToolbar = ref(false)
@@ -192,7 +195,26 @@
       props: { clearable: true }
     }
   ]
+  const exporting = ref(false)
+  async function exportWorkspace() {
+    if (exporting.value) return
+    exporting.value = true
+    try {
+      const plan = await fetchWorkspacePlan()
+      downloadBlob(new Blob([plan], { type: 'application/json' }), 'workspace-plan.json')
+    } catch (error) {
+      notifyFriendlyError(error, '打包清单导出失败，请刷新后重试')
+    } finally {
+      exporting.value = false
+    }
+  }
   const actions: ArtTableQueryHeaderAction[] = [
+    {
+      type: 'export',
+      label: '导出打包清单',
+      permission: 'System:Application:Endpoint',
+      onClick: exportWorkspace
+    },
     {
       type: 'add',
       label: '新增应用',
@@ -253,6 +275,13 @@
     const config = resolveEndpoint(row, client, currentApplication.environment)
     if (!config?.visible) return { text: '隐藏', available: false }
     if (!config.enabled) return { text: '未开放', available: false }
+    if (client === 'h5') {
+      const profile = row.workspace?.[row.code]
+      return {
+        text: deliveryLabel(profile),
+        available: row.enabled && (!profile || profile.status === 'active')
+      }
+    }
     const text =
       client === 'web'
         ? { hosted: '平台内', standalone: '独立应用', external: '外部链接' }[row.appType]
@@ -311,7 +340,7 @@
         )
     },
     { prop: 'web', label: 'Web 入口', width: 106, formatter: (row) => entryState(row, 'web').text },
-    { prop: 'mobile', label: '移动端', width: 96, formatter: (row) => entryState(row, 'h5').text },
+    { prop: 'mobile', label: '工作台', width: 112, formatter: (row) => entryState(row, 'h5').text },
     { prop: 'sort', label: '排序', width: 75 },
     {
       prop: 'enabled',
