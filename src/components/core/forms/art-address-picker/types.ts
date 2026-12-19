@@ -14,6 +14,8 @@ export interface AddressRegionOption {
 }
 
 export interface AddressLocationPayload {
+  /** Opaque data from a custom source, only returned after confirmation. */
+  data?: unknown
   regionPath: string[]
   region: string
   regionAdcode?: string
@@ -38,11 +40,70 @@ export interface AddressMapOpenData {
 }
 
 export interface AddressMapPickResult {
+  data?: unknown
   address: string
   longitude: number | string
   latitude: number | string
   regionPath: string[]
   regionAdcode?: string
+}
+
+export interface AddressMapPoint {
+  longitude: number
+  latitude: number
+  name?: string
+  zoom?: number
+  source: 'map' | 'search' | 'locate'
+}
+
+export interface AddressMapResult {
+  longitude: number
+  latitude: number
+  address: string
+  /** Optional supporting text for the selected result. */
+  description?: string
+  /** Optional viewport zoom after accepting this point. */
+  zoom?: number
+  regionPath?: string[]
+  regionAdcode?: string
+  data?: unknown
+  overlay?: {
+    type: 'polygon' | 'line'
+    points: [number, number][]
+    holes?: [number, number][][]
+  }
+}
+
+/** All coordinates use GCJ-02. Reject with a user-facing Error when a point is not eligible. */
+export interface AddressMapSource {
+  configure?: () => void
+  center?: [number, number]
+  /** An optional validated selection to preview when the dialog opens. */
+  initial?: (signal: AbortSignal) => Promise<AddressMapResult | undefined>
+  search: (
+    query: string,
+    page: number,
+    signal: AbortSignal
+  ) => Promise<{
+    items: Array<{ longitude: number; latitude: number; name: string; address?: string }>
+    more: boolean
+  }>
+  resolve: (point: AddressMapPoint, signal: AbortSignal) => Promise<AddressMapResult>
+  locate?: (signal: AbortSignal) => Promise<{ longitude: number; latitude: number }>
+  labels?: {
+    title?: string
+    search?: string
+    suggestions?: string
+    empty?: string
+    more?: string
+    locate?: string
+    selected?: string
+    prompt?: string
+    confirm?: string
+    checking?: string
+    open?: string
+    coordinate?: string
+  }
 }
 
 export interface AddressGeocodeResult {

@@ -1,12 +1,22 @@
 <template>
-  <div class="art-address-map">
+  <div class="art-address-map" :class="{ 'art-address-map--source': !!mapSource }">
     <div ref="mapRef" class="art-address-map__canvas"></div>
 
-    <section v-if="showPoiSearch" class="art-address-map__panel art-card-xs">
+    <section
+      v-if="showPoiSearch"
+      class="art-address-map__panel art-card-xs"
+      :class="{ 'is-compact': mapSource && !showResults }"
+      :role="mapSource ? 'group' : undefined"
+      :aria-label="mapSource?.labels?.suggestions"
+      :aria-busy="poiLoading || undefined"
+      @keydown="handlePanelKeydown"
+    >
       <div class="art-address-map__search">
         <ElInput
+          ref="searchInput"
           v-model.trim="searchKeyword"
-          placeholder="搜索地点、园区、道路、仓库名称"
+          :placeholder="mapSource?.labels?.search || '搜索地点、园区、道路、仓库名称'"
+          :aria-label="mapSource?.labels?.search"
           clearable
           @input="handleSearchInput"
           @clear="handleSearchClear"
@@ -21,6 +31,7 @@
         <ElScrollbar class="art-address-map__poi-scroll" height="100%">
           <button
             v-for="poi in poiList"
+            ref="poiButtons"
             :key="poi.id || `${poi.name}-${poi.address}`"
             type="button"
             class="art-address-map__poi"
@@ -30,20 +41,46 @@
             <ElIcon class="art-address-map__poi-icon"><LocationFilled /></ElIcon>
             <span class="art-address-map__poi-main">
               <strong>{{ poi.name }}</strong>
-              <small>{{ getPoiDisplayText(poi) }}</small>
+              <small v-if="getPoiDisplayText(poi)">{{ getPoiDisplayText(poi) }}</small>
             </span>
           </button>
+          <div
+            v-if="mapSource && (searchError || (poiLoading && !poiList.length))"
+            class="p-3 text-center text-sm"
+            role="status"
+          >
+            {{ searchError || '正在搜索…' }}
+          </div>
           <ArtEmptyState
-            v-if="!poiList.length"
+            v-else-if="!poiList.length"
             title="暂无搜索结果"
-            description="尝试输入更完整的地址或更换关键词。"
+            :description="mapSource?.labels?.empty || '尝试输入更完整的地址或更换关键词。'"
             :visual-size="82"
             size="compact"
           />
+          <ElButton
+            v-if="hasMore"
+            text
+            type="primary"
+            class="w-full"
+            :loading="poiLoading"
+            @click="searchSource(searchKeyword, page + 1)"
+          >
+            {{ mapSource?.labels?.more || '加载更多' }}
+          </ElButton>
         </ElScrollbar>
       </div>
     </section>
 
+    <div v-if="mapSource?.locate" class="art-address-map__locate">
+      <ArtIconButton
+        :label="mapSource.labels?.locate || '定位到我'"
+        icon="ri:focus-3-line"
+        class="size-10!"
+        :loading="locating"
+        @click="pickSource()"
+      />
+    </div>
     <div v-if="displayMessage" class="art-address-map__message">
       {{ displayMessage }}
     </div>
@@ -51,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
   import { LocationFilled, Search } from '@element-plus/icons-vue'
   import { ElMessage } from 'element-plus'
@@ -59,13 +97,19 @@
   import { normalizeAmapCoordinate } from '@/utils/amap'
   import { useAmapSdk, type AmapBrowserNamespace } from '@/hooks/core/useAmapSdk'
   import { stripRegionPrefix } from '../address'
-  import type { AddressMapPickResult } from '../types'
+  import type {
+    AddressMapPickResult,
+    AddressMapPoint,
+    AddressMapResult,
+    AddressMapSource
+  } from '../types'
 
   defineOptions({ name: 'ArtAddressMap' })
 
   type DistrictLevel = 'province' | 'city' | 'district'
 
   interface Props {
+    mapSource?: AddressMapSource
     amapKey?: string
     amapSecurityJsCode?: string
     plugins?: string[]
@@ -153,17 +197,24 @@
   }
 
   interface AMapMarkerInstance {
+    on?: (
+      event: 'dragstart' | 'dragend',
+      handler: (event: { lnglat: AMapLngLatLike }) => void
+    ) => void
     setPosition: (position: [number, number]) => void
   }
 
   interface AMapMarkerOptions {
+    draggable?: boolean
     position: [number, number]
     anchor?: 'bottom-center'
     content?: HTMLElement
   }
 
   interface AMapMapInstance {
-    add: (marker: AMapMarkerInstance) => void
+    add: (overlay: object) => void
+    remove?: (overlay: object) => void
+    getZoom?: () => number
     addControl: (control: unknown) => void
     destroy?: () => void
     on(event: 'click', handler: (event: { lnglat: { lng: number; lat: number } }) => void): void
@@ -211,6 +262,8 @@
   }
 
   interface AMapConstructor extends AmapBrowserNamespace {
+    Polygon?: new (options: Record<string, unknown>) => object
+    Polyline?: new (options: Record<string, unknown>) => object
     AutoComplete: new (options: Record<string, unknown>) => AMapAutoCompleteInstance
     DistrictSearch: new (options: Record<string, unknown>) => AMapDistrictSearchInstance
     Geocoder: new (options: Record<string, unknown>) => AMapGeocoderInstance
@@ -245,12 +298,22 @@
   })
 
   const emit = defineEmits<{
+    (event: 'draft-reset', message: string): void
     (event: 'view-interaction'): void
     (event: 'map-click', payload: { lng: number; lat: number }): void
     (event: 'location-pick', payload: AddressMapPickResult): void
     (event: 'error', message: string): void
   }>()
 
+  const searchInput = ref<{ focus: () => void }>()
+  const poiButtons = ref<HTMLButtonElement[]>([])
+  const locating = ref(false)
+  const page = ref(0)
+  const hasMore = ref(false)
+  const searchError = ref('')
+  const showResults = computed(
+    () => !props.mapSource || !!(page.value || poiLoading.value || searchError.value)
+  )
   const mapRef = ref<HTMLDivElement>()
   const searchKeyword = defineModel<string>('searchKeyword', { default: '' })
   const poiList = ref<AMapPoi[]>([])
@@ -267,6 +330,9 @@
   let autoCompleteInstance: AMapAutoCompleteInstance | undefined
   let geocoderInstance: AMapGeocoderInstance | undefined
   let districtSearchInstance: AMapDistrictSearchInstance | undefined
+  let sourceRequest: AbortController | undefined
+  let outline: object | undefined
+  let resolvedPoint: AddressMapResult | undefined
   let searchSequence = 0
   let mapVersion = 0
   let pickSequence = 0
@@ -279,7 +345,7 @@
   )
   const { loadAmap } = useAmapSdk<AMapConstructor>({
     key: amapKey,
-    plugins: () => props.plugins,
+    plugins: () => (props.mapSource ? ['AMap.Scale', 'AMap.ToolBar'] : props.plugins),
     securityJsCode: amapSecurityJsCode
   })
 
@@ -343,7 +409,7 @@
   const createSelectedPoi = (params: AddressMapPickResult): AMapPoi => ({
     id: `map-click-${params.longitude}-${params.latitude}`,
     name: stripRegionPrefix(params.address, params.regionPath ?? []),
-    address: params.address,
+    address: props.mapSource ? resolvedPoint?.description : params.address,
     district: params.regionPath?.at(-1),
     adcode: params.regionAdcode,
     location: {
@@ -457,6 +523,10 @@
       if (!options.silent) ElMessage.warning('请输入搜索关键词')
       return
     }
+    if (props.mapSource) {
+      void searchSource(keyword, 1)
+      return
+    }
     if (!autoCompleteInstance && !placeSearchInstance) {
       if (options.silent) return
       ElMessage.warning('地图尚未加载完成，请稍后重试')
@@ -496,6 +566,137 @@
     searchPoi({ silent: true, keyword })
   }, 350)
 
+  const clearOutline = (): void => {
+    if (outline) amapInstance?.remove?.(outline)
+    outline = undefined
+  }
+
+  const drawOutline = (shape: AddressMapResult['overlay']): void => {
+    if (!shape || !amapInstance || !mapRef.value) return
+    const polygon = shape.type === 'polygon'
+    const Overlay = polygon ? amapNamespace?.Polygon : amapNamespace?.Polyline
+    if (!Overlay || shape.points.length < (polygon ? 3 : 2)) return
+    const color = getComputedStyle(mapRef.value).getPropertyValue('--el-color-primary').trim()
+    outline = new Overlay({
+      path: polygon && shape.holes?.length ? [shape.points, ...shape.holes] : shape.points,
+      strokeColor: color,
+      strokeWeight: 2,
+      fillColor: color,
+      fillOpacity: 0.22,
+      bubble: true
+    })
+    amapInstance.add(outline)
+  }
+
+  // A new query or pick invalidates both the previous request and its unconfirmed draft.
+  const searchSource = async (keyword: string, nextPage: number): Promise<void> => {
+    const source = props.mapSource
+    if (!source || (nextPage > 1 && poiLoading.value)) return
+    if (nextPage === 1) clearPoi()
+    sourceRequest = new AbortController()
+    const { signal } = sourceRequest
+    poiLoading.value = true
+    searchError.value = ''
+    try {
+      const result = await source.search(keyword, nextPage, signal)
+      if (signal.aborted) return
+      const items = result.items
+        .filter((item) => normalizeCoordinatePair(item.longitude, item.latitude))
+        .map((item, index) => ({
+          id: `${nextPage}-${index}`,
+          name: item.name,
+          address: item.address,
+          location: { lng: item.longitude, lat: item.latitude }
+        }))
+      poiList.value.push(...items)
+      page.value = nextPage
+      hasMore.value = result.more
+    } catch (error) {
+      if (!signal.aborted)
+        searchError.value = error instanceof Error ? error.message : '搜索失败，请重试'
+    } finally {
+      if (!signal.aborted) poiLoading.value = false
+    }
+  }
+
+  const resolveSourcePoint = async (
+    source: AddressMapSource,
+    signal: AbortSignal,
+    point?: AddressMapPoint
+  ) => {
+    const position = point ?? (await source.locate?.(signal))
+    signal.throwIfAborted()
+    const pair = normalizeCoordinatePair(position?.longitude, position?.latitude)
+    if (!pair) throw new Error('无法获取位置，请重新选择')
+    return source.resolve(
+      {
+        ...pair,
+        source: point?.source ?? 'locate',
+        name: point?.name,
+        zoom: amapInstance?.getZoom?.()
+      },
+      signal
+    )
+  }
+
+  const pickSource = async (point?: AddressMapPoint | 'initial'): Promise<void> => {
+    const source = props.mapSource
+    if (!source) return
+    clearPoi()
+    emit('draft-reset', source.labels?.checking || '正在确认位置…')
+    setSearchKeyword(point === 'initial' ? '' : point?.name || '')
+    sourceRequest = new AbortController()
+    const { signal } = sourceRequest
+    locating.value = !point
+    try {
+      const result =
+        point === 'initial'
+          ? await source.initial?.(signal)
+          : await resolveSourcePoint(source, signal, point)
+      if (signal.aborted) return
+      if (!result) {
+        emit('draft-reset', '')
+        return
+      }
+      if (!result.address?.trim() || !normalizeCoordinatePair(result.longitude, result.latitude)) {
+        throw new Error('无法确认位置，请重新选择')
+      }
+      resolvedPoint = result
+      drawOutline(result.overlay)
+      emitPick({ ...result, regionPath: result.regionPath ?? [] })
+      if (point === 'initial') setSearchKeyword('')
+    } catch (error) {
+      if (signal.aborted) return
+      resolvedPoint = undefined
+      clearOutline()
+      emit('draft-reset', error instanceof Error ? error.message : '位置确认失败，请重新选择')
+    } finally {
+      if (!signal.aborted) locating.value = false
+    }
+  }
+
+  const handlePanelKeydown = (event: KeyboardEvent): void => {
+    if (!props.mapSource || event.isComposing) return
+    const button = poiButtons.value.indexOf(event.target as HTMLButtonElement)
+    if (event.key === 'Escape' && showResults.value) {
+      event.stopPropagation()
+      clearPoi()
+      searchInput.value?.focus()
+    } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (poiList.value.length) selectPoi(poiList.value[0])
+      else if (searchKeyword.value && !poiLoading.value) void searchSource(searchKeyword.value, 1)
+    } else if (event.key === 'ArrowDown' && poiButtons.value.length) {
+      event.preventDefault()
+      poiButtons.value[Math.min(button + 1, poiButtons.value.length - 1)]?.focus()
+    } else if (event.key === 'ArrowUp' && button >= 0) {
+      event.preventDefault()
+      if (!button) searchInput.value?.focus()
+      else poiButtons.value[button - 1]?.focus()
+    }
+  }
+
   const handleSearchInput = (value: string): void => {
     emit('view-interaction')
     searchSequence += 1
@@ -505,15 +706,16 @@
       handleSearchClear()
       return
     }
+    if (props.mapSource) {
+      clearPoi()
+      poiLoading.value = true
+    }
     debouncedPoiSearch(value)
   }
 
   const handleSearchClear = (): void => {
-    searchSequence += 1
-    debouncedPoiSearch.cancel()
     searchKeyword.value = ''
-    poiList.value = []
-    poiLoading.value = false
+    clearPoi()
   }
 
   const geocodePoi = (poi: AMapPoi): void => {
@@ -552,6 +754,16 @@
   const selectPoi = (poi: AMapPoi): void => {
     emit('view-interaction')
     const location = getPoiLocation(poi)
+    if (props.mapSource) {
+      if (location)
+        void pickSource({
+          source: 'search',
+          name: poi.name,
+          longitude: location.lng,
+          latitude: location.lat
+        })
+      return
+    }
     if (!location) {
       geocodePoi(poi)
       return
@@ -618,6 +830,9 @@
     const element = mapRef.value
     if (!element) return undefined
 
+    if (props.mapSource?.initial && !searchKeyword.value && !sourceRequest && !poiLoading.value)
+      void pickSource('initial')
+    props.mapSource?.configure?.()
     const AMap = await loadAmap()
     if (version !== mapVersion || mapRef.value !== element) return undefined
     destroyMap()
@@ -634,7 +849,9 @@
       amapInstance.addControl(new AMap.Scale())
       amapInstance.addControl(new AMap.ToolBar({ position: 'RT' }))
       const handleViewInteraction = (event: { originEvent?: unknown }): void => {
-        if (version === mapVersion && event.originEvent) emit('view-interaction')
+        if (version !== mapVersion || !event.originEvent) return
+        if (props.mapSource && sourceRequest && !resolvedPoint && !poiLoading.value) clearPoi()
+        emit('view-interaction')
       }
       amapInstance.on('dragstart', handleViewInteraction)
       amapInstance.on('zoomstart', handleViewInteraction)
@@ -648,10 +865,15 @@
           lat: pair.latitude
         })
         if (props.enableMapPick || props.showPoiSearch) {
-          reverseGeocode(pair.longitude, pair.latitude)
+          if (props.mapSource) void pickSource({ ...pair, source: 'map' })
+          else reverseGeocode(pair.longitude, pair.latitude)
         }
       })
-      initializeServices(AMap)
+      if (!props.mapSource) initializeServices(AMap)
+      else if (resolvedPoint) {
+        setMarker(resolvedPoint.longitude, resolvedPoint.latitude)
+        drawOutline(resolvedPoint.overlay)
+      }
       return AMap
     } catch (error) {
       destroy()
@@ -673,13 +895,28 @@
       markerInstance = new amapNamespace.Marker({
         position,
         anchor: 'bottom-center',
-        content: markerContent
+        content: markerContent,
+        ...(props.mapSource ? { draggable: true } : {})
       })
+      if (props.mapSource) {
+        const marker = markerInstance
+        marker.on?.('dragstart', () => {
+          if (marker === markerInstance) clearPoi(true)
+        })
+        marker.on?.('dragend', ({ lnglat }) => {
+          if (marker !== markerInstance) return
+          const pair = normalizeAmapCoordinate(lnglat)
+          if (pair) void pickSource({ ...pair, source: 'map' })
+        })
+      }
       amapInstance.add(markerInstance)
     } else {
       markerInstance.setPosition(position)
     }
-    amapInstance.setCenter(position)
+    const zoom = resolvedPoint?.zoom
+    if (zoom !== undefined && Number.isFinite(zoom) && amapInstance.setZoomAndCenter)
+      amapInstance.setZoomAndCenter(zoom, position)
+    else amapInstance.setCenter(position)
     resize()
   }
 
@@ -692,7 +929,22 @@
     amapInstance?.resize?.()
   }
 
-  const clearPoi = (): void => {
+  const clearPoi = (dragging = false): void => {
+    if (props.mapSource || sourceRequest) {
+      if (markerInstance && !dragging) {
+        amapInstance?.remove?.(markerInstance)
+        markerInstance = undefined
+      }
+      sourceRequest?.abort()
+      sourceRequest = undefined
+      page.value = 0
+      hasMore.value = false
+      searchError.value = ''
+      locating.value = false
+      resolvedPoint = undefined
+      clearOutline()
+      emit('draft-reset', '')
+    }
     searchSequence += 1
     poiList.value = []
     selectedPoi.value = undefined
@@ -701,6 +953,7 @@
   }
 
   const destroyMap = (): void => {
+    clearOutline()
     amapInstance?.destroy?.()
     amapInstance = undefined
     amapNamespace = undefined
@@ -725,6 +978,11 @@
     () => updateSearchScope()
   )
 
+  watch(
+    () => props.mapSource,
+    () => clearPoi(),
+    { flush: 'sync' }
+  )
   onBeforeUnmount(destroy)
 
   defineExpose({
@@ -770,6 +1028,20 @@
       overflow: hidden;
     }
 
+    &--source &__panel,
+    &__locate {
+      background: var(--el-bg-color-overlay);
+      box-shadow: var(--el-box-shadow-light);
+    }
+
+    &__locate {
+      position: absolute;
+      right: 12px;
+      bottom: 28px;
+      z-index: 3;
+      border-radius: var(--el-border-radius-base);
+    }
+
     &__search {
       flex: none;
       margin-bottom: 10px;
@@ -798,6 +1070,7 @@
       border-radius: var(--el-border-radius-base);
 
       &:hover,
+      &:focus-visible,
       &.is-active {
         background: var(--el-color-primary-light-9);
       }
@@ -823,6 +1096,7 @@
       flex-direction: column;
       gap: 4px;
       min-width: 0;
+      overflow-wrap: anywhere;
 
       strong {
         color: var(--el-text-color-primary);
@@ -845,6 +1119,24 @@
       color: var(--el-text-color-secondary);
       pointer-events: none;
       background: var(--el-fill-color-lighter);
+    }
+  }
+
+  @media (width <= 760px) {
+    .art-address-map--source .art-address-map__panel {
+      width: min(320px, calc(100% - 70px));
+
+      &.is-compact {
+        height: auto;
+
+        .art-address-map__search {
+          margin-bottom: 0;
+        }
+
+        .art-address-map__poi-list {
+          display: none;
+        }
+      }
     }
   }
 

@@ -53,9 +53,12 @@
               :maxlength="detailMaxlength"
               :placeholder="detailPlaceholder"
               :disabled="disabled"
-              :clearable="clearable"
-              show-word-limit
-              @focus="openPickerOnFocus && handleOpenPicker()"
+              :readonly="!!mapSource"
+              :clearable="clearable && !mapSource"
+              :show-word-limit="!mapSource"
+              @click="mapSource && handleOpenPicker()"
+              @keydown="handleDetailKeydown"
+              @focus="!mapSource && openPickerOnFocus && handleOpenPicker()"
               @input="handleDetailChange"
               @clear="handleDetailClear"
             >
@@ -65,7 +68,7 @@
               <template #append>
                 <div class="art-address-picker__actions">
                   <ElButton
-                    v-if="showLocateButton"
+                    v-if="showLocateButton && !mapSource"
                     class="art-address-picker__action"
                     text
                     :disabled="disabled || locating"
@@ -83,13 +86,13 @@
                     class="art-address-picker__action"
                     text
                     :disabled="disabled"
-                    aria-label="打开地图选择地址"
-                    title="打开地图选择地址"
+                    :aria-label="mapSource?.labels?.open || '打开地图选择地址'"
+                    :title="mapSource?.labels?.open || '打开地图选择地址'"
                     @click="handleOpenPicker"
                   >
                     <span class="art-address-picker__action-content">
                       <ElIcon><MapLocation /></ElIcon>
-                      <span>地图选择</span>
+                      <span>{{ mapSource?.labels?.open || '地图选择' }}</span>
                     </span>
                   </ElButton>
                 </div>
@@ -98,7 +101,7 @@
 
             <div class="art-address-picker__mobile-actions">
               <ElButton
-                v-if="showLocateButton"
+                v-if="showLocateButton && !mapSource"
                 :disabled="disabled || locating"
                 aria-label="定位当前位置"
                 @click="() => void locateCurrent()"
@@ -111,12 +114,12 @@
               </ElButton>
               <ElButton
                 :disabled="disabled"
-                aria-label="打开地图选择地址"
+                :aria-label="mapSource?.labels?.open || '打开地图选择地址'"
                 @click="handleOpenPicker"
               >
                 <span class="art-address-picker__action-content">
                   <ElIcon><MapLocation /></ElIcon>
-                  <span>地图选择</span>
+                  <span>{{ mapSource?.labels?.open || '地图选择' }}</span>
                 </span>
               </ElButton>
             </div>
@@ -144,11 +147,12 @@
         @close="handleDialogClose"
         @fullscreen-change="handleMapFullscreenChange"
       >
-        <div class="art-address-picker-map">
+        <div class="art-address-picker-map" :class="{ 'is-source': !!mapSource }">
           <ArtAddressMap
             ref="mapRef"
             class="art-address-picker-map__canvas"
             v-model:search-keyword="searchKeyword"
+            :map-source="mapSource"
             :amap-key="amapKey"
             :amap-security-js-code="amapSecurityJsCode"
             :show-poi-search="true"
@@ -161,20 +165,29 @@
             :district-level="districtLevel"
             :fallback-address="fullAddress || addressDetail"
             :message="mapMessage"
+            @draft-reset="resetSourceDraft"
             @location-pick="setDraftLocation"
             @view-interaction="initialView.cancel"
             @error="mapMessage = $event"
           />
+          <slot v-if="mapSource && sourceDraft" name="mapAttribution" />
         </div>
 
         <template #footer="{ api }">
-          <div class="art-address-picker-map__footer">
-            <div class="art-address-picker-map__selected">
-              <span class="art-address-picker-map__selected-label">已选地址</span>
-              <strong>{{ draftAddress || '请搜索或点击地图选择地址' }}</strong>
+          <div class="art-address-picker-map__footer" :class="{ 'is-source': !!mapSource }">
+            <div class="art-address-picker-map__selected" role="status">
+              <span class="art-address-picker-map__selected-label">{{
+                mapSource?.labels?.selected || '已选地址'
+              }}</span>
+              <strong>{{
+                draftAddress ||
+                sourceMessage ||
+                mapSource?.labels?.prompt ||
+                '请搜索或点击地图选择地址'
+              }}</strong>
             </div>
             <div class="art-address-picker-map__coordinate">
-              <span>地址坐标</span>
+              <span>{{ mapSource?.labels?.coordinate || '地址坐标' }}</span>
               <strong>{{ draftCoordinateText || '-' }}</strong>
             </div>
             <div>
@@ -184,7 +197,7 @@
                 :disabled="!canConfirmPick"
                 @click="() => void api.handleConfirm()"
               >
-                保存地址
+                {{ mapSource?.labels?.confirm || '保存地址' }}
               </ElButton>
             </div>
           </div>
@@ -222,6 +235,7 @@
     AddressLocateOptions,
     AddressLocationPayload,
     AddressMapPickResult,
+    AddressMapSource,
     AddressRegionOption
   } from './types'
 
@@ -230,6 +244,7 @@
   type DistrictLevel = 'province' | 'city' | 'district'
 
   interface Props {
+    mapSource?: AddressMapSource
     regionOptions?: AddressRegionOption[]
     regionApi?: () => Promise<AddressRegionOption[]>
     amapKey?: string
@@ -299,6 +314,7 @@
   })
 
   const emit = defineEmits<{
+    (event: 'picker-open'): void
     (event: 'address-change', payload: AddressLocationPayload): void
     (event: 'locate-error', message: string): void
     (event: 'locate-success', payload: AddressLocationPayload): void
@@ -343,6 +359,8 @@
   const regionError = ref(false)
   const loadedRegionOptions = ref<AddressRegionOption[]>([])
   const searchKeyword = ref('')
+  const sourceDraft = shallowRef<AddressMapPickResult>()
+  const sourceMessage = ref('')
   const draftAddress = ref('')
   const draftLongitude = ref<number | string | null>(null)
   const draftLatitude = ref<number | string | null>(null)
@@ -382,6 +400,7 @@
     () => {
       cancelLocate()
       initialView.cancel()
+      if (props.mapSource) mapRef.value?.clearPoi()
     },
     { flush: 'sync' }
   )
@@ -409,12 +428,16 @@
 
   const canConfirmPick = computed(
     () =>
+      (!props.mapSource || (!!sourceDraft.value && !props.disabled)) &&
       Boolean(draftAddress.value) &&
       normalizeCoordinatePair(draftLongitude.value, draftLatitude.value) !== null
   )
 
   const draftCoordinateText = computed(() =>
-    formatCoordinateValue(draftLongitude.value, draftLatitude.value, { emptyText: '' })
+    formatCoordinateValue(draftLongitude.value, draftLatitude.value, {
+      emptyText: '',
+      fractionDigits: props.mapSource ? 6 : undefined
+    })
   )
 
   const effectiveCoordinateStatus = computed<AddressCoordinateStatus>(() => {
@@ -602,6 +625,7 @@
   const locateCurrent = (
     options: AddressLocateOptions = {}
   ): Promise<AddressLocationPayload | undefined> => {
+    if (props.mapSource) return Promise.resolve(undefined)
     if (locationRequest && locationPending) return locationPending
     if (props.disabled || locating.value || (overlayScope && !overlayScope.visible.value))
       return Promise.resolve(undefined)
@@ -706,8 +730,22 @@
     emit('address-change', createPayload())
   }
 
+  const resetSourceDraft = (message = ''): void => {
+    sourceDraft.value = undefined
+    sourceMessage.value = message
+    draftAddress.value = ''
+    draftLongitude.value = null
+    draftLatitude.value = null
+    draftRegionPath.value = [...currentRegionPath.value]
+    draftRegionAdcode.value = regionAdcode.value ?? undefined
+  }
+
   const setDraftLocation = (payload: AddressMapPickResult): void => {
     initialView.cancel()
+    if (props.mapSource) {
+      sourceDraft.value = payload
+      sourceMessage.value = ''
+    }
     const nextRegionPath = resolveRegionPath(payload)
     draftAddress.value = payload.address
     draftLongitude.value = payload.longitude
@@ -717,7 +755,7 @@
       payload.regionAdcode ??
       findRegionAdcode(resolvedRegionOptions.value, nextRegionPath) ??
       draftRegionAdcode.value
-    mapRef.value?.setMarker(payload.longitude, payload.latitude)
+    if (!props.mapSource) mapRef.value?.setMarker(payload.longitude, payload.latitude)
   }
 
   const initializeMap = async (session: number): Promise<void> => {
@@ -725,14 +763,23 @@
     const existingCoordinate = normalizeCoordinatePair(longitude.value, latitude.value)
     const center: [number, number] | undefined = existingCoordinate
       ? [existingCoordinate.longitude, existingCoordinate.latitude]
-      : undefined
+      : props.mapSource?.center
     await mapRef.value?.initialize({
       center,
       zoom: existingCoordinate ? 15 : 11
     })
     if (session !== pickerSession) return
 
-    if (hasCoordinate.value) {
+    if (props.mapSource) {
+      if (
+        !props.mapSource.initial &&
+        existingCoordinate &&
+        !sourceDraft.value &&
+        !sourceMessage.value &&
+        !searchKeyword.value
+      )
+        mapRef.value?.setMarker(existingCoordinate.longitude, existingCoordinate.latitude)
+    } else if (hasCoordinate.value) {
       setDraftLocation({
         address: fullAddress.value || addressDetail.value,
         longitude: longitude.value!,
@@ -767,28 +814,43 @@
     })
   }
 
+  const handleDetailKeydown = (event: Event): void => {
+    if (!props.mapSource || !(event instanceof KeyboardEvent) || event.key !== 'Enter') return
+    event.preventDefault()
+    void handleOpenPicker()
+  }
+
   const handleOpenPicker = async (): Promise<void> => {
-    if (props.disabled) return
+    if (props.disabled || unref(dialogRef.value?.visible)) return
+    emit('picker-open')
     cancelLocate()
     initialView.cancel()
     pickerSession += 1
-    regionAdcode.value = findRegionAdcode(resolvedRegionOptions.value, currentRegionPath.value)
-    searchKeyword.value = fullAddress.value
-    draftAddress.value = fullAddress.value || addressDetail.value
-    draftLongitude.value = longitude.value ?? null
-    draftLatitude.value = latitude.value ?? null
-    draftRegionPath.value = [...currentRegionPath.value]
-    draftRegionAdcode.value = regionAdcode.value ?? undefined
+    if (props.mapSource) {
+      searchKeyword.value = ''
+      resetSourceDraft()
+    } else {
+      regionAdcode.value = findRegionAdcode(resolvedRegionOptions.value, currentRegionPath.value)
+      searchKeyword.value = fullAddress.value
+      draftAddress.value = fullAddress.value || addressDetail.value
+      draftLongitude.value = longitude.value ?? null
+      draftLatitude.value = latitude.value ?? null
+      draftRegionPath.value = [...currentRegionPath.value]
+      draftRegionAdcode.value = regionAdcode.value ?? undefined
+    }
     mapMessage.value = ''
     await dialogRef.value?.handleOpen(undefined, {
-      title: '选择地址',
+      title: props.mapSource?.labels?.title || '选择地址',
       width: '1080px',
-      confirmText: '保存地址',
+      confirmText: props.mapSource?.labels?.confirm || '保存地址',
       onConfirm: () => {
+        if (props.mapSource && !canConfirmPick.value) return false
         confirmPick()
       },
       dialogProps: {
-        class: 'art-address-picker-dialog'
+        class: props.mapSource
+          ? 'art-address-picker-dialog art-address-picker-dialog--source'
+          : 'art-address-picker-dialog'
       }
     })
   }
@@ -799,7 +861,7 @@
       await waitForMapLayout()
       if (session !== pickerSession) return
       await initializeMap(session)
-      if (session !== pickerSession) return
+      if (session !== pickerSession || props.mapSource) return
       mapRef.value?.setSearchKeyword(searchKeyword.value)
       if (hasCoordinate.value) {
         mapRef.value?.setPickedLocation({
@@ -819,7 +881,7 @@
       if (session !== pickerSession) return
       mapMessage.value = getFriendlySupabaseErrorMessage(
         error,
-        '地图加载失败，请稍后重试或手动填写地址'
+        props.mapSource ? '地图加载失败，仍可搜索地点' : '地图加载失败，请稍后重试或手动填写地址'
       )
     }
   }
@@ -862,11 +924,13 @@
       regionFormItemRef.value?.clearValidate()
       detailFormItemRef.value?.clearValidate()
     })
-    emit('pick-confirm', createPayload())
+    const result = createPayload()
+    if (sourceDraft.value) result.data = sourceDraft.value.data
+    emit('pick-confirm', result)
   }
 
   const loadRegionOptions = async (): Promise<void> => {
-    if (!props.regionApi || props.regionOptions.length) return
+    if (props.hideRegionSelector || !props.regionApi || props.regionOptions.length) return
     regionError.value = false
     regionLoading.value = true
     try {
@@ -1078,6 +1142,10 @@
     border: 1px solid var(--el-border-color-lighter);
     border-radius: var(--el-border-radius-base);
 
+    &.is-source {
+      flex: 1;
+    }
+
     &__canvas {
       position: absolute;
       inset: 0;
@@ -1099,6 +1167,15 @@
       gap: 8px;
       align-items: center;
       min-width: 0;
+    }
+
+    &__footer.is-source {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+
+      .art-address-picker-map__selected strong {
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
     }
 
     &__selected-label,
@@ -1139,6 +1216,10 @@
     overflow: hidden;
   }
 
+  :global(.art-address-picker-dialog--source .art-dialog__viewport) {
+    flex: 1;
+  }
+
   :global(.art-address-picker-dialog:not(.is-fullscreen) .art-dialog__content) {
     display: flex;
     flex: 1;
@@ -1149,7 +1230,8 @@
 
   @media (width <= 900px) {
     .art-address-picker-map {
-      &__footer {
+      &__footer,
+      &__footer.is-source {
         grid-template-columns: minmax(0, 1fr);
       }
     }
@@ -1197,6 +1279,12 @@
 
     .art-address-picker-map__coordinate {
       display: none;
+    }
+  }
+
+  @media (height <= 720px) and (width > 600px) {
+    .art-address-picker-map__footer.is-source {
+      grid-template-columns: minmax(0, 1fr) auto;
     }
   }
 
