@@ -25,6 +25,10 @@ Build features in the project's established Vue 3, TypeScript, Element Plus, and
 3. Export `router`, `initRouter` and `HOME_PAGE_PATH` from `src/router/index.ts`. Use `createSessionRouter` from `@/router/session` with local views, login, account and session callbacks. Return only authorized menu records from `load(signal)`. Notify Pro of session closure and permission changes through `subscribe`. Pro handles registration, redirects, tab cleanup and recovery.
 4. Call `bootstrapSessionApp` from `@/bootstrap-session` with branding, `installRouter: initRouter` and the application's `authContext`. Reuse `@/components/core/views/login` and `@/management`. Supply business data, capabilities and actions through typed sources such as `DictionarySource` and `RolePermissionSource`. Keep network requests and mutation rules in the application.
 
+Match each initial menu path to a page entry under `src/views/**/index.vue`. Collect entries recursively and exclude auth, modules and components. A menu at `/system/roles` in app `demo` uses `component: '/demo/system/roles'`. The backend supplies both the URL and the published component. Keep them distinct on moves and edits. Only folders use `/index/index`. Share the business list logic below the page entries.
+
+Use `MenuEditor` with `createMenuEditorItems` for the full route definition and behavior tabs. Share the contents of dialogs, including parent, identifier, URL and component fields. Show protected bindings read-only. Check that the table, detail, editor, save response and navigation agree. Test direct URLs, refresh and revocation with a nested page.
+
 The enterprise menu tables, button catalog and tenant policies below apply to the Pro backend. Independent projects use their own authorization model and enforce it on the server. Never simulate platform-super access or fall back to enterprise identity, tenants or data to enable a shared control.
 
 ## Tailwind-First Styling

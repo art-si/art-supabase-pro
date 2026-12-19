@@ -21,7 +21,7 @@ export { default as RolePermissionDialog } from './views/system/role/modules/rol
 export type { RolePermissionSource } from './views/system/role/permissions'
 export { roleColumns } from './views/system/role/columns'
 export { default as MenuEditor } from './views/system/menu/modules/menu-editor.vue'
-export { createMenuFields } from './views/system/menu/modules/menu-fields'
+export { createMenuFields, createMenuEditorItems } from './views/system/menu/modules/menu-fields'
 export { default as MenuWorkspace } from './views/system/menu/menu-workspace.vue'
 export { default as MenuDetailDrawer } from './views/system/menu/modules/menu-detail-drawer.vue'
 export { default as MenuSortDialog } from './views/system/menu/modules/menu-sort-dialog.vue'

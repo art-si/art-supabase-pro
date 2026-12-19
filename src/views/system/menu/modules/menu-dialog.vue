@@ -16,9 +16,8 @@
   import type { FormRules } from 'element-plus'
   import { formatMenuTitle } from '@/utils/router'
   import type { AppRouteRecord } from '@/types/router'
-  import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import MenuEditor from './menu-editor.vue'
-  import { createMenuFields, type MenuType } from './menu-fields'
+  import { createMenuEditorItems, type MenuType } from './menu-fields'
   import { useArtOverlaySession } from '@/hooks/core/useArtOverlay'
   import { useWindowSize } from '@vueuse/core'
 
@@ -171,232 +170,19 @@
   /**
    * 表单项配置
    */
-  const formItems = computed<FormItem[]>(() => {
-    const switchSpan = width.value < 640 ? 12 : 6
-    const fields = createMenuFields(form.value.type, {
+  const formItems = computed(() =>
+    createMenuEditorItems(form.value, {
+      applications: props.applications,
+      onTypeChange: handleMenuTypeChange,
       types: getDictMap.value.menuType,
-      switchSpan
-    })
-    const baseItems: FormItem[] = [
-      {
-        key: 'appCode',
-        label: '所属应用',
-        type: 'select',
-        options: props.applications,
-        hidden: !!form.value.parentId || form.value.type === 'button',
-        props: {
-          filterable: true,
-          placeholder: '选择顶级菜单所属应用',
-          disabled: ['System', 'Dashboard'].includes(form.value.name)
-        },
-        formItemProps: {
-          rules: [{ required: true, message: '请选择所属应用', trigger: 'change' }]
-        },
-        description: '下级菜单和按钮自动继承。调整归属会保留原网址和角色授权。'
+      route: {
+        parents: select.value.menuTree,
+        parentLabel: (data) => formatMenuTitle(data.meta?.title),
+        onParentChange: form.value.type === 'folder' ? handleParentChange : undefined
       },
-      {
-        ...fields.type,
-        description: form.value.id
-          ? '菜单类型创建后不建议变更，避免影响现有路由和授权。'
-          : '请选择目录、菜单或按钮权限。按钮权限需挂在具体菜单下。',
-        props: {
-          disabled: !!form.value.id,
-          validateEvent: false,
-          onChange: handleMenuTypeChange
-        }
-      }
-    ]
-    const mobileVisibilityItem = {
-      label: '移动端显示',
-      key: 'mobileVisible',
-      type: 'switch' as const,
-      span: switchSpan,
-      help:
-        form.value.type === 'folder'
-          ? '关闭后，本目录下所有入口都从移动工作台隐藏。不会改动网页导航或角色授权。'
-          : '控制是否出现在移动工作台。不改动网页导航、角色授权，也不会自动开通移动页面。'
-    }
-    if (['folder'].includes(form.value.type)) {
-      return [
-        ...baseItems,
-        {
-          label: '父级菜单',
-          key: 'parentId',
-          type: 'treeSelect',
-          description: '移到其他应用目录时，当前菜单及其下级会自动归属该应用。',
-          props: {
-            clearable: true,
-            filterable: true,
-            placeholder: '不选择则创建为顶级菜单',
-            checkStrictly: true,
-            onChange: handleParentChange,
-            data: select.value.menuTree,
-            props: {
-              label: (data: AppRouteRecord) => formatMenuTitle(data.meta?.title),
-              value: 'id'
-            }
-          }
-        },
-        fields.title,
-        { label: '权限标识', key: 'name', type: 'input', props: { placeholder: '如：System' } },
-        {
-          label: '路由地址',
-          help: () =>
-            [
-              '以 / 开头的绝对路径会保留原访问地址，移动菜单层级也不会改变网址。',
-              '相对路径会接在父级路径后（如 console、user）。'
-            ].map((value) => h('p', value)),
-          key: 'path',
-          type: 'input',
-          props: { placeholder: '如：/dashboard 或 console' }
-        },
-        {
-          label: '组件路径',
-          help: () =>
-            ['一级父级菜单：填写 /index/index', '具体页面：填写组件路径（如 /system/user）'].map(
-              (value) => h('p', value)
-            ),
-          key: 'component',
-          type: 'input',
-          props: {
-            disabled: true,
-            placeholder: '一级父级菜单固定为 /index/index'
-          }
-        },
-        fields.icon,
-        fields.sort,
-        {
-          label: '文本徽章',
-          key: 'showTextBadge',
-          type: 'input',
-          props: { placeholder: '如：New、Hot' }
-        },
-        fields.enabled,
-        fields.hidden,
-        mobileVisibilityItem,
-        { label: '显示徽章', key: 'showBadge', type: 'switch', span: switchSpan }
-      ]
-    }
-    if (['menu'].includes(form.value.type)) {
-      return [
-        ...baseItems,
-        { label: '基础定义', key: 'basicSection', type: 'tab', span: 24 },
-        {
-          label: '父级菜单',
-          key: 'parentId',
-          type: 'treeSelect',
-          description: '移到其他应用目录时，当前菜单及其下级会自动归属该应用。',
-          props: {
-            clearable: true,
-            filterable: true,
-            placeholder: '不选择则创建为顶级菜单',
-            checkStrictly: true,
-            data: select.value.menuTree,
-            props: {
-              label: (data: AppRouteRecord) => formatMenuTitle(data.meta?.title),
-              value: 'id'
-            }
-          }
-        },
-        fields.title,
-        { label: '权限标识', key: 'name', type: 'input', props: { placeholder: '如：User' } },
-        {
-          label: '路由地址',
-          help: () =>
-            [
-              '以 / 开头的绝对路径会保留原访问地址，移动菜单层级也不会改变网址。',
-              '相对路径会接在父级路径后（如 console、user）。'
-            ].map((value) => h('p', value)),
-          key: 'path',
-          type: 'input',
-          props: { placeholder: '如：/dashboard 或 console' }
-        },
-        {
-          label: '组件路径',
-          help: () =>
-            ['一级父级菜单：填写 /index/index', '具体页面：填写组件路径（如 /system/user）'].map(
-              (value) => h('p', value)
-            ),
-          key: 'component',
-          type: 'input',
-          props: { placeholder: '如：/system/user 或留空' }
-        },
-        fields.icon,
-        fields.sort,
-        /*{
-          label: '角色权限',
-          help: () =>
-            [
-                '仅用于前端权限模式：配置角色标识',
-              '后端权限模式：无需配置'
-            ].map((value) => h('p', value)),
-          key: 'roles',
-          type: 'inputTag',
-          props: { placeholder: '输入角色标识后按回车' }
-        },*/
-        {
-          label: '外部链接',
-          key: 'link',
-          type: 'input',
-          props: { placeholder: '如：https://www.example.com' }
-        },
-        {
-          label: '文本徽章',
-          key: 'showTextBadge',
-          type: 'input',
-          props: { placeholder: '如：New、Hot' }
-        },
-        {
-          label: '激活路径',
-          help: () =>
-            [
-              '用于详情页等隐藏菜单，指定高亮显示的父级菜单路径',
-              '例如：用户详情页高亮显示"用户管理"菜单'
-            ].map((value) => h('p', value)),
-          key: 'activePath',
-          type: 'input',
-          props: { placeholder: '如：/system/user' }
-        },
-        { label: '页面行为', key: 'behaviorSection', type: 'tab', span: 24 },
-        fields.enabled,
-        { label: '页面缓存', key: 'keepAlive', type: 'switch', span: switchSpan },
-        fields.hidden,
-        mobileVisibilityItem,
-        {
-          label: '移动端排序',
-          key: 'mobileOrderInput',
-          type: 'input',
-          span: 24,
-          help: '仅影响移动工作台，数字越小越靠前。留空按流程排序。',
-          props: {
-            placeholder: '留空按流程排序',
-            inputmode: 'numeric',
-            maxlength: 5,
-            clearable: true
-          }
-        },
-        { label: '是否内嵌', key: 'isIframe', type: 'switch', span: switchSpan },
-        { label: '显示徽章', key: 'showBadge', type: 'switch', span: switchSpan },
-        { label: '固定标签', key: 'fixedTab', type: 'switch', span: switchSpan },
-        { label: '标签隐藏', key: 'isHideTab', type: 'switch', span: switchSpan },
-        { label: '全屏页面', key: 'isFullPage', type: 'switch', span: switchSpan }
-      ]
-    } else {
-      return [
-        ...baseItems,
-        { label: '权限定义', key: 'permissionSection', type: 'divider', span: 24 },
-        fields.title,
-        {
-          label: '权限标识',
-          key: 'name',
-          type: 'input',
-          props: { placeholder: '如：System:User:Add' },
-          description: '建议采用“模块:资源:动作”的稳定命名方式。'
-        },
-        fields.sort
-      ]
-    }
-  })
+      switchSpan: width.value < 640 ? 12 : 6
+    })
+  )
 
   const handleMenuTypeChange = async (
     value: string | number | boolean | undefined
