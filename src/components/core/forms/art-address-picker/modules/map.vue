@@ -8,7 +8,7 @@
       :class="{ 'is-compact': mapSource && !showResults }"
       :role="mapSource ? 'group' : undefined"
       :aria-label="mapSource?.labels?.suggestions"
-      :aria-busy="poiLoading || undefined"
+      :aria-busy="busy || undefined"
       @keydown="handlePanelKeydown"
     >
       <div class="art-address-map__search">
@@ -23,6 +23,16 @@
         >
           <template #prefix>
             <ElIcon><Search /></ElIcon>
+          </template>
+          <template v-if="mapSource && busy" #suffix>
+            <ElIcon
+              class="is-loading"
+              :size="16"
+              color="var(--el-color-primary)"
+              aria-hidden="true"
+            >
+              <Loading />
+            </ElIcon>
           </template>
         </ElInput>
       </div>
@@ -45,11 +55,11 @@
             </span>
           </button>
           <div
-            v-if="mapSource && (searchError || (poiLoading && !poiList.length))"
+            v-if="mapSource && (searchError || (busy && !poiList.length))"
             class="p-3 text-center text-sm"
             role="status"
           >
-            {{ searchError || '正在搜索…' }}
+            {{ searchError || (picking ? checkingText : '正在搜索…') }}
           </div>
           <ArtEmptyState
             v-else-if="!poiList.length"
@@ -77,7 +87,7 @@
         :label="mapSource.labels?.locate || '定位到我'"
         icon="ri:focus-3-line"
         class="size-10!"
-        :loading="locating"
+        :loading="picking === 'locate'"
         @click="pickSource()"
       />
     </div>
@@ -90,7 +100,7 @@
 <script setup lang="ts">
   import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'
   import ArtEmptyState from '@/components/core/feedback/art-empty-state/index.vue'
-  import { LocationFilled, Search } from '@element-plus/icons-vue'
+  import { Loading, LocationFilled, Search } from '@element-plus/icons-vue'
   import { ElMessage } from 'element-plus'
   import { debounce, trim } from 'lodash-es'
   import { normalizeCoordinatePair } from '@/utils/geo'
@@ -307,7 +317,8 @@
 
   const searchInput = ref<{ focus: () => void }>()
   const poiButtons = ref<HTMLButtonElement[]>([])
-  const locating = ref(false)
+  const picking = ref<AddressMapPoint['source'] | 'initial'>()
+  const checkingText = computed(() => props.mapSource?.labels?.checking || '正在确认位置…')
   const page = ref(0)
   const hasMore = ref(false)
   const searchError = ref('')
@@ -319,6 +330,7 @@
   const poiList = ref<AMapPoi[]>([])
   const selectedPoi = ref<AMapPoi>()
   const poiLoading = ref(false)
+  const busy = computed(() => poiLoading.value || !!picking.value)
   const mapMessage = ref('')
 
   const displayMessage = computed(() => props.message || mapMessage.value)
@@ -643,11 +655,11 @@
     const source = props.mapSource
     if (!source) return
     clearPoi()
-    emit('draft-reset', source.labels?.checking || '正在确认位置…')
+    emit('draft-reset', checkingText.value)
     setSearchKeyword(point === 'initial' ? '' : point?.name || '')
     sourceRequest = new AbortController()
     const { signal } = sourceRequest
-    locating.value = !point
+    picking.value = point === 'initial' ? point : (point?.source ?? 'locate')
     try {
       const result =
         point === 'initial'
@@ -671,7 +683,7 @@
       clearOutline()
       emit('draft-reset', error instanceof Error ? error.message : '位置确认失败，请重新选择')
     } finally {
-      if (!signal.aborted) locating.value = false
+      if (!signal.aborted) picking.value = undefined
     }
   }
 
@@ -940,7 +952,7 @@
       page.value = 0
       hasMore.value = false
       searchError.value = ''
-      locating.value = false
+      picking.value = undefined
       resolvedPoint = undefined
       clearOutline()
       emit('draft-reset', '')
