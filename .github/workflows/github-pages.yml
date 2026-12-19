@@ -29,7 +29,10 @@ jobs:
       - name: Check out pinned business modules
         run: |
           for attempt in 1 2 3 4 5; do
-            if git -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1 --jobs 2; then
+            # A failed parallel clone can leave HEAD at the pinned SHA with an empty worktree.
+            # Always populate the checkout on this disposable runner, including on retries.
+            if git -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1 --jobs 2 --checkout --force &&
+              git submodule foreach --recursive 'test "$(git rev-parse HEAD)" = "$sha1" && git diff --quiet HEAD --'; then
               break
             fi
             if [ "$attempt" -eq 5 ]; then
