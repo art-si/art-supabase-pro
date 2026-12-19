@@ -10,6 +10,8 @@
 4. `subscribe({closed, refreshed})` 订阅业务登录事件，在退出、身份过期、授权变化时通知框架。订阅由业务方随其 Store 生命周期清理。Pro 负责移除失效路由和页签、注册新路由、恢复深层链接和处理加载失败。
 5. 调用 `@/bootstrap-session` 导出的 `bootstrapSessionApp({website, installRouter:initRouter, authContext})`。传入站点名称和品牌，以及 `authContext.hasAuth`、`account.user()`、`account.logout()`。可选的角色检查默认拒绝，字典默认空。登录布局、渠道和表单从 `@/components/core/views/login` 导入。
 
+如已提供个人中心页面，在 `authContext.account.userCenter` 传入本应用的路由地址或命名路由。右上角头像菜单会在退出登录上方显示个人中心。省略该配置时，独立应用只显示退出登录。
+
 ## 按需选择公共组件
 
 下列导出来自 `@/management`。企业后台继续使用自己的路由页组装企业业务。独立项目直接引用公共组件，无需实现租户、员工和企业身份接口。

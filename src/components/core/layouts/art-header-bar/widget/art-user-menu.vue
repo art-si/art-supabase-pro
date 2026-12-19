@@ -46,8 +46,8 @@
           </div>
         </div>
         <ul class="py-4 mt-3 border-t border-g-300/80">
-          <li v-if="!externalAccount">
-            <RouterLink class="btn-item" to="/system/user-center" @click="closeUserMenu">
+          <li v-if="userCenter">
+            <RouterLink class="btn-item" :to="userCenter" @click="closeUserMenu">
               <ArtSvgIcon icon="ri:user-3-line" />
               <span>{{ $t('topBar.user.userCenter') }}</span>
             </RouterLink>
@@ -114,6 +114,9 @@
   const userStore = useUserStore()
 
   const externalAccount = inject(platformAuthContextKey, undefined)?.account
+  const userCenter = computed(() =>
+    externalAccount ? externalAccount.userCenter : '/system/user-center'
+  )
   const userInfo = computed(() => {
     if (!externalAccount) return userStore.getUserInfo
     const user = externalAccount.user()

@@ -2,6 +2,7 @@ import { createApp, h, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import i18n from '@/locales'
+import { platformAuthContextKey } from '@/utils/auth-context'
 import ArtUserMenu from '@/components/core/layouts/art-header-bar/widget/art-user-menu.vue'
 import '@/assets/styles/core/tailwind.css'
 import '@/assets/styles/index.scss'
@@ -24,5 +25,16 @@ const app = createApp({
 app.use(createPinia())
 app.use(i18n)
 app.use(router)
+const mode = new URLSearchParams(location.search).get('account')
+if (mode) {
+  app.provide(platformAuthContextKey, {
+    hasAuth: () => false,
+    account: {
+      user: () => ({ id: 'fixture', name: '测试账号' }),
+      userCenter: mode === 'profile' ? { path: '/account/profile' } : undefined,
+      logout: async () => {}
+    }
+  })
+}
 await router.isReady()
 app.mount('#app')
