@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import test from 'node:test'
-import { createModuleViteConfig } from '../../scripts/module-vite-config.mjs'
+import {
+  createModuleViteConfig,
+  createSessionViteConfig
+} from '../../scripts/module-vite-config.mjs'
 
 const platformRoot = path.resolve(import.meta.dirname, '../..')
 
@@ -49,6 +52,27 @@ test('server-session consumers own their environment and never expose server cre
     assert.equal(config.resolve.alias['@bff'], path.join(applicationRoot, 'src'))
     assert.ok(config.optimizeDeps.exclude.includes('@'))
     assert.ok(config.optimizeDeps.exclude.includes('@bff'))
+    const session = await createSessionViteConfig({
+      ...options,
+      appName: 'A & <B>',
+      inheritPlatformEnv: true,
+      authSessionMode: 'client'
+    })
+    assert.equal(session.define['import.meta.env.VITE_AUTH_SESSION_MODE'], '"server"')
+    assert.equal(session.define['import.meta.env.VITE_SUPABASE_URL'], undefined)
+    const router = session.resolve.alias[0]
+    assert.equal(router.replacement, path.join(applicationRoot, 'src/router/index.ts'))
+    assert.ok(router.find.test('@/router'))
+    assert.ok(router.find.test('@/router/index'))
+    assert.ok(!router.find.test('@/router/session'))
+    const plugin = session.plugins.find((item) => item?.name === 'art-session-startup')
+    const page =
+      '<head><link rel="stylesheet" href="styles.css"></head><body><!-- art-startup --><div id="app"></div></body>'
+    const html = plugin.transformIndexHtml.handler(page)
+    assert.match(html, /正在加载A &amp; &lt;B&gt;/)
+    assert.match(html, /brand-loader-panel/)
+    assert.ok(html.indexOf('id="art-startup"') < html.indexOf('href="styles.css"'))
+    assert.equal(plugin.transformIndexHtml.handler('<body></body>'), '<body></body>')
     const packageRoot = path.join(applicationRoot, 'node_modules/art-supabase-pro')
     mkdirSync(packageRoot, { recursive: true })
     const packaged = await createModuleViteConfig({ ...options, platformRoot: packageRoot })

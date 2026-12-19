@@ -199,6 +199,7 @@
   import { useUserStore } from '@/store/modules/user'
   import { formatWithDayjs } from '@/utils/time'
   import ArtForm, { type FormItem } from '@/components/core/forms/art-form/index.vue'
+  import { createWebsiteDisplayFields } from './modules/website-display-fields'
   import AuthChannelSettings from './modules/auth-channel-settings.vue'
   import { createAuthChannelFormItems } from './modules/auth-channel-form-items'
   import WebsiteWordmarkSettings from './modules/website-wordmark-settings.vue'
@@ -621,50 +622,21 @@
     if (activeSectionFrame !== undefined) window.cancelAnimationFrame(activeSectionFrame)
   })
 
+  const displayFields = createWebsiteDisplayFields({
+    languages: languageOptions,
+    watermarkTypes: watermarkOptions
+  })
   const sectionFormItems = computed<Record<SectionKey, FormItem[]>>(() => ({
     overview: [],
     preview: [],
     auth: [],
     identity: [
-      {
-        key: 'siteName',
-        label: '系统名称',
-        type: 'input',
-        description: '用于登录页、顶部栏、侧边栏、页面标题和系统品牌展示。',
-        props: { maxlength: '60', showWordLimit: true, modelModifiers: { trim: true } }
-      },
-      {
-        key: 'siteShortName',
-        label: '系统简称',
-        type: 'input',
-        description: '用于空间受限的紧凑场景；菜单品牌文字和 AI 字图均以系统名称为准。',
-        props: { maxlength: '40', modelModifiers: { trim: true } }
-      },
-      {
-        key: 'watermarkContentType',
-        label: '水印内容',
-        type: 'select',
-        description: '默认使用当前登录用户名，也可切换为站点名称或自定义文本。',
-        options: watermarkOptions
-      },
-      {
-        key: 'watermarkCustomText',
-        label: '自定义水印',
-        type: 'input',
-        hidden: form.value.watermarkContentType !== 'custom',
-        props: { maxlength: '80', modelModifiers: { trim: true } }
-      },
-      {
-        key: 'siteDescription',
-        label: '站点简介',
-        type: 'textarea',
-        span: 24,
-        props: { resize: 'none', maxlength: '255', showWordLimit: true, rows: 3 }
-      },
+      ...displayFields.identity,
       {
         key: 'wordmarkImageEnabled',
         label: '菜单品牌字图',
         type: 'wordmarkSettings',
+        description: '菜单品牌文字和 AI 字图均以系统名称为准。',
         span: 24
       },
       {
@@ -676,20 +648,7 @@
       }
     ],
     login: [
-      {
-        key: 'loginTitle',
-        label: '登录欢迎标题',
-        type: 'input',
-        props: { maxlength: '80', modelModifiers: { trim: true } }
-      },
-      { key: 'defaultLanguage', label: '备用默认语言', type: 'select', options: languageOptions },
-      {
-        key: 'loginDescription',
-        label: '登录欢迎描述',
-        type: 'textarea',
-        span: 24,
-        props: { resize: 'vertical', maxlength: '255', showWordLimit: true, rows: 4 }
-      },
+      ...displayFields.login,
       {
         key: 'captchaEnabled',
         label: '登录验证',
@@ -772,25 +731,7 @@
       }
     ],
     seo: [
-      {
-        key: 'seoTitle',
-        label: 'SEO 标题',
-        type: 'input',
-        props: { maxlength: '80', modelModifiers: { trim: true } }
-      },
-      {
-        key: 'seoKeywords',
-        label: 'SEO 关键字',
-        type: 'input',
-        props: { maxlength: '160', modelModifiers: { trim: true } }
-      },
-      {
-        key: 'seoDescription',
-        label: 'SEO 描述',
-        type: 'textarea',
-        span: 24,
-        props: { resize: 'vertical', maxlength: '500', showWordLimit: true, rows: 4 }
-      },
+      ...displayFields.seo,
       {
         key: 'logoUrl',
         label: 'Logo',

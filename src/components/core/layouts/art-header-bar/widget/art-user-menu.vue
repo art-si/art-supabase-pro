@@ -117,7 +117,12 @@
   const userInfo = computed(() => {
     if (!externalAccount) return userStore.getUserInfo
     const user = externalAccount.user()
-    return { nickName: user?.name, email: user?.email, avatar: user?.avatar, userName: '' }
+    return {
+      nickName: user?.name,
+      email: user?.subtitle ?? user?.email,
+      avatar: user?.avatar,
+      userName: ''
+    }
   })
   const userMenuPopover = ref<PopoverInstance>()
   const userMenuButton = ref<HTMLButtonElement>()

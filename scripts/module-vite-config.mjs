@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
@@ -272,6 +272,65 @@ export async function createModuleViteConfig({
           ? `art-supabase-pro > ${dependency}`
           : dependency
       )
+    }
+  }
+}
+
+/** Pin the session owner, router instance and startup shell for an independent application. */
+export async function createSessionViteConfig({ appName, ...options }) {
+  const config = await createModuleViteConfig({
+    ...options,
+    inheritPlatformEnv: false,
+    authSessionMode: 'server'
+  })
+  const { brandLoaderSvg } = await import(
+    pathToFileURL(path.join(options.platformRoot, 'src/assets/svg/brand-loader.mjs')).href
+  )
+  const [head, body] = readFileSync(
+    path.join(options.platformRoot, 'src/assets/startup.html'),
+    'utf8'
+  ).split('<!-- startup-body -->')
+  const label = appName.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  config.plugins.push({
+    name: 'art-session-startup',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        if (!html.includes('<!-- art-startup -->')) return html
+        const markup = body
+          .replace('<!-- pro-loader -->', () => brandLoaderSvg)
+          .replace('<!-- app-name -->', () => label)
+        const shell = html
+          .replace('</head>', () => head + '</head>')
+          .replace('<!-- art-startup -->', () => markup)
+        // Let the startup indicator paint before blocking on the application stylesheets.
+        const styles = /<link rel="stylesheet"[^>]*>/g
+        const links = shell.match(styles)
+        if (!links || !shell.includes('<div id="app">')) return shell
+        return shell
+          .replace(styles, '')
+          .replace('<div id="app">', () => links.join('\n') + '\n    <div id="app">')
+      }
+    }
+  })
+  return {
+    ...config,
+    resolve: {
+      ...config.resolve,
+      alias: [
+        {
+          find: /^@\/router(?:\/index)?$/,
+          replacement: path.join(options.applicationRoot, 'src/router/index.ts')
+        },
+        ...Object.entries(config.resolve.alias).map(([find, replacement]) => ({
+          find,
+          replacement
+        }))
+      ]
+    },
+    optimizeDeps: {
+      ...config.optimizeDeps,
+      exclude: [...config.optimizeDeps.exclude, 'art-supabase-pro']
     }
   }
 }

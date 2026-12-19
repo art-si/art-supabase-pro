@@ -52,7 +52,13 @@ import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
 import { RoutesAlias } from '../routes-alias'
 import { staticRoutes } from '../routes/static-routes'
-import { loadingService } from '@/utils/ui'
+import { finishPendingLoading, getPendingLoading, startRouteLoading } from './route-loading'
+export {
+  finishPendingLoading,
+  getPendingLoading,
+  resetPendingLoading,
+  startRouteLoading
+} from './route-loading'
 import { useCommon } from '@/hooks/core/useCommon'
 import { useWorktabStore } from '@/store/modules/worktab'
 import { isHttpError } from '@/utils/http/error'
@@ -80,14 +86,6 @@ let routeRegistry: RouteRegistry | null = null
 // 菜单处理器实例
 const menuProcessor = new MenuProcessor()
 
-// 跟踪是否需要关闭 loading
-let pendingLoading = false
-let pendingLoadingTimer: ReturnType<typeof setTimeout> | undefined
-let pendingLoadingPath: string | undefined
-
-const ROUTE_LOADING_DELAY_MS = 120
-const EXCEPTION_ROUTE_NAMES = new Set(['Exception403', 'Exception404', 'Exception500'])
-
 // 路由初始化失败标记，防止错误页与动态路由之间循环跳转。
 // 可由异常页的显式重试动作或重新登录重置。
 let routeInitFailed = false
@@ -101,35 +99,6 @@ const treeUtils = new TreeUtils({
   childrenKey: 'children',
   deepClone: true
 })
-
-/**
- * 获取 pendingLoading 状态
- */
-export function getPendingLoading(): boolean {
-  return pendingLoading
-}
-
-/**
- * 重置 pendingLoading 状态
- */
-export function resetPendingLoading(): void {
-  if (pendingLoadingTimer) {
-    clearTimeout(pendingLoadingTimer)
-    pendingLoadingTimer = undefined
-  }
-  pendingLoading = false
-}
-
-/**
- * 结束当前路由加载反馈。导航完成、取消和异常都必须调用，避免遮罩残留。
- */
-export function finishPendingLoading(path?: string): void {
-  if (path && pendingLoadingPath && path !== pendingLoadingPath) return
-
-  resetPendingLoading()
-  pendingLoadingPath = undefined
-  loadingService.hideLoading()
-}
 
 /**
  * 获取路由初始化失败状态
@@ -189,35 +158,11 @@ export function setupBeforeEachGuard(
  * 关闭 loading 效果
  */
 function closeLoading(): void {
-  if (pendingLoading) {
+  if (getPendingLoading()) {
     nextTick(() => {
       finishPendingLoading()
     })
   }
-}
-
-/**
- * 延迟显示页面切换反馈，避免快速路由闪烁，同时遮住尚未切换的旧页面。
- */
-export function startRouteLoading(to: RouteLocationNormalized, immediate = false): void {
-  if (pendingLoadingTimer) clearTimeout(pendingLoadingTimer)
-
-  pendingLoading = true
-  pendingLoadingPath = to.fullPath
-  const title = typeof to.meta.title === 'string' ? to.meta.title.trim() : ''
-  const isExceptionRoute = typeof to.name === 'string' && EXCEPTION_ROUTE_NAMES.has(to.name)
-  const loadingText = title && !isExceptionRoute ? `正在打开「${title}」` : '页面加载中'
-  const showLoading = (): void => {
-    pendingLoadingTimer = undefined
-    if (pendingLoading) loadingService.showLoading(loadingText)
-  }
-
-  if (immediate) {
-    showLoading()
-    return
-  }
-
-  pendingLoadingTimer = setTimeout(showLoading, ROUTE_LOADING_DELAY_MS)
 }
 
 /**

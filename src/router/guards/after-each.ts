@@ -3,7 +3,7 @@ import { useSettingStore } from '@/store/modules/setting'
 import { Router } from 'vue-router'
 import NProgress from 'nprogress'
 import { useCommon } from '@/hooks/core/useCommon'
-import { finishPendingLoading, getPendingLoading } from './before-each'
+import { finishPendingLoading, getPendingLoading } from './route-loading'
 import { setWorktab } from '@/utils/navigation'
 import { setPageTitle } from '@/utils/router'
 

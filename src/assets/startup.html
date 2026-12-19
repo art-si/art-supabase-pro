@@ -1,0 +1,59 @@
+<style>
+  #art-startup {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: #f7f9ff;
+    color: #393b66;
+    font:
+      500 14px/1.5 system-ui,
+      sans-serif;
+  }
+  html.dark #art-startup {
+    background: #070812;
+    color: #e7e8fe;
+  }
+  #art-startup button {
+    border: 0;
+    background: transparent;
+    color: #706aff;
+    cursor: pointer;
+    font: inherit;
+  }
+</style>
+<script>
+  try {
+    if (localStorage.getItem('sys-theme') === 'dark') document.documentElement.classList.add('dark')
+  } catch {}
+</script>
+<!-- startup-body -->
+<div id="art-startup" role="status" aria-live="polite">
+  <svg width="80" height="80" viewBox="0 0 96 96" aria-hidden="true"><!-- pro-loader --></svg>
+  <span>正在加载<!-- app-name --></span>
+  <button type="button" hidden>重新加载</button>
+</div>
+<script>
+  ;(() => {
+    const startup = document.getElementById('art-startup')
+    const retry = startup.querySelector('button')
+    retry.onclick = () => location.reload()
+    const slow = () => {
+      if (!startup.isConnected) return
+      startup.querySelector('span').textContent = '加载时间较长，请检查网络或重试'
+      retry.hidden = false
+    }
+    const timer = setTimeout(slow, 15000)
+    startup.addEventListener(
+      'ready',
+      () => {
+        clearTimeout(timer)
+        startup.remove()
+      },
+      { once: true }
+    )
+  })()
+</script>

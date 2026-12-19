@@ -1,5 +1,5 @@
 import type { Router } from 'vue-router'
-import { finishPendingLoading } from './before-each'
+import { finishPendingLoading } from './route-loading'
 
 const RECOVERY_QUERY_KEY = '__route_reload'
 const RECOVERY_STORAGE_KEY = 'art-route-module-recovery'

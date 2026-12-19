@@ -6,7 +6,7 @@ import {
   type ApplicationMenuSource
 } from '../core/application-navigation'
 import { resolveRouteInitializationTarget } from './route-initialization'
-import { startRouteLoading } from './before-each'
+import { startRouteLoading } from './route-loading'
 
 export interface SessionNavigationSource extends ApplicationMenuSource {
   restore: () => Promise<boolean>

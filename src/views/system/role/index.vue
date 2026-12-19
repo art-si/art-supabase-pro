@@ -55,7 +55,11 @@
       />
     </template>
     <RoleEditDialog ref="roleEditDialogRef" @success="refreshData" />
-    <RolePermissionDialog ref="rolePermissionDialogRef" @success="refreshData" />
+    <RolePermissionDialog
+      ref="rolePermissionDialogRef"
+      :load-permissions="loadRolePermissions"
+      @success="refreshData"
+    />
     <RoleUserDialog ref="roleUserDialogRef" @success="refreshData" />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="refreshData" />
     <ArtDrawer ref="organizationDrawerRef">
@@ -92,6 +96,7 @@
   import { roleColumns } from './columns'
   import { type BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
   import RoleEditDialog from './modules/role-edit-dialog.vue'
+  import { loadRolePermissions } from './permissions'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
   import RoleUserDialog from './modules/role-user-dialog.vue'
   import { formatWithDayjs } from '@/utils/time'

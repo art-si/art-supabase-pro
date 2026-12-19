@@ -14,3 +14,9 @@ export interface ModuleViteConfigOptions {
 export function createSourceTransformPattern(...roots: string[]): RegExp
 
 export function createModuleViteConfig(options: ModuleViteConfigOptions): Promise<UserConfig>
+
+export function createSessionViteConfig(
+  options: Omit<ModuleViteConfigOptions, 'inheritPlatformEnv' | 'authSessionMode'> & {
+    appName: string
+  }
+): Promise<UserConfig>

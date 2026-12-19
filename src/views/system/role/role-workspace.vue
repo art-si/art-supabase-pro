@@ -1,47 +1,28 @@
 <template>
-  <div class="role-page business-workspace-page art-full-height">
-    <slot name="notice" />
-    <BusinessWorkspaceHeader
-      class="role-page__overview"
-      eyebrow="ACCESS GOVERNANCE"
-      :title="title"
-      :description="description"
-      icon="ri:shield-user-line"
-      :tags="tags"
-      :metrics="metrics"
-    >
-      <template #actions><BusinessTableWorkspaceActions :table="table" /></template>
-    </BusinessWorkspaceHeader>
-    <div class="role-page__workspace">
-      <ArtWorkspaceSplitter
-        :breakpoint="1200"
-        narrow-mode="hide"
-        :primary-collapsed="!$slots.scope"
-      >
-        <template #primary><slot name="scope" /></template>
-        <div class="role-page__table-workspace">
-          <slot name="context" />
-          <ArtTableQuery
-            ref="table"
-            v-bind="$attrs"
-            focusable
-            header-actions-placement="workspace"
-            focus-scope-selector=".role-page__workspace"
-          />
-        </div>
-      </ArtWorkspaceSplitter>
-    </div>
+  <ManagementWorkspace
+    ref="workspace"
+    page-class="role-page"
+    eyebrow="ACCESS GOVERNANCE"
+    icon="ri:shield-user-line"
+    :title="title"
+    :description="description"
+    :tags="tags"
+    :metrics="metrics"
+    v-bind="$attrs"
+  >
+    <template #notice><slot name="notice" /></template>
+    <template v-if="$slots.scope" #scope><slot name="scope" /></template>
+    <template #context><slot name="context" /></template>
     <slot />
-  </div>
+  </ManagementWorkspace>
 </template>
 <script setup lang="ts">
-  import ArtWorkspaceSplitter from '@/components/core/layouts/art-workspace-splitter/index.vue'
-  import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
-  import BusinessWorkspaceHeader, {
-    type BusinessWorkspaceMetric,
-    type BusinessWorkspaceTag
+  import ManagementWorkspace from '@/components/business/management-workspace/index.vue'
+  import type {
+    BusinessWorkspaceMetric,
+    BusinessWorkspaceTag
   } from '@/components/business/business-workspace-header/index.vue'
-  import type { ArtTableQueryExpose } from '@/components/core/tables/art-table-query/index.vue'
+
   defineOptions({ inheritAttrs: false })
   defineProps<{
     title: string
@@ -49,33 +30,12 @@
     tags?: BusinessWorkspaceTag[]
     metrics: BusinessWorkspaceMetric[]
   }>()
-  const table = ref<ArtTableQueryExpose>()
-  defineExpose({ table })
+
+  const workspace = ref<InstanceType<typeof ManagementWorkspace>>()
+  defineExpose({ table: computed(() => workspace.value?.table) })
 </script>
 <style scoped lang="scss">
   .role-page {
-    min-width: 0;
-
-    &__overview {
-      flex: 0 0 auto;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    &__workspace {
-      flex: 1 1 auto;
-      width: 100%;
-      min-width: 0;
-      min-height: 0;
-    }
-
-    &__table-workspace {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-    }
-
     :deep(.role-identity-cell) {
       display: flex;
       gap: 10px;

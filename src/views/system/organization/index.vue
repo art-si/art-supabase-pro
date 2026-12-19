@@ -1,39 +1,31 @@
 <template>
-  <div class="organization-page business-workspace-page art-full-height">
-    <MasterDeleteProcessingNotice
-      :table="tableQueryRef"
-      action-hint="请核对关联组织；请先处理成员、角色或下级组织。"
-    />
-    <BusinessWorkspaceHeader
-      class="organization-page__overview"
-      eyebrow="ORGANIZATION GOVERNANCE"
-      title="组织管理"
-      description="用统一组织树串联成员归属、职责角色与菜单权限，清晰呈现每个组织的访问边界。"
-      icon="ri:organization-chart"
-      :tags="[
-        { label: '权限按角色授权', type: 'success', effect: 'light' },
-        { label: '用户 · 角色 · 菜单联动', type: 'primary', effect: 'plain' }
-      ]"
-      :metrics="workspaceMetrics"
-    >
-      <template #actions>
-        <BusinessTableWorkspaceActions :table="tableQueryRef" />
-      </template>
-    </BusinessWorkspaceHeader>
-
-    <ArtTableQuery
-      ref="tableQueryRef"
-      v-model="searchForm"
-      :api-fn="fetchTableData"
-      :api-params="tableApiParams"
-      :search-items="searchItems"
-      :columns-factory="columnsFactory"
-      :header-actions="headerActions"
-      header-actions-placement="workspace"
-      :table-props="tableProps"
-      :on-success="handleTableSuccess"
-      focusable
-    />
+  <ManagementWorkspace
+    ref="workspace"
+    page-class="organization-page"
+    eyebrow="ORGANIZATION GOVERNANCE"
+    title="组织管理"
+    description="用统一组织树串联成员归属、职责角色与菜单权限，清晰呈现每个组织的访问边界。"
+    icon="ri:organization-chart"
+    :tags="[
+      { label: '权限按角色授权', type: 'success', effect: 'light' },
+      { label: '用户 · 角色 · 菜单联动', type: 'primary', effect: 'plain' }
+    ]"
+    :metrics="workspaceMetrics"
+    v-model="searchForm"
+    :api-fn="fetchTableData"
+    :api-params="tableApiParams"
+    :search-items="searchItems"
+    :columns-factory="columnsFactory"
+    :header-actions="headerActions"
+    :table-props="tableProps"
+    :on-success="handleTableSuccess"
+  >
+    <template #notice>
+      <MasterDeleteProcessingNotice
+        :table="tableQueryRef"
+        action-hint="请核对关联组织；请先处理成员、角色或下级组织。"
+      />
+    </template>
 
     <component
       :is="organizationDialogComponent"
@@ -47,17 +39,15 @@
       ref="organizationDetailDrawerRef"
     />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleDeleteDependenciesCleared" />
-  </div>
+  </ManagementWorkspace>
 </template>
 
 <script setup lang="ts">
-  import { getOrganizationTypeIcon } from '@/utils/organization-display'
   import { useRecordDeleteGuard } from '@/hooks/core/useRecordDeleteGuard'
   import { useLazyComponent } from '@/hooks/core/useLazyComponent'
   import type { ColumnOption } from '@/types'
   import type { SearchFormItem } from '@/components/core/forms/art-search-bar/index.vue'
   import type {
-    ArtTableQueryExpose,
     ArtTableQueryHeaderAction,
     ArtTableQueryProps,
     ArtTableQueryTableProps
@@ -66,11 +56,9 @@
   import ArtButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
-  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
-  import BusinessWorkspaceHeader, {
-    type BusinessWorkspaceMetric
-  } from '@/components/business/business-workspace-header/index.vue'
+  import ManagementWorkspace from '@/components/business/management-workspace/index.vue'
+  import OrganizationIdentityCell from './organization-identity-cell.vue'
+  import type { BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
   import { useUserStore } from '@/store/modules/user'
   import { deleteOrganization, fetchOrganizationTree } from '@/api/system-manage'
   import { formatWithDayjs } from '@/utils/time'
@@ -106,7 +94,8 @@
   const userStore = useUserStore()
   const { getDictMap } = storeToRefs(userStore)
   const treeUtils = new TreeUtils({ idKey: 'id', parentKey: 'parentId', childrenKey: 'children' })
-  const tableQueryRef = ref<ArtTableQueryExpose>()
+  const workspace = ref<InstanceType<typeof ManagementWorkspace>>()
+  const tableQueryRef = computed(() => workspace.value?.table)
   const organizationDialogRef = ref<OrganizationDialogExpose>()
   const organizationDetailDrawerRef = ref<OrganizationDetailDrawerExpose>()
   const { deleteGuardRef, deleteRecord, deleteBusy } = useRecordDeleteGuard(
@@ -254,39 +243,15 @@
       label: '组织层级',
       minWidth: 340,
       link: { permission: 'System:Organization:View', onClick: openOrganizationDetail },
-      formatter: (row) => {
-        const depth = getOrganizationDepth(row)
-        const childCount = row.children?.length ?? 0
-        return h('div', { class: 'organization-identity-cell' }, [
-          h(
-            'span',
-            {
-              class: ['organization-identity-cell__icon', `is-${row.organizationType}`],
-              'aria-hidden': 'true'
-            },
-            [h(ArtSvgIcon, { icon: getOrganizationTypeIcon(row.organizationType) })]
-          ),
-          h('div', { class: 'organization-identity-cell__copy' }, [
-            h('div', { class: 'organization-identity-cell__heading' }, [
-              h('strong', { title: row.organizationName }, row.organizationName),
-              isProtectedOrganization(row)
-                ? h('span', { class: 'organization-identity-cell__system' }, '系统预置')
-                : null
-            ]),
-            h('div', { class: 'organization-identity-cell__meta' }, [
-              h('small', { title: row.organizationCode, translate: 'no' }, row.organizationCode),
-              h('i', { 'aria-hidden': 'true' }),
-              h('span', { class: 'organization-identity-cell__level' }, `第 ${depth + 1} 级`),
-              childCount
-                ? h('span', { class: 'organization-identity-cell__children' }, [
-                    h(ArtSvgIcon, { icon: 'ri:git-branch-line' }),
-                    `${childCount} 个直属下级`
-                  ])
-                : null
-            ])
-          ])
-        ])
-      }
+      formatter: (row) =>
+        h(OrganizationIdentityCell, {
+          name: row.organizationName,
+          code: row.organizationCode,
+          type: row.organizationType,
+          depth: getOrganizationDepth(row),
+          childCount: row.children?.length,
+          builtin: isProtectedOrganization(row)
+        })
     },
     {
       prop: 'organizationType',
@@ -500,22 +465,6 @@
 
 <style scoped lang="scss">
   .organization-page {
-    min-width: 0;
-
-    &__overview {
-      flex: 0 0 auto;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    :deep(.organization-identity-cell) {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      min-width: 0;
-      min-height: 44px;
-    }
-
     :deep(.organization-tree-row > td:first-child) {
       position: relative;
     }
@@ -582,69 +531,6 @@
       }
     }
 
-    :deep(.organization-identity-cell__icon) {
-      display: grid;
-      flex: 0 0 34px;
-      place-items: center;
-      width: 34px;
-      height: 34px;
-      color: var(--el-color-primary);
-      background: var(--el-color-primary-light-9);
-      border: 1px solid var(--el-color-primary-light-7);
-      border-radius: var(--el-border-radius-base);
-
-      &.is-division {
-        color: var(--el-color-warning-dark-2);
-        background: var(--el-color-warning-light-9);
-        border-color: var(--el-color-warning-light-7);
-      }
-
-      &.is-department,
-      &.is-team {
-        color: var(--el-color-success-dark-2);
-        background: var(--el-color-success-light-9);
-        border-color: var(--el-color-success-light-7);
-      }
-    }
-
-    :deep(.organization-identity-cell__copy),
-    :deep(.organization-identity-cell__heading),
-    :deep(.organization-identity-cell__meta) {
-      min-width: 0;
-    }
-
-    :deep(.organization-identity-cell__heading) {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-
-      strong {
-        flex: 0 1 auto;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        font-weight: 600;
-        line-height: 20px;
-        color: var(--el-text-color-primary);
-        white-space: nowrap;
-      }
-    }
-
-    :deep(.organization-identity-cell__meta) {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 3px 7px;
-      align-items: center;
-      min-height: 18px;
-
-      > i {
-        width: 3px;
-        height: 3px;
-        background: var(--el-border-color-darker);
-        border-radius: 50%;
-      }
-    }
-
-    :deep(.organization-identity-cell__meta small),
     :deep(.organization-tenant-cell small),
     :deep(.organization-leader-cell small) {
       display: block;
@@ -653,39 +539,6 @@
       font-size: 12px;
       color: var(--el-text-color-secondary);
       white-space: nowrap;
-    }
-
-    :deep(.organization-identity-cell__system),
-    :deep(.organization-identity-cell__children) {
-      flex: none;
-      padding: 0 6px;
-      font-size: 10px;
-      line-height: 17px;
-      border-radius: 999px;
-    }
-
-    :deep(.organization-identity-cell__system) {
-      color: var(--el-color-primary);
-      background: var(--el-color-primary-light-9);
-    }
-
-    :deep(.organization-identity-cell__level) {
-      flex: none;
-      font-size: 11px;
-      color: var(--el-text-color-secondary);
-    }
-
-    :deep(.organization-identity-cell__children) {
-      display: inline-flex;
-      gap: 3px;
-      align-items: center;
-      color: var(--el-text-color-secondary);
-      background: var(--el-fill-color-light);
-
-      svg {
-        width: 11px;
-        height: 11px;
-      }
     }
 
     :deep(.organization-tenant-cell),

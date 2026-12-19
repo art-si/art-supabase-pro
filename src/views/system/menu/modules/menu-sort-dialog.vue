@@ -75,7 +75,9 @@
           :data="tree.data"
           :props="tree.props"
           :filter-node-method="filterNode"
-          :draggable="!tree.loading && !tree.keyword.trim()"
+          :draggable="
+            (source ? source.writable() : !!saveOrder) && !tree.loading && !tree.keyword.trim()
+          "
           :allow-drop="allowDrop"
           :default-expanded-keys="tree.expandedKeys"
           node-key="id"
@@ -145,12 +147,17 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import TreeUtils from '@/utils/tree'
   import { formatMenuTitle } from '@/utils/router'
-  import { saveMenuTreeOrder } from '@/api/system-manage'
   import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import type { SiblingOrderSource } from '../order-source'
-  const props = defineProps<{ source?: SiblingOrderSource }>()
-  import { buildMenuTreeOrderUpdates } from './menu-order'
+  const props = defineProps<{
+    source?: SiblingOrderSource
+    saveOrder?: (
+      updates: MenuTreeOrderUpdate[],
+      context: { collectionVersion?: number }
+    ) => Promise<{ collectionVersion?: number }>
+  }>()
+  import { buildMenuTreeOrderUpdates, type MenuTreeOrderUpdate } from './menu-order'
   import { getMenuTypeIcon, getMenuTypeTag, getMenuTypeText } from './menu-presentation'
 
   type AllowDrop = NonNullable<InstanceType<typeof ElTree>['$props']['allowDrop']>
@@ -363,7 +370,8 @@
         tree.expandedKeys = uniq([...tree.expandedKeys, dropKey])
       }
       await nextTick()
-      const result = await saveMenuTreeOrder(buildMenuTreeOrderUpdates(tree.data), {
+      if (!props.saveOrder) return await restoreTree()
+      const result = await props.saveOrder(buildMenuTreeOrderUpdates(tree.data), {
         collectionVersion: tree.data[0]?.collectionVersion
       })
       if (result.collectionVersion !== undefined) {

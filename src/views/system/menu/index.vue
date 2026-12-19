@@ -35,7 +35,11 @@
       :selected-application="formFilters.appCode"
       @submit="handleMenuChanged"
     />
-    <MenuSortDialog ref="menuSortDialogRef" @submit="handleMenuChanged" />
+    <MenuSortDialog
+      ref="menuSortDialogRef"
+      :save-order="saveMenuTreeOrder"
+      @submit="handleMenuChanged"
+    />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSubmit" />
   </MenuWorkspace>
 </template>
@@ -66,6 +70,7 @@
   import type { ApiResponse } from '@/utils/table/table-cache'
 
   import {
+    saveMenuTreeOrder,
     deleteMenu,
     fetchAllMenuList,
     fetchMenuChildren,

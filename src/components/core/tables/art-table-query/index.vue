@@ -778,7 +778,9 @@
     /** 最大缓存条数 */
     maxCacheSize?: number
     /** 数据转换函数 */
-    dataTransformer?: ArtTableQueryDataTransformer
+    dataTransformer?(
+      ...args: Parameters<ArtTableQueryDataTransformer>
+    ): ReturnType<ArtTableQueryDataTransformer>
     /** 响应适配器，用于把接口响应转成 records/total/current/size */
     responseAdapter?(
       ...args: Parameters<ArtTableQueryResponseAdapter>

@@ -1,72 +1,58 @@
 <template>
-  <div class="user-page business-workspace-page art-full-height">
-    <MasterDeleteProcessingNotice
-      :table="tableQueryRef"
-      action-hint="请核对关联用户；可调整组织归属或角色授权后返回。"
-    />
-    <BusinessWorkspaceHeader
-      class="user-page__overview"
-      eyebrow="ACCOUNT GOVERNANCE"
-      title="用户管理"
-      description="统一维护登录身份、联系方式、租户归属与角色授权，及时识别异常或停用账号。"
-      icon="ri:user-settings-line"
-      :tags="[
-        { label: '账号按租户隔离', type: 'success', effect: 'light' },
-        { label: '角色独立授权', type: 'primary', effect: 'plain' }
-      ]"
-      :metrics="workspaceMetrics"
-    >
-      <template #actions>
-        <ElButton v-auth="'System:User:ManageMobile'" @click="mobileAccountsRef?.handleOpen()">
-          移动端账号
-        </ElButton>
-        <BusinessTableWorkspaceActions :table="tableQueryRef" />
-      </template>
-    </BusinessWorkspaceHeader>
-
-    <div class="user-page__workspace">
-      <ArtWorkspaceSplitter :breakpoint="1200" narrow-mode="hide">
-        <template #primary>
-          <aside v-if="isDesktopOrganizationLayout" class="user-page__organization-panel">
-            <OrganizationScopeFilter
-              :data="organizationTree"
-              :loading="organizationFilterLoading"
-              :selected-key="selectedOrganizationKey"
-              :include-descendants="includeDescendantOrganizations"
-              :global-scope="isAllTenants"
-              @select="handleOrganizationSelect"
-              @refresh="handleOrganizationRefresh"
-              @update:include-descendants="handleIncludeDescendantsChange"
-            />
-          </aside>
-        </template>
-
-        <div class="user-page__table-workspace">
-          <BusinessMobileFilterContext
-            v-if="!isDesktopOrganizationLayout"
-            label="当前组织范围"
-            :value="selectedOrganizationLabel"
-            action-label="组织筛选"
-            @action="openOrganizationDrawer"
-          />
-
-          <ArtTableQuery
-            ref="tableQueryRef"
-            v-model="searchForm"
-            :search-items="searchItems"
-            :api-fn="fetchTableData"
-            :columns-factory="columnsFactory"
-            :header-actions="headerActions"
-            header-actions-placement="workspace"
-            :table-props="tableProps"
-            :on-success="handleTableSuccess"
-            focusable
-            focus-scope-selector=".user-page__workspace"
-          />
-        </div>
-      </ArtWorkspaceSplitter>
-    </div>
-
+  <ManagementWorkspace
+    ref="workspace"
+    page-class="user-page"
+    eyebrow="ACCOUNT GOVERNANCE"
+    title="用户管理"
+    description="统一维护登录身份、联系方式、租户归属与角色授权，及时识别异常或停用账号。"
+    icon="ri:user-settings-line"
+    :tags="[
+      { label: '账号按租户隔离', type: 'success', effect: 'light' },
+      { label: '角色独立授权', type: 'primary', effect: 'plain' }
+    ]"
+    :metrics="workspaceMetrics"
+    v-model="searchForm"
+    :search-items="searchItems"
+    :api-fn="fetchTableData"
+    :columns-factory="columnsFactory"
+    :header-actions="headerActions"
+    :table-props="tableProps"
+    :on-success="handleTableSuccess"
+  >
+    <template #notice>
+      <MasterDeleteProcessingNotice
+        :table="tableQueryRef"
+        action-hint="请核对关联用户；可调整组织归属或角色授权后返回。"
+      />
+    </template>
+    <template #actions>
+      <ElButton v-auth="'System:User:ManageMobile'" @click="mobileAccountsRef?.handleOpen()">
+        移动端账号
+      </ElButton>
+    </template>
+    <template #scope>
+      <aside v-if="isDesktopOrganizationLayout" class="user-page__organization-panel">
+        <OrganizationScopeFilter
+          :data="organizationTree"
+          :loading="organizationFilterLoading"
+          :selected-key="selectedOrganizationKey"
+          :include-descendants="includeDescendantOrganizations"
+          :global-scope="isAllTenants"
+          @select="handleOrganizationSelect"
+          @refresh="handleOrganizationRefresh"
+          @update:include-descendants="handleIncludeDescendantsChange"
+        />
+      </aside>
+    </template>
+    <template #context>
+      <BusinessMobileFilterContext
+        v-if="!isDesktopOrganizationLayout"
+        label="当前组织范围"
+        :value="selectedOrganizationLabel"
+        action-label="组织筛选"
+        @action="openOrganizationDrawer"
+      />
+    </template>
     <UserDialog ref="userDialogRef" @success="handleSaveSuccess" />
     <UserDetailDrawer ref="userDetailRef" />
     <UserRoleDialog ref="userRoleRef" @success="tableQueryRef?.refreshUpdate()" />
@@ -85,7 +71,7 @@
         @update:include-descendants="handleIncludeDescendantsChange"
       />
     </ArtDrawer>
-  </div>
+  </ManagementWorkspace>
 </template>
 
 <script setup lang="ts">
@@ -104,17 +90,15 @@
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import BusinessTableRowActions from '@/components/business/business-table-row-actions/index.vue'
   import ArtDrawer from '@/components/core/drawers/art-drawer/index.vue'
-  import ArtWorkspaceSplitter from '@/components/core/layouts/art-workspace-splitter/index.vue'
   import type { ArtDrawerExpose } from '@/components/core/drawers/art-drawer/types'
   import UserDialog from './modules/user-dialog.vue'
   import UserDetailDrawer from './modules/user-detail-drawer.vue'
   import OrganizationScopeFilter from '../shared/organization-scope-filter.vue'
-  import { ElAvatar, ElButton, ElMessage } from 'element-plus'
+  import { ElButton, ElMessage } from 'element-plus'
   import MobileAccountManager from './modules/mobile-account-manager.vue'
   import type { ColumnOption } from '@/types'
   import type { SearchFormItem } from '@/components/core/forms/art-search-bar/index.vue'
   import type {
-    ArtTableQueryExpose,
     ArtTableQueryHeaderAction,
     ArtTableQueryHeaderActionContext,
     ArtTableQueryProps,
@@ -133,11 +117,10 @@
   import ArtButtonMore, { ButtonMoreItem } from '@/components/core/forms/art-button-more/index.vue'
   import UserRoleDialog from '@views/system/user/modules/user-role-dialog.vue'
   import { useSystemParam } from '@/hooks/core/system-param'
-  import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
+  import ManagementWorkspace from '@/components/business/management-workspace/index.vue'
+  import UserIdentityCell from './user-identity-cell.vue'
   import BusinessMobileFilterContext from '@/components/business/business-mobile-filter-context/index.vue'
-  import BusinessWorkspaceHeader, {
-    type BusinessWorkspaceMetric
-  } from '@/components/business/business-workspace-header/index.vue'
+  import type { BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
   import TreeUtils from '@/utils/tree'
   import MasterDeleteProcessingNotice from '@/components/business/master-delete-processing-notice/index.vue'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -187,7 +170,8 @@
     userEmail?: unknown
   }
 
-  const tableQueryRef = ref<ArtTableQueryExpose>()
+  const workspace = ref<InstanceType<typeof ManagementWorkspace>>()
+  const tableQueryRef = computed(() => workspace.value?.table)
   const userDialogRef = ref<UserDialogExpose>()
   const userDetailRef = ref<UserDetailDrawerExpose>()
   const userRoleRef = ref<UserRoleDialogExpose>()
@@ -455,29 +439,13 @@
       link: {
         onClick: (row) => userDetailRef.value?.handleOpen(row)
       },
-      formatter: (row: UserListItem) => {
-        return h('div', { class: 'user-info-cell' }, [
-          h(
-            ElAvatar,
-            {
-              class: 'user-info-cell__avatar',
-              size: 38,
-              src: row.avatar || undefined,
-              alt: `${row.nickName || row.userName}的头像`
-            },
-            () => getAvatarFallback(row)
-          ),
-          h('div', { class: 'user-info-cell__content' }, [
-            h('div', { class: 'user-info-cell__heading' }, [
-              h('p', { class: 'user-info-cell__name' }, row.nickName || row.userName),
-              getUserInfo.value.email === row.userEmail
-                ? h('span', { class: 'user-info-cell__self' }, '当前账号')
-                : null
-            ]),
-            h('p', { class: 'user-info-cell__username', title: row.userName }, `@${row.userName}`)
-          ])
-        ])
-      }
+      formatter: (row: UserListItem) =>
+        h(UserIdentityCell, {
+          name: row.nickName || row.userName,
+          account: row.userName,
+          avatar: row.avatar,
+          current: getUserInfo.value.email === row.userEmail
+        })
     },
     {
       prop: 'accountIdentityType',
@@ -652,11 +620,6 @@
     void userDialogRef.value?.handleOpen(row)
   }
 
-  const getAvatarFallback = (row: UserListItem): string => {
-    const displayName = (row.nickName || row.userName || '').trim()
-    return displayName.slice(0, 1).toUpperCase() || 'U'
-  }
-
   const isCurrentUser = (row: Pick<UserListItem, 'authUserId' | 'userEmail'>): boolean => {
     if (getUserInfo.value.userId && row.authUserId) {
       return getUserInfo.value.userId === row.authUserId
@@ -806,11 +769,14 @@
     purging.value = true
     try {
       if ((await blocked()) || !isCurrent()) return
-      await confirmDelete(`将永久删除「${target.userName}」的账号及登录会话，无法恢复。业务和审计记录会保留。`, {
-        title: '永久删除账号',
-        confirmButtonText: '确认永久删除',
-        closeOnClickModal: false
-      })
+      await confirmDelete(
+        `将永久删除「${target.userName}」的账号及登录会话，无法恢复。业务和审计记录会保留。`,
+        {
+          title: '永久删除账号',
+          confirmButtonText: '确认永久删除',
+          closeOnClickModal: false
+        }
+      )
       if (!isCurrent()) return
       const refusal = await checkDisabledUser(target, 'purge_disabled', isCurrent)
       if (!isCurrent()) return
@@ -888,36 +854,11 @@
 
 <style scoped lang="scss">
   .user-page {
-    min-width: 0;
-
-    &__overview {
-      flex: 0 0 auto;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    &__workspace {
-      flex: 1 1 auto;
-      width: 100%;
-      min-width: 0;
-      min-height: 0;
-    }
-
-    &__organization-panel,
-    &__table-workspace {
-      min-width: 0;
-      min-height: 0;
-    }
-
     &__organization-panel {
+      min-width: 0;
       height: 100%;
+      min-height: 0;
       overflow: hidden;
-    }
-
-    &__table-workspace {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
     }
 
     &__drawer-filter {
@@ -926,36 +867,6 @@
       border-radius: 0;
     }
 
-    :deep(.user-info-cell) {
-      display: flex;
-      align-items: center;
-      min-width: 0;
-    }
-
-    :deep(.user-info-cell__avatar) {
-      flex: 0 0 38px;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--el-color-primary);
-      background: var(--el-color-primary-light-9);
-      border: 1px solid var(--el-color-primary-light-7);
-    }
-
-    :deep(.user-info-cell__content) {
-      min-width: 0;
-      margin-left: 10px;
-      line-height: 20px;
-    }
-
-    :deep(.user-info-cell__heading) {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      min-width: 0;
-    }
-
-    :deep(.user-info-cell__name),
-    :deep(.user-info-cell__username),
     :deep(.user-contact-cell p) {
       max-width: 100%;
       margin: 0;
@@ -964,26 +875,9 @@
       white-space: nowrap;
     }
 
-    :deep(.user-info-cell__name) {
-      min-width: 0;
-      font-weight: 600;
-      color: var(--el-text-color-primary);
-    }
-
-    :deep(.user-info-cell__username),
     :deep(.user-contact-cell__email) {
       font-size: 12px;
       color: var(--el-text-color-secondary);
-    }
-
-    :deep(.user-info-cell__self) {
-      flex: none;
-      padding: 1px 6px;
-      font-size: 11px;
-      line-height: 18px;
-      color: var(--el-color-primary);
-      background: var(--el-color-primary-light-9);
-      border-radius: 999px;
     }
 
     :deep(.user-contact-cell) {

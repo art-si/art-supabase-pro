@@ -1,5 +1,10 @@
 <template>
-  <div class="dict-page art-full-height business-workspace-page">
+  <ArtEmptyState
+    v-if="missingSource"
+    title="未配置字典数据源"
+    description="请为当前应用提供字典目录和条目。"
+  />
+  <div v-else class="dict-page art-full-height business-workspace-page">
     <MasterDeleteProcessingNotice
       v-if="!source"
       :table="route.query.dependencyCode === 'dict_type_child' ? typeTreeRef : tableQueryRef"
@@ -118,10 +123,12 @@
   import BusinessWorkspaceHeader from '@/components/business/business-workspace-header/index.vue'
   import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
 
+  import { platformAuthContextKey } from '@/utils/auth-context'
   import { dictionarySourceKey } from './source'
 
   defineOptions({ name: 'Dict' })
   const source = inject(dictionarySourceKey, null)
+  const missingSource = !source && !!inject(platformAuthContextKey, undefined)?.account
 
   const { confirmAction } = useArtFeedback()
   const deleteBusy = ref(false)
@@ -661,7 +668,7 @@
   watch(
     () => route.fullPath,
     async () => {
-      if (source) return
+      if (source || missingSource) return
       const hadDeleteTarget = Boolean(deleteTargetTypeId.value)
       await syncDeleteRouteTarget()
       if (hadDeleteTarget || deleteTargetTypeId.value) {

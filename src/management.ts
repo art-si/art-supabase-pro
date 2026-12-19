@@ -1,4 +1,14 @@
 /** Public management UI for independently authenticated applications. */
+export { default as UserIdentityCell } from './views/system/user/user-identity-cell.vue'
+export { default as OrganizationIdentityCell } from './views/system/organization/organization-identity-cell.vue'
+export {
+  default as UserCenterWorkspace,
+  type AccountSummaryItem
+} from './views/system/user-center/user-center-workspace.vue'
+export { default as UserCenterPanel } from './views/system/user-center/user-center-panel.vue'
+export { createWebsiteDisplayFields } from './views/system/website-config/modules/website-display-fields'
+export { default as ManagementSectionSwitcher } from './components/business/management-workspace/section-switcher.vue'
+export { default as ManagementWorkspace } from './components/business/management-workspace/index.vue'
 export { default as BusinessRecordEditor } from './components/business/business-record-editor/index.vue'
 export { default as DictionaryWorkspace } from './views/data-center/dict/index.vue'
 export { dictionarySourceKey, type DictionarySource } from './views/data-center/dict/source'

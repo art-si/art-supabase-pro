@@ -202,7 +202,6 @@
   import type { ComponentPublicInstance } from 'vue'
   import type { AppRouteRecord } from '@/types'
   import {
-    loadRolePermissions,
     type PermissionRole,
     type PermissionSelection,
     type RolePermissionSource
@@ -212,7 +211,10 @@
   import { focusVirtualTreeNode } from '@/utils/ui/virtual-tree-focus'
 
   type RoleListItem = PermissionRole
-  const props = defineProps<{ source?: RolePermissionSource }>()
+  const props = defineProps<{
+    source?: RolePermissionSource
+    loadPermissions?: RolePermissionSource['load']
+  }>()
   const reason = ref({ value: '' })
   const fields: FormItem[] = [
     {
@@ -506,7 +508,8 @@
     try {
       const role = roleData.value
       if (!role) return
-      const result = await (props.source ? props.source.load(role) : loadRolePermissions(role))
+      const result = await (props.source?.load(role) ?? props.loadPermissions?.(role))
+      if (!result) throw new Error('请配置角色权限数据源')
       if (!isCurrentLoad()) return
       selection.value = result
       conflict.value = false

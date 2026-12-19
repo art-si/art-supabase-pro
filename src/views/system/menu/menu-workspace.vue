@@ -1,35 +1,28 @@
 <template>
-  <div class="menu-page business-workspace-page art-full-height">
-    <slot name="notice" />
-    <BusinessWorkspaceHeader
-      class="menu-page__overview"
-      eyebrow="NAVIGATION GOVERNANCE"
-      :title="title"
-      :description="description"
-      icon="ri:route-line"
-      :tags="tags"
-      :metrics="metrics"
-    >
-      <template #actions><BusinessTableWorkspaceActions :table="table" /></template>
-    </BusinessWorkspaceHeader>
-    <ArtTableQuery
-      ref="table"
-      v-bind="$attrs"
-      focusable
-      header-actions-placement="workspace"
-      :columns-factory="columnsFactory"
-      :table-header-props="{ showZebra: false }"
-    />
+  <ManagementWorkspace
+    ref="workspace"
+    page-class="menu-page"
+    eyebrow="NAVIGATION GOVERNANCE"
+    icon="ri:route-line"
+    :title="title"
+    :description="description"
+    :tags="tags"
+    :metrics="metrics"
+    v-bind="$attrs"
+    :columns-factory="columnsFactory"
+    :table-header-props="{ showZebra: false }"
+  >
+    <template #notice><slot name="notice" /></template>
+
     <slot />
-  </div>
+  </ManagementWorkspace>
 </template>
 <script setup lang="ts">
-  import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
-  import BusinessWorkspaceHeader, {
-    type BusinessWorkspaceMetric,
-    type BusinessWorkspaceTag
+  import ManagementWorkspace from '@/components/business/management-workspace/index.vue'
+  import type {
+    BusinessWorkspaceMetric,
+    BusinessWorkspaceTag
   } from '@/components/business/business-workspace-header/index.vue'
-  import type { ArtTableQueryExpose } from '@/components/core/tables/art-table-query/index.vue'
   import { menuColumns, type MenuActions } from './columns'
   defineOptions({ inheritAttrs: false })
   const props = defineProps<{
@@ -40,19 +33,12 @@
     actions: MenuActions
   }>()
   const columnsFactory = () => menuColumns(props.actions)
-  const table = ref<ArtTableQueryExpose>()
-  defineExpose({ table })
+
+  const workspace = ref<InstanceType<typeof ManagementWorkspace>>()
+  defineExpose({ table: computed(() => workspace.value?.table) })
 </script>
 <style scoped lang="scss">
   .menu-page {
-    min-width: 0;
-
-    &__overview {
-      flex: 0 0 auto;
-      min-width: 0;
-      overflow: hidden;
-    }
-
     :deep(.menu-identity-cell) {
       display: flex;
       flex: 1;

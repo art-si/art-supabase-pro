@@ -9,7 +9,8 @@ export interface PlatformAuthContext {
   hasRole?: (role: string) => boolean
   /** Server-session consumers own identity and logout; the platform owns their UI. */
   account?: {
-    user: () => { id: string; name: string; email: string; avatar?: string } | undefined
+    user: () =>
+      { id: string; name: string; email?: string; subtitle?: string; avatar?: string } | undefined
     logout: () => Promise<void>
   }
 }
