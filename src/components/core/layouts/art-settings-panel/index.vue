@@ -14,7 +14,7 @@
           class="settings-manual__toggle"
           :aria-expanded="showManualSettings"
           aria-controls="manual-settings-content"
-          @click="showManualSettings = !showManualSettings"
+          @click="toggleManualSettings"
         >
           <span>
             <ArtSvgIcon icon="ri:equalizer-3-line" />
@@ -70,6 +70,18 @@
 
   const props = defineProps<Props>()
   const showManualSettings = ref(false)
+  async function toggleManualSettings(event: MouseEvent) {
+    const button = event.currentTarget
+    showManualSettings.value = !showManualSettings.value
+    if (
+      !showManualSettings.value ||
+      !(button instanceof HTMLElement) ||
+      !window.matchMedia('(height <= 820px)').matches
+    )
+      return
+    await nextTick()
+    button.scrollIntoView({ block: 'start', inline: 'nearest' })
+  }
 
   // 使用设置面板逻辑
   const settingsPanel = useSettingsPanel()
@@ -93,4 +105,17 @@
 
 <style lang="scss">
   @use './style';
+
+  @media (height <= 820px) {
+    .setting-modal .settings-manual__toggle {
+      scroll-margin-top: 12px;
+    }
+
+    .setting-modal .settings-manual:has(> .settings-manual__toggle[aria-expanded='false']) {
+      position: sticky;
+      bottom: 12px;
+      z-index: 1;
+      background: var(--default-box-color);
+    }
+  }
 </style>

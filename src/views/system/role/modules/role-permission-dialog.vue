@@ -10,7 +10,9 @@
             <strong :title="roleData?.roleName">{{ roleData?.roleName || '未选择角色' }}</strong>
             <span :title="roleData?.roleCode">{{ roleData?.roleCode }}</span>
           </div>
-          <p>勾选该角色可访问的菜单与按钮权限，保存后对关联用户生效。</p>
+          <p>{{
+            source?.description || '勾选该角色可访问的菜单与按钮权限，保存后对关联用户生效。'
+          }}</p>
         </div>
         <span class="role-permission-dialog__selection-count">
           <template v-if="loadState.ready"
@@ -71,9 +73,9 @@
                 >
                   <ElCheckbox
                     :ref="(element) => registerPermissionCheckbox(data.id, element)"
-                    :model-value="checkedKeySet.has(data.id)"
+                    :model-value="checkedKeySet.has(data.id) || selection?.required?.(data.id)"
                     :indeterminate="halfCheckedKeySet.has(data.id)"
-                    :disabled="!canEditPermissions"
+                    :disabled="!canEditPermissions || !selectable(data.id)"
                     :aria-label="`${data.displayLabel}权限`"
                     :tabindex="tabStopKey === data.id ? 0 : -1"
                     @click.stop
@@ -84,6 +86,13 @@
                     :icon="getNodeIcon(data.type)"
                   />
                   <span>{{ data.displayLabel }}</span>
+                  <ElTag v-if="selection?.required?.(data.id)" size="small" type="info">必需</ElTag>
+                  <ElTag
+                    v-else-if="source && data.meta?.isEnable === false"
+                    size="small"
+                    type="info"
+                    >菜单已停用</ElTag
+                  >
                   <ElTag v-if="data.type === 'button'" size="small" type="info" effect="plain">
                     按钮
                   </ElTag>
@@ -128,11 +137,23 @@
         :min-height="240"
         @retry="loadPermission"
       />
+      <ArtForm
+        v-if="source?.requiresReason"
+        v-model="reason"
+        :items="fields"
+        :span="24"
+        label-position="top"
+        root-class="p-0!"
+      />
+      <ElAlert v-if="saveError" :title="saveError" type="error" :closable="false">
+        <ElButton v-if="conflict" @click="loadPermission">重新加载</ElButton>
+      </ElAlert>
     </div>
 
     <template #footer="{ loading, api }">
       <div class="role-permission-dialog__footer">
         <ArtTooltip
+          v-if="!source || getExpandableMenuKeys().some((key) => selectable(String(key)))"
           content="开启本身不会改变当前选择；之后勾选或取消父菜单时，才会同步其下级权限"
           placement="top"
         >
@@ -155,7 +176,7 @@
           <ElButton
             type="primary"
             :loading="loading"
-            :disabled="!canEditPermissions"
+            :disabled="!canSubmit"
             @click="api.handleConfirm"
           >
             保存权限
@@ -180,11 +201,30 @@
   import { useDebounceFn } from '@vueuse/core'
   import type { ComponentPublicInstance } from 'vue'
   import type { AppRouteRecord } from '@/types'
-  import { fetchMenuCatalog, getCurrentRoleMenus, saveRoleMenuList } from '@/api/system-manage'
+  import {
+    loadRolePermissions,
+    type PermissionRole,
+    type PermissionSelection,
+    type RolePermissionSource
+  } from '../permissions'
+  import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import { useVirtualTreeTabStop } from '@/hooks/core/useVirtualTreeTabStop'
   import { focusVirtualTreeNode } from '@/utils/ui/virtual-tree-focus'
 
-  type RoleListItem = Api.SystemManage.RoleListItem
+  type RoleListItem = PermissionRole
+  const props = defineProps<{ source?: RolePermissionSource }>()
+  const reason = ref({ value: '' })
+  const fields: FormItem[] = [
+    {
+      key: 'value',
+      label: '变更原因',
+      type: 'textarea',
+      props: { maxlength: 500, rows: 2, showWordLimit: true }
+    }
+  ]
+  const saveError = ref('')
+  const conflict = ref(false)
+  let requestId = ''
   type TreeKey = string | number
   type PermissionTreeNode = Omit<AppRouteRecord, 'children' | 'id'> & {
     id: string
@@ -219,12 +259,11 @@
   const permissionKeyword = ref('')
   const appliedPermissionKeyword = ref('')
   const checkedKeys = ref<string[]>([])
-  const permissionSnapshot = ref<{
-    expectedMenuIds: string[]
-    revision?: number
-    menuRevision?: number
-    roleVersion?: number
-  }>({ expectedMenuIds: [] })
+  const selection = shallowRef<PermissionSelection>()
+  const selectable = (key: string) => selection.value?.selectable?.(key) ?? true
+  watch([checkedKeys, () => reason.value.value], () => {
+    requestId = ''
+  })
   const initialExpandedKeys = ref<TreeKey[]>([])
   const manualExpandedKeys = new Set<TreeKey>()
   const TREE_ROW_HEIGHT = 40
@@ -278,7 +317,8 @@
     }
   }
 
-  const getAllMenuKeys = (): string[] => flatMenuList.value.map((item) => item.id)
+  const getAllMenuKeys = (): string[] =>
+    flatMenuList.value.map((item) => item.id).filter(selectable)
 
   const getExpandableMenuKeys = (): TreeKey[] =>
     uniq(
@@ -287,19 +327,31 @@
         .filter((parentId): parentId is string => typeof parentId === 'string')
     )
 
-  const permissionCount = computed(() => flatMenuList.value.length)
+  const permissionCount = computed(() => getAllMenuKeys().length)
   const selectedCount = computed(() => checkedKeys.value.length)
   const isSelectAll = computed(
     () => permissionCount.value > 0 && selectedCount.value === permissionCount.value
   )
   const canEditPermissions = computed(
     () =>
+      (props.source?.writable() ?? true) &&
+      !conflict.value &&
       loadState.ready &&
       !loadState.loading &&
       !loadState.error &&
       !permissionSaving.value &&
       permissionCount.value > 0
   )
+  const canSubmit = computed(() => {
+    if (!canEditPermissions.value) return false
+    if (!props.source) return true
+    if (props.source.requiresReason && !reason.value.value.trim()) return false
+    const original = selection.value?.selected ?? []
+    return (
+      checkedKeys.value.length !== original.length ||
+      original.some((id) => !checkedKeySet.value.has(id))
+    )
+  })
   const matchedCount = computed(() => {
     const keyword = permissionKeyword.value.trim().toLowerCase()
     if (!keyword) return permissionCount.value
@@ -332,7 +384,7 @@
     const visit = (nodes: PermissionTreeNode[]): void => {
       for (const node of nodes) {
         if (matches && !matches.has(node.id)) continue
-        keys.push(node.id)
+        if (selectable(node.id)) keys.push(node.id)
         if (node.children?.length && tree.getNode(node.id)?.expanded) visit(node.children)
       }
     }
@@ -429,7 +481,10 @@
     invalidatePermissionLoad()
     Object.assign(loadState, { loading: false, error: false, ready: false })
     checkedKeys.value = []
-    permissionSnapshot.value = { expectedMenuIds: [] }
+    selection.value = undefined
+    reason.value.value = ''
+    conflict.value = false
+    saveError.value = ''
     roleData.value = undefined
     menuList.value = []
     isExpandAll.value = false
@@ -449,25 +504,16 @@
 
     Object.assign(loadState, { loading: true, error: false, ready: false })
     try {
-      const [menuResult, roleMenuResult] = await Promise.all([
-        fetchMenuCatalog(),
-        getCurrentRoleMenus({ id: roleId })
-      ])
+      const role = roleData.value
+      if (!role) return
+      const result = await (props.source ? props.source.load(role) : loadRolePermissions(role))
       if (!isCurrentLoad()) return
-      if (menuResult.error || roleMenuResult.error) {
-        loadState.error = true
-        menuList.value = []
-        return
-      }
-
-      const roleMenuIds = (roleMenuResult.data ?? []).map(({ menuId }) => menuId)
-      permissionSnapshot.value = {
-        expectedMenuIds: roleMenuIds,
-        revision: roleMenuResult.revision,
-        menuRevision: menuResult.revision ?? roleMenuResult.menuRevision,
-        roleVersion: roleMenuResult.roleVersion ?? roleData.value?.version
-      }
-      const permissionNodes = (menuResult.data ?? [])
+      selection.value = result
+      conflict.value = false
+      saveError.value = ''
+      reason.value.value = ''
+      const roleMenuIds = result.selected
+      const permissionNodes = result.menus
         .map(toPermissionNode)
         .filter((item): item is PermissionTreeNode => item !== null)
       menuList.value = treeUtils.listToTree(permissionNodes)
@@ -477,7 +523,7 @@
       await nextTick()
       if (!isCurrentLoad()) return
       const availableMenus = menuById.value
-      checkedKeys.value = roleMenuIds.filter((id) => availableMenus.has(id))
+      checkedKeys.value = roleMenuIds.filter((id) => availableMenus.has(id) && selectable(id))
       await nextTick()
       if (!isCurrentLoad()) return
       loadState.ready = true
@@ -497,23 +543,26 @@
 
   const savePermission = async (): Promise<boolean> => {
     const roleId = roleData.value?.id
-    if (!roleId || permissionSaving.value || !canEditPermissions.value || !treeRef.value)
-      return false
+    if (!roleId || !selection.value || !canSubmit.value || !treeRef.value) return false
     const sequence = loadSequence
     permissionSaving.value = true
 
     try {
       const menuIds = uniq(checkedKeys.value)
-      const { error } = await saveRoleMenuList({
-        p_role_id: roleId,
-        p_menu_ids: menuIds,
-        ...permissionSnapshot.value
-      })
-      if (error || sequence !== loadSequence) return false
+      if (props.source) requestId ||= crypto.randomUUID()
+      const saved = await selection.value.save(menuIds, reason.value.value.trim(), requestId)
+      if (!saved || sequence !== loadSequence) return false
 
       emit('success')
       return true
     } catch (error) {
+      if (props.source) {
+        if (sequence === loadSequence) {
+          conflict.value = props.source.isConflict(error)
+          saveError.value = props.source.explain(error)
+        }
+        return false
+      }
       notifyFriendlyError(error, '角色权限保存失败，请刷新权限树后重试', 'warning')
       return false
     } finally {
@@ -541,11 +590,12 @@
   }
 
   const handleTreeCheckChange = (data: PermissionTreeNode, checked: boolean): void => {
+    if (!canEditPermissions.value || !selectable(data.id)) return
     const keys = isCascadeCheck.value
       ? treeUtils.getDescendants(menuList.value, data.id, true).map((item) => item.id)
       : [data.id]
     const next = new Set(checkedKeys.value)
-    keys.forEach((key) => (checked ? next.add(key) : next.delete(key)))
+    keys.filter(selectable).forEach((key) => (checked ? next.add(key) : next.delete(key)))
     checkedKeys.value = [...next]
   }
 
@@ -596,7 +646,7 @@
     resetPermission()
     roleData.value = data
     await dialogRef.value?.handleOpen(data, {
-      title: '配置菜单权限',
+      title: props.source?.title || '配置菜单权限',
       subtitle: `为“${data.roleName}”配置可访问的菜单和操作权限`,
       size: 'lg',
       contentHeight: 'min(68vh, 640px)',
@@ -808,6 +858,7 @@
       display: flex;
       align-items: center;
       justify-content: flex-end;
+      margin-left: auto;
     }
 
     @media (width <= 640px) {

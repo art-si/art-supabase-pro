@@ -199,7 +199,7 @@ function closeLoading(): void {
 /**
  * 延迟显示页面切换反馈，避免快速路由闪烁，同时遮住尚未切换的旧页面。
  */
-function startRouteLoading(to: RouteLocationNormalized, immediate = false): void {
+export function startRouteLoading(to: RouteLocationNormalized, immediate = false): void {
   if (pendingLoadingTimer) clearTimeout(pendingLoadingTimer)
 
   pendingLoading = true

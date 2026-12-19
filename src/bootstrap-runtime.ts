@@ -18,8 +18,8 @@ export interface PlatformRuntimeOptions {
 /** Shared initialization for the platform and independently authenticated consumers. */
 export function bootstrapRuntime(options: PlatformRuntimeOptions): App<Element> {
   const app = createApp(options.rootComponent)
-  initStore(app)
   if (options.authContext) app.provide(platformAuthContextKey, options.authContext)
+  initStore(app)
   options.installRouter(app)
   if (options.manageSupabaseSession !== false) setupSupabaseSessionLifecycle()
   setupGlobDirectives(app)

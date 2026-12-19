@@ -1,78 +1,59 @@
 <template>
-  <div class="role-page business-workspace-page art-full-height">
-    <MasterDeleteProcessingNotice
-      :table="tableQueryRef"
-      action-hint="请核对关联角色；可先解除用户或菜单授权后返回。"
-    />
-    <BusinessWorkspaceHeader
-      class="role-page__overview"
-      eyebrow="ACCESS GOVERNANCE"
-      title="角色与权限"
-      description="按租户维护职责角色与菜单访问边界，让权限配置清晰、可追踪、可审计。"
-      icon="ri:shield-user-line"
-      :tags="[
-        { label: '权限按租户隔离', type: 'success', effect: 'light' },
-        { label: '遵循最小权限原则', type: 'primary', effect: 'plain' }
-      ]"
-      :metrics="workspaceMetrics"
-    >
-      <template #actions>
-        <BusinessTableWorkspaceActions :table="tableQueryRef" />
-      </template>
-    </BusinessWorkspaceHeader>
-
-    <div class="role-page__workspace">
-      <ArtWorkspaceSplitter :breakpoint="1200" narrow-mode="hide">
-        <template #primary>
-          <aside v-if="isDesktopOrganizationLayout" class="role-page__organization-panel">
-            <OrganizationScopeFilter
-              scope-type="role"
-              :data="organizationTree"
-              :loading="organizationFilterLoading"
-              :selected-key="selectedOrganizationKey"
-              :include-descendants="includeDescendantOrganizations"
-              :global-scope="isAllTenants"
-              @select="handleOrganizationSelect"
-              @refresh="handleOrganizationRefresh"
-              @update:include-descendants="handleIncludeDescendantsChange"
-            />
-          </aside>
-        </template>
-
-        <div class="role-page__table-workspace">
-          <BusinessMobileFilterContext
-            v-if="!isDesktopOrganizationLayout"
-            label="当前组织范围"
-            :value="selectedOrganizationLabel"
-            action-label="组织筛选"
-            @action="openOrganizationDrawer"
-          />
-
-          <ArtTableQuery
-            ref="tableQueryRef"
-            focusable
-            v-model="searchForm"
-            v-model:columns="columnChecks"
-            v-model:show-search-bar="showSearchBar"
-            :loading="loading"
-            :data="data"
-            :table-columns="columns"
-            :pagination="pagination"
-            :search-bar-props="searchBarProps"
-            :header-actions="headerActions"
-            header-actions-placement="workspace"
-            :table-props="tableProps"
-            @search="handleSearch"
-            @reset="resetSearchParams"
-            @refresh="refreshData"
-            @pagination:size-change="handleSizeChange"
-            @pagination:current-change="handleCurrentChange"
-            focus-scope-selector=".role-page__workspace"
-          />
-        </div>
-      </ArtWorkspaceSplitter>
-    </div>
-
+  <RoleWorkspace
+    ref="workspace"
+    title="角色与权限"
+    description="按租户维护职责角色与菜单访问边界，让权限配置清晰、可追踪、可审计。"
+    :tags="[
+      { label: '权限按租户隔离', type: 'success', effect: 'light' },
+      { label: '遵循最小权限原则', type: 'primary', effect: 'plain' }
+    ]"
+    :metrics="workspaceMetrics"
+    v-model="searchForm"
+    v-model:columns="columnChecks"
+    v-model:show-search-bar="showSearchBar"
+    :loading="loading"
+    :data="data"
+    :table-columns="columns"
+    :pagination="pagination"
+    :search-bar-props="searchBarProps"
+    :header-actions="headerActions"
+    :table-props="tableProps"
+    @search="handleSearch"
+    @reset="resetSearchParams"
+    @refresh="refreshData"
+    @pagination:size-change="handleSizeChange"
+    @pagination:current-change="handleCurrentChange"
+  >
+    <template #notice>
+      <MasterDeleteProcessingNotice
+        :table="tableQueryRef"
+        action-hint="请核对关联角色；可先解除用户或菜单授权后返回。"
+      />
+    </template>
+    <template #scope>
+      <aside v-if="isDesktopOrganizationLayout" class="role-page__organization-panel">
+        <OrganizationScopeFilter
+          scope-type="role"
+          :data="organizationTree"
+          :loading="organizationFilterLoading"
+          :selected-key="selectedOrganizationKey"
+          :include-descendants="includeDescendantOrganizations"
+          :global-scope="isAllTenants"
+          @select="handleOrganizationSelect"
+          @refresh="handleOrganizationRefresh"
+          @update:include-descendants="handleIncludeDescendantsChange"
+        />
+      </aside>
+    </template>
+    <template #context>
+      <BusinessMobileFilterContext
+        v-if="!isDesktopOrganizationLayout"
+        label="当前组织范围"
+        :value="selectedOrganizationLabel"
+        action-label="组织筛选"
+        @action="openOrganizationDrawer"
+      />
+    </template>
     <RoleEditDialog ref="roleEditDialogRef" @success="refreshData" />
     <RolePermissionDialog ref="rolePermissionDialogRef" @success="refreshData" />
     <RoleUserDialog ref="roleUserDialogRef" @success="refreshData" />
@@ -91,9 +72,8 @@
         @update:include-descendants="handleIncludeDescendantsChange"
       />
     </ArtDrawer>
-  </div>
+  </RoleWorkspace>
 </template>
-
 <script setup lang="ts">
   import {
     isBuiltinMemberRole,
@@ -106,15 +86,11 @@
   import { useTable } from '@/hooks/core/useTable'
   import { deleteRole, fetchRoleList, fetchRoleOrganizationTree } from '@/api/system-manage'
   import ArtDrawer from '@/components/core/drawers/art-drawer/index.vue'
-  import ArtWorkspaceSplitter from '@/components/core/layouts/art-workspace-splitter/index.vue'
   import type { ArtDrawerExpose } from '@/components/core/drawers/art-drawer/types'
-  import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
-  import ArtButtonMore from '@/components/core/forms/art-button-more/index.vue'
-  import BusinessTableWorkspaceActions from '@/components/business/business-table-workspace-actions/index.vue'
   import BusinessMobileFilterContext from '@/components/business/business-mobile-filter-context/index.vue'
-  import BusinessWorkspaceHeader, {
-    type BusinessWorkspaceMetric
-  } from '@/components/business/business-workspace-header/index.vue'
+  import RoleWorkspace from './role-workspace.vue'
+  import { roleColumns } from './columns'
+  import { type BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
   import RoleEditDialog from './modules/role-edit-dialog.vue'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
   import RoleUserDialog from './modules/role-user-dialog.vue'
@@ -123,7 +99,6 @@
   import { ColumnOption } from '@/types'
   import type { SearchFormItem } from '@/components/core/forms/art-search-bar/index.vue'
   import type {
-    ArtTableQueryExpose,
     ArtTableQueryHeaderAction,
     ArtTableQuerySearchBarProps,
     ArtTableQueryTableProps
@@ -136,7 +111,8 @@
   import MasterDeleteProcessingNotice from '@/components/business/master-delete-processing-notice/index.vue'
   defineOptions({ name: 'Role' })
   const route = useRoute()
-  const tableQueryRef = ref<ArtTableQueryExpose>()
+  const workspace = ref<InstanceType<typeof RoleWorkspace>>()
+  const tableQueryRef = computed(() => workspace.value?.table)
   type RoleListItem = Api.SystemManage.RoleListItem
   type OrganizationFilterItem = Api.SystemManage.OrganizationScopeFilterItem
   type RoleSearchParams = Api.SystemManage.RoleSearchParams & {
@@ -324,11 +300,15 @@
         size: 20
       },
       excludeParams: ['daterange'],
-      columnsFactory: (): ColumnOption<RoleListItem>[] => [
-        {
-          prop: 'roleIdentity',
-          label: '角色身份',
-          minWidth: 230,
+      columnsFactory: (): ColumnOption<RoleListItem>[] =>
+        roleColumns<RoleListItem>({
+          builtin: (row) => isSuperRole(row) || isBuiltinRegisterRole(row),
+          protected: isSuperRole,
+          permission: 'System:Role:AssignPermission',
+          assignable: (row) => !isBuiltinRegisterRole(row) || isPlatformSuper.value,
+          assign: showPermissionDialog,
+          actions: getRoleMoreActions,
+          run: (item, row) => buttonMoreClick(item, row),
           link: {
             permission: 'System:Role:AssignPermission',
             disabled: (row) =>
@@ -336,114 +316,75 @@
               (isBuiltinRegisterRole(row) && !isPlatformSuper.value),
             onClick: showPermissionDialog
           },
-          formatter: (row: RoleListItem) =>
-            h('div', { class: 'role-identity-cell' }, [
-              h(
-                'span',
-                {
-                  class: [
-                    'role-identity-cell__icon',
-                    { 'is-protected': isSuperRole(row) || isBuiltinRegisterRole(row) }
-                  ],
-                  'aria-hidden': 'true'
-                },
-                (row.roleName || '角').slice(0, 1)
-              ),
-              h('div', { class: 'role-identity-cell__copy' }, [
-                h('div', { class: 'role-identity-cell__heading' }, [
-                  h('strong', { title: row.roleName }, row.roleName),
-                  isSuperRole(row) || isBuiltinRegisterRole(row)
-                    ? h('span', { class: 'role-identity-cell__builtin' }, '系统内置')
+
+          fields: [
+            {
+              prop: 'tenant',
+              label: '所属租户',
+              minWidth: 180,
+              formatter: (row: RoleListItem) =>
+                h('div', { class: 'role-tenant-cell' }, [
+                  h(
+                    'strong',
+                    { title: row.tenant?.tenantName },
+                    row.tenant?.tenantName || '当前租户'
+                  ),
+                  row.tenant?.tenantCode
+                    ? h('span', { title: row.tenant.tenantCode }, row.tenant.tenantCode)
                     : null
-                ]),
-                h('span', { class: 'role-identity-cell__code', title: row.roleCode }, row.roleCode)
-              ])
-            ])
-        },
-        {
-          prop: 'tenant',
-          label: '所属租户',
-          minWidth: 180,
-          formatter: (row: RoleListItem) =>
-            h('div', { class: 'role-tenant-cell' }, [
-              h('strong', { title: row.tenant?.tenantName }, row.tenant?.tenantName || '当前租户'),
-              row.tenant?.tenantCode
-                ? h('span', { title: row.tenant.tenantCode }, row.tenant.tenantCode)
-                : null
-            ])
-        },
-        ...[
-          {
-            prop: 'organization',
-            label: '适用组织',
-            minWidth: 180,
-            formatter: (row: RoleListItem) =>
-              row.organization
-                ? h('div', { class: 'role-organization-cell' }, [
-                    h(
-                      'strong',
-                      { title: row.organization.organizationName },
-                      row.organization.organizationName
-                    ),
-                    h(
-                      'small',
-                      { title: row.organization.organizationCode },
-                      row.organization.organizationCode
-                    )
-                  ])
-                : h('span', { class: 'role-organization-cell__empty' }, '待归入组织')
-          } as ColumnOption<RoleListItem>
-        ],
-        {
-          prop: 'description',
-          label: '角色描述',
-          minWidth: 220,
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'enabled',
-          label: '是否启用',
-          width: 96,
-          dict: { code: 'commonBoolean', display: 'tag', value: (row) => String(row.enabled ?? '') }
-        },
-        {
-          prop: 'createTime',
-          label: '创建信息',
-          minWidth: 190,
-          sortable: true,
-          formatter: (row: RoleListItem) =>
-            h('div', { class: 'role-created-cell' }, [
-              h('span', null, formatWithDayjs(row.createTime) || '--'),
-              h('small', null, row.createBy || '系统创建')
-            ])
-        },
-        {
-          prop: 'operation',
-          label: '操作',
-          width: 120,
-          fixed: 'right',
-          formatter: (row: RoleListItem) => {
-            if (isSuperRole(row)) {
-              return h('span', { class: 'role-operation-cell__protected' }, '受保护')
+                ])
+            },
+            ...[
+              {
+                prop: 'organization',
+                label: '适用组织',
+                minWidth: 180,
+                formatter: (row: RoleListItem) =>
+                  row.organization
+                    ? h('div', { class: 'role-organization-cell' }, [
+                        h(
+                          'strong',
+                          { title: row.organization.organizationName },
+                          row.organization.organizationName
+                        ),
+                        h(
+                          'small',
+                          { title: row.organization.organizationCode },
+                          row.organization.organizationCode
+                        )
+                      ])
+                    : h('span', { class: 'role-organization-cell__empty' }, '待归入组织')
+              } as ColumnOption<RoleListItem>
+            ],
+            {
+              prop: 'description',
+              label: '角色描述',
+              minWidth: 220,
+              showOverflowTooltip: true
+            },
+            {
+              prop: 'enabled',
+              label: '是否启用',
+              width: 96,
+              dict: {
+                code: 'commonBoolean',
+                display: 'tag',
+                value: (row) => String(row.enabled ?? '')
+              }
+            },
+            {
+              prop: 'createTime',
+              label: '创建信息',
+              minWidth: 190,
+              sortable: true,
+              formatter: (row: RoleListItem) =>
+                h('div', { class: 'role-created-cell' }, [
+                  h('span', null, formatWithDayjs(row.createTime) || '--'),
+                  h('small', null, row.createBy || '系统创建')
+                ])
             }
-            return h('div', { class: 'role-operation-cell' }, [
-              !isBuiltinRegisterRole(row) || isPlatformSuper.value
-                ? h(ArtButtonTable, {
-                    type: 'view',
-                    icon: 'ri:shield-keyhole-line',
-                    label: '配置菜单权限',
-                    permission: 'System:Role:AssignPermission',
-                    onClick: () => showPermissionDialog(row)
-                  })
-                : null,
-              h(ArtButtonMore, {
-                list: getRoleMoreActions(row),
-                onClick: (item: ButtonMoreItem) => buttonMoreClick(item, row)
-              })
-            ])
-          }
-        }
-      ]
+          ]
+        })
     }
   })
   const enabledRoleCount = computed(() => data.value.filter((row) => row.enabled).length)
@@ -609,34 +550,10 @@
 
 <style scoped lang="scss">
   .role-page {
-    min-width: 0;
-
-    &__overview {
-      flex: 0 0 auto;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    &__workspace {
-      flex: 1 1 auto;
-      width: 100%;
-      min-width: 0;
-      min-height: 0;
-    }
-
-    &__organization-panel,
-    &__table-workspace {
-      min-width: 0;
-      min-height: 0;
-    }
-
     &__organization-panel {
+      min-width: 0;
+      min-height: 0;
       overflow: hidden;
-    }
-
-    &__table-workspace {
-      display: flex;
-      flex-direction: column;
     }
 
     &__drawer-filter {
@@ -644,121 +561,5 @@
       border: 0;
       border-radius: 0;
     }
-
-    :deep(.role-identity-cell) {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      min-width: 0;
-
-      .role-identity-cell__icon {
-        display: grid;
-        flex: 0 0 36px;
-        place-items: center;
-        width: 36px;
-        height: 36px;
-        font-size: 14px;
-        font-weight: 700;
-        color: var(--el-color-primary);
-        background: var(--el-color-primary-light-9);
-        border: 1px solid var(--el-color-primary-light-7);
-        border-radius: var(--art-control-radius);
-
-        &.is-protected {
-          color: var(--el-color-warning-dark-2);
-          background: var(--el-color-warning-light-9);
-          border-color: var(--el-color-warning-light-7);
-        }
-      }
-
-      .role-identity-cell__copy,
-      .role-identity-cell__heading {
-        min-width: 0;
-      }
-
-      .role-identity-cell__heading {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-
-        strong {
-          overflow: hidden;
-          text-overflow: ellipsis;
-          font-weight: 600;
-          color: var(--el-text-color-primary);
-          white-space: nowrap;
-        }
-      }
-
-      .role-identity-cell__code {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        font-size: 12px;
-        color: var(--el-text-color-secondary);
-        white-space: nowrap;
-      }
-
-      .role-identity-cell__builtin {
-        flex: none;
-        padding: 1px 6px;
-        font-size: 10px;
-        line-height: 17px;
-        color: var(--el-color-warning-dark-2);
-        background: var(--el-color-warning-light-9);
-        border-radius: 999px;
-      }
-    }
-
-    :deep(.role-tenant-cell),
-    :deep(.role-organization-cell),
-    :deep(.role-created-cell) {
-      display: grid;
-      min-width: 0;
-      line-height: 20px;
-
-      strong,
-      span,
-      small {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      strong,
-      span {
-        font-weight: 500;
-        color: var(--el-text-color-primary);
-      }
-
-      small {
-        font-size: 12px;
-        color: var(--el-text-color-secondary);
-      }
-    }
-
-    :deep(.role-organization-cell__empty) {
-      font-size: 12px;
-      color: var(--el-text-color-placeholder);
-    }
-
-    :deep(.role-operation-cell) {
-      display: flex;
-      gap: 4px;
-      align-items: center;
-
-      .role-operation-cell__protected {
-        font-size: 12px;
-        color: var(--el-text-color-placeholder);
-      }
-    }
-  }
-
-  :global(.role-organization-filter-drawer__body) {
-    --art-drawer-content-padding: 0;
-    --art-scroll-viewport-inset: 0px;
-
-    padding: 0 !important;
-    overflow: hidden !important;
   }
 </style>

@@ -24,7 +24,7 @@
             <span class="art-icon-label"
               ><ArtSvgIcon icon="ri:key-2-line" />{{ menu.name || '未配置权限标识' }}</span
             >
-            <span class="art-icon-label"
+            <span v-if="menu.appCode" class="art-icon-label"
               ><ArtSvgIcon icon="ri:apps-2-line" />{{ applicationLabel }}</span
             >
           </div>
@@ -133,7 +133,7 @@
 
   const metrics = computed<MenuMetric[]>(() => {
     const row = menu.value
-    return [
+    const cards: MenuMetric[] = [
       {
         label: '层级深度',
         value: hierarchy.value.length,
@@ -159,6 +159,9 @@
         icon: 'ri:sort-asc'
       }
     ]
+    return row?.meta.buttonPermissions === false
+      ? cards.filter((card) => card.icon !== 'ri:shield-keyhole-line')
+      : cards
   })
 
   const renderBooleanTag = (value: unknown, trueText: string, falseText: string) =>
@@ -173,7 +176,15 @@
       field: 'name',
       copyable: true
     },
-    { key: 'application', label: '所属应用', value: applicationLabel.value },
+    ...(menu.value?.appCode
+      ? [{ key: 'application', label: '所属应用', value: applicationLabel.value }]
+      : []),
+    ...(menu.value?.meta.accessScope
+      ? [{ key: 'scope', label: '访问范围', value: String(menu.value.meta.accessScope) }]
+      : []),
+    ...(typeof menu.value?.meta.protected === 'boolean'
+      ? [{ key: 'protected', label: '内置保护', value: menu.value.meta.protected ? '是' : '否' }]
+      : []),
     { key: 'path', label: '路由地址', field: 'path', copyable: true },
     {
       key: 'component',

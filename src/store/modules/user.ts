@@ -31,7 +31,8 @@
  * @module store/modules/user
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, hasInjectionContext, inject } from 'vue'
+import { platformAuthContextKey } from '@/utils/auth-context'
 import { LanguageEnum } from '@/enums/app-enum'
 import { router } from '@/router'
 import { useSettingStore } from './setting'
@@ -75,6 +76,9 @@ export const useUserStore = defineStore(
     // 仅记录当前页面生命周期内最近一次成功刷新，避免登录完成后路由守卫立即重复请求。
     let userInfoFetchedAt = 0
     //数据字典数据
+    const catalog = hasInjectionContext()
+      ? inject(platformAuthContextKey, undefined)?.dictionaries
+      : undefined
     const dictMap = ref<DictMap>({})
     let dictListFetchedAt = 0
     let dictListRequest: Promise<void> | null = null
@@ -98,7 +102,7 @@ export const useUserStore = defineStore(
     // 计算属性：获取用户信息
     const getUserInfo = computed<Partial<Api.Auth.UserInfo>>(() => info.value)
     // 计算属性：获取用户信息
-    const getDictMap = computed(() => dictMap.value)
+    const getDictMap = computed(() => (catalog ? catalog() : dictMap.value))
     // 计算属性：获取设置状态
     const getSettingState = computed(() => useSettingStore().$state)
     // 计算属性：获取工作台状态
@@ -259,7 +263,8 @@ export const useUserStore = defineStore(
     ) => {
       if (value === undefined || value === null || value === '') return undefined
 
-      return dictMap.value[dictCode]?.find((item) => String(item.value) === String(value))
+      const entries = getDictMap.value[dictCode]
+      return entries?.find((item) => String(item.value) === String(value))
     }
 
     const getDictDisplayItemByValue = (code: string, value?: string | number | null) => {
@@ -275,7 +280,7 @@ export const useUserStore = defineStore(
       code: string,
       value?: string | number | null
     ): Promise<void> => {
-      if (!isLogin.value || !code || value == null || value === '') return
+      if (catalog || !isLogin.value || !code || value == null || value === '') return
       const version = dictCacheVersion
       await ensureDictLoaded(code)
       if (!isLogin.value || version !== dictCacheVersion) return
@@ -355,7 +360,7 @@ export const useUserStore = defineStore(
     }
 
     const fetchDictList = async (): Promise<void> => {
-      if (!isLogin.value) return
+      if (catalog || !isLogin.value) return
       if (dictListRequest) return dictListRequest
 
       const loadVersion = dictCacheVersion
@@ -405,7 +410,7 @@ export const useUserStore = defineStore(
     }
 
     const fetchDictByCode = async (dictCode: string): Promise<void> => {
-      if (!isLogin.value) return
+      if (catalog || !isLogin.value) return
       const activeRequest = dictCodeRequests.get(dictCode)
       if (activeRequest) return activeRequest
 
@@ -447,7 +452,7 @@ export const useUserStore = defineStore(
       isDictionaryCacheFresh(dictCodeFetchedAt.get(code), dictListFetchedAt)
 
     const ensureDictLoaded = async (dictCode: keyof DictMap | string): Promise<void> => {
-      if (!isLogin.value) return
+      if (catalog || !isLogin.value) return
       const loadVersion = dictCacheVersion
       const code = String(dictCode)
       if (isCodeFresh(code)) return

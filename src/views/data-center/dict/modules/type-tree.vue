@@ -9,12 +9,12 @@
             <span v-else-if="tree.error">目录加载失败</span>
             <span v-else>{{ directoryCount }} 个目录 · {{ dictionaryCount }} 个类型</span>
           </div>
-          <ArtTooltip v-if="canManage" content="新增根节点" placement="top">
+          <ArtTooltip v-if="canManage || source?.createType" :content="createLabel" placement="top">
             <ElButton
               type="primary"
-              aria-label="新增根节点"
+              :aria-label="createLabel"
               :disabled="!canInteract"
-              @click="handleAdd()"
+              @click="createRoot"
             >
               <ArtSvgIcon icon="ri:add-fill" />
               <span>新增</span>
@@ -157,10 +157,29 @@
         size="compact"
         :visual-size="76"
       >
-        <ElButton v-if="canManage" type="primary" @click="handleAdd()">新增根节点</ElButton>
+        <ElButton v-if="canManage || source?.createType" type="primary" @click="createRoot">{{
+          createLabel
+        }}</ElButton>
       </ArtEmptyState>
     </div>
 
+    <div
+      v-if="selectedType && source?.canManageType?.(selectedType)"
+      class="flex items-center justify-end gap-2 px-3 py-2"
+    >
+      <ElButton v-if="source.editType" size="small" @click="source.editType(selectedType)"
+        >编辑类型</ElButton
+      >
+      <ElButton
+        v-if="source.deleteType"
+        size="small"
+        type="danger"
+        plain
+        :disabled="!source.canDeleteType?.(selectedType)"
+        @click="source.deleteType(selectedType)"
+        >删除类型</ElButton
+      >
+    </div>
     <div class="dict-type-tree__footer" role="note">
       <div class="dict-type-tree__footer-hint">
         <span class="dict-type-tree__footer-icon" aria-hidden="true">
@@ -229,6 +248,11 @@
     targetNodeId?: string
   }>()
   const source = inject(dictionarySourceKey, null)
+  const selectedType = computed(() =>
+    source?.types.value.find((item) => item.id === props.targetNodeId)
+  )
+  const createLabel = computed(() => (source ? '新增字典类型' : '新增根节点'))
+  const createRoot = () => (source ? source.createType?.() : handleAdd())
   const canManage = computed(() => !source && userStore.isPlatformSuper)
 
   type DictTypeItem = Api.DataCenter.DictTypeItem
@@ -1064,6 +1088,13 @@
     if (!props.targetNodeId) return
     const target = treeUtils.findNode(tree.data, props.targetNodeId) as DictTypeItem | undefined
     if (!target) return
+    if (source && target.nodeType === 'dictionary') {
+      const path = treeUtils.getPathToNode(tree.data, props.targetNodeId)
+      if (path?.length) {
+        tree.expandedKeys = uniq([...tree.expandedKeys, ...path.slice(0, -1).map(String)])
+        applyExpandedKeys()
+      }
+    }
     treeRef.value?.setCurrentKey(props.targetNodeId)
     emit('tree-node-click', target)
   }

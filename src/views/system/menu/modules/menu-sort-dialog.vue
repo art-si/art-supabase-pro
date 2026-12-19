@@ -1,11 +1,21 @@
 <template>
-  <ArtDialog ref="dialogRef" :loading="tree.loading">
+  <ArtDialog ref="dialogRef" :loading="tree.loading" :confirm-disabled="!!source && !canCommit">
     <div class="menu-tree-sort">
       <ElAlert v-if="loadError" type="error" :closable="false" show-icon>
         <template #title>菜单层级加载失败</template>
         <ElButton link type="primary" @click="loadMenuTree">重新加载</ElButton>
       </ElAlert>
+      <ArtForm
+        v-if="source"
+        v-model="form"
+        :items="fields"
+        :span="24"
+        label-position="top"
+        root-class="p-0!"
+      />
+      <ElAlert v-if="saveError" type="error" :title="saveError" :closable="false" />
       <ArtSectionCard
+        v-if="!source"
         class="menu-tree-sort__guide"
         aria-label="拖拽规则"
         preserve-content-structure
@@ -38,7 +48,7 @@
               <ArtSvgIcon icon="ri:search-line" />
             </template>
           </ElInput>
-          <div class="menu-tree-sort__toolbar-actions">
+          <div v-if="!source" class="menu-tree-sort__toolbar-actions">
             <ElButton text @click="setAllExpanded(true)">
               <ArtSvgIcon icon="ri:expand-up-down-line" />
               全部展开
@@ -55,7 +65,7 @@
             {{ tree.keyword.trim() ? '清空搜索后可拖拽排序' : `${nodeCount} 个节点可调整` }}
           </span>
           <ElTag :type="tree.keyword.trim() ? 'warning' : 'success'" effect="light" round>
-            {{ tree.keyword.trim() ? '排序已暂停' : '拖拽即保存' }}
+            {{ tree.keyword.trim() ? '排序已暂停' : source ? '仅调整同级顺序' : '拖拽即保存' }}
           </ElTag>
         </div>
 
@@ -83,6 +93,16 @@
                 <strong>{{ formatMenuTitle(data.meta?.title) }}</strong>
                 <small translate="no">{{ data.name || '未配置权限标识' }}</small>
               </div>
+              <template v-if="source">
+                <ArtIconButton
+                  v-for="step in [-1, 1]"
+                  :key="step"
+                  :label="(step === 1 ? '下移' : '上移') + formatMenuTitle(data.meta.title)"
+                  :icon="step === 1 ? 'ri:arrow-down-line' : 'ri:arrow-up-line'"
+                  :disabled="!canMove(data.id, step)"
+                  @click.stop="move(data.id, step)"
+                />
+              </template>
               <ElTag size="small" :type="getMenuTypeTag(data)" effect="light">
                 {{ getMenuTypeText(data) }}
               </ElTag>
@@ -126,6 +146,10 @@
   import TreeUtils from '@/utils/tree'
   import { formatMenuTitle } from '@/utils/router'
   import { saveMenuTreeOrder } from '@/api/system-manage'
+  import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'
+  import type { FormItem } from '@/components/core/forms/art-form/index.vue'
+  import type { SiblingOrderSource } from '../order-source'
+  const props = defineProps<{ source?: SiblingOrderSource }>()
   import { buildMenuTreeOrderUpdates } from './menu-order'
   import { getMenuTypeIcon, getMenuTypeTag, getMenuTypeText } from './menu-presentation'
 
@@ -176,6 +200,75 @@
     }
   })
 
+  const form = ref({ parent: '', reason: '' })
+  const saveError = ref('')
+  const groups = shallowRef<{ label: string; value: string; rows: AppRouteRecord[] }[]>([])
+  const original = computed(
+    () => groups.value.find((group) => group.value === form.value.parent)?.rows ?? []
+  )
+  const dirty = computed(() => tree.data.some((row, i) => row.id !== original.value[i]?.id))
+  const canCommit = computed(
+    () => props.source?.writable() && dirty.value && !!form.value.reason.trim()
+  )
+  const fields = computed<FormItem[]>(() => [
+    {
+      key: 'parent',
+      label: '同级目录',
+      type: 'select',
+      options: groups.value.map(({ label, value }) => ({ label, value })),
+      props: { disabled: dirty.value, clearable: false }
+    },
+    {
+      key: 'reason',
+      label: '变更说明',
+      type: 'textarea',
+      formItemProps: { required: true },
+      props: { maxlength: 500, rows: 2, placeholder: '填写排序变更原因' }
+    }
+  ])
+  watch(
+    original,
+    (rows) => {
+      if (props.source) tree.data = cloneDeep(rows)
+    },
+    { flush: 'sync' }
+  )
+  let requestId = ''
+  watch(
+    () => [tree.data.map((item) => item.id), form.value.reason],
+    () => {
+      saveError.value = ''
+      requestId = ''
+    }
+  )
+  function canMove(id: string, step: number) {
+    const index = tree.data.findIndex((row) => row.id === id)
+    return (
+      props.source?.writable() && !tree.keyword.trim() && index >= 0 && !!tree.data[index + step]
+    )
+  }
+  function move(id: string, step: number) {
+    if (!canMove(id, step)) return
+    const index = tree.data.findIndex((row) => row.id === id)
+    const [item] = tree.data.splice(index, 1)
+    tree.data.splice(index + step, 0, item)
+  }
+  async function commitOrder() {
+    if (!props.source || !canCommit.value) return false
+    try {
+      requestId ||= crypto.randomUUID()
+      await props.source.save(
+        tree.data.map((row) => String(row.id)),
+        form.value.reason.trim(),
+        requestId
+      )
+      emit('submit')
+      return true
+    } catch (cause) {
+      saveError.value = props.source.explain(cause)
+      return false
+    }
+  }
   const nodeCount = computed(() => treeUtils.treeToList(tree.data).length)
 
   const getTreeNodeData = (node: unknown): AppRouteRecord | undefined => {
@@ -204,6 +297,7 @@
   }
 
   const allowDrop: AllowDrop = (_draggingNode, dropNode, type) => {
+    if (props.source) return props.source.writable() && type !== 'inner'
     if (type !== 'inner') return true
     return getTreeNodeData(dropNode)?.type !== 'button'
   }
@@ -258,6 +352,10 @@
     dropNode: unknown,
     dropType: NodeDropType
   ): Promise<void> => {
+    if (props.source) {
+      if (!props.source.writable() || dropType === 'inner') await restoreTree()
+      return
+    }
     const dropKey = getNodeKey(getTreeNodeData(dropNode))
     try {
       tree.loading = true
@@ -318,15 +416,32 @@
     tree.loading = false
     loadError.value = false
     menuTreeLoader.value = menuTree.length ? undefined : loadTree
-    tree.data = cloneDeep(menuTree)
+    if (props.source) {
+      const choices: typeof groups.value = []
+      function collect(nodes: AppRouteRecord[], label: string, value: string) {
+        if (nodes.length > 1)
+          choices.push({ label, value, rows: nodes.map((row) => ({ ...row, children: [] })) })
+        for (const node of nodes)
+          if (node.children?.length)
+            collect(node.children, formatMenuTitle(node.meta.title), String(node.id))
+      }
+      collect(menuTree, '顶级菜单', '__root__')
+      groups.value = choices
+      form.value = { parent: choices[0]?.value ?? '', reason: '' }
+      tree.data = cloneDeep(original.value)
+      saveError.value = ''
+      requestId = ''
+    } else tree.data = cloneDeep(menuTree)
     tree.dragSourceData = []
     tree.expandedKeys = tree.data.map(getNodeKey).filter((item): item is string => !!item)
 
     await dialogRef.value?.handleOpen(undefined, {
-      title: '树形拖拽排序',
+      title: props.source ? '树形排序' : '树形拖拽排序',
+      confirmText: props.source ? '保存顺序' : undefined,
+      onConfirm: props.source ? commitOrder : undefined,
       size: 'lg',
       contentHeight: '68vh',
-      showFooter: false,
+      showFooter: !!props.source,
       loading: Boolean(menuTreeLoader.value),
       loadingText: '正在加载菜单层级…',
       onOpen: loadMenuTree,

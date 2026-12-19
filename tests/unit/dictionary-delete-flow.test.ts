@@ -53,6 +53,11 @@ for (const tree of [false, true]) {
       let checks = 0
       const bindings = {
         userStore,
+        canManage: {
+          get value() {
+            return userStore.isPlatformSuper
+          }
+        },
         deleteBusy: busy,
         deleteGuardRef: {
           value:

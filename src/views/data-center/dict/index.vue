@@ -19,7 +19,9 @@
             <TypeTree
               ref="typeTreeRef"
               :target-node-id="
-                source ? table.currentDictType?.id || source.initialTypeId : deleteTargetTypeId
+                source
+                  ? source.selectedId?.value || table.currentDictType?.id || source.initialTypeId
+                  : deleteTargetTypeId
               "
               @tree-node-click="handleTreeNodeClick"
             />
@@ -85,7 +87,7 @@
   import { notifyFriendlyError, useArtFeedback } from '@/hooks/core/useArtFeedback'
   import { createTenantScopeReadGuard } from '@/utils/tenant-scope-context'
   import type { ComputedRef, UnwrapNestedRefs } from 'vue'
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, ElTag } from 'element-plus'
   import type { SearchFormItem } from '@/components/core/forms/art-search-bar/index.vue'
   import type {
     ArtTableQueryExpose,
@@ -189,38 +191,46 @@
     } as SearchParams,
     currentDictType: undefined as DictTypeItem | undefined,
     focusMode: false,
-    searchItems: computed<SearchFormItem[]>(() => [
-      {
-        label: '字典标签',
-        key: 'label',
-        type: 'input',
-        props: { placeholder: '请输入字典标签' }
-      },
-      {
-        label: '字典编码',
-        key: 'code',
-        type: 'input',
-        props: { placeholder: '请输入字典编码' }
-      },
-      {
-        label: '国际化范围',
-        key: 'i18nScope',
-        type: 'select',
-        props: {
-          placeholder: '请选择国际化范围',
-          options: getDictMap.value?.i18nScope ?? []
+    searchItems: computed<SearchFormItem[]>(() => {
+      const fields: SearchFormItem[] = [
+        {
+          label: '字典标签',
+          key: 'label',
+          type: 'input',
+          props: { placeholder: '请输入字典标签' }
+        },
+        {
+          label: '字典编码',
+          key: 'code',
+          type: 'input',
+          props: { placeholder: '请输入字典编码' }
+        },
+        {
+          label: '国际化范围',
+          key: 'i18nScope',
+          type: 'select',
+          props: {
+            placeholder: '请选择国际化范围',
+            options: getDictMap.value?.i18nScope ?? []
+          }
+        },
+        {
+          label: '状态',
+          key: 'status',
+          type: 'select',
+          props: {
+            placeholder: '请选择状态',
+            options: source
+              ? [
+                  { label: '启用', value: '1' },
+                  { label: '停用', value: '0' }
+                ]
+              : (getDictMap.value?.status ?? [])
+          }
         }
-      },
-      {
-        label: '状态',
-        key: 'status',
-        type: 'select',
-        props: {
-          placeholder: '请选择状态',
-          options: getDictMap.value?.status ?? []
-        }
-      }
-    ]),
+      ]
+      return source ? fields.filter((item) => item.key !== 'i18nScope') : fields
+    }),
     headerActions: computed<ArtTableQueryHeaderAction[]>(() => [
       {
         type: 'add',
@@ -264,7 +274,15 @@
         prop: 'status',
         label: '状态',
         width: 90,
-        dict: { code: 'status', display: 'auto' }
+        ...(source
+          ? {
+              formatter: (row: DictListItem) => (
+                <ElTag type={row.status === '1' ? 'success' : 'info'}>
+                  {row.status === '1' ? '启用' : '停用'}
+                </ElTag>
+              )
+            }
+          : { dict: { code: 'status', display: 'auto' as const } })
       },
       ...(table.currentDictType?.code === 'wmsInitialStockType'
         ? ([
@@ -300,23 +318,43 @@
       {
         prop: 'operation',
         label: '操作',
-        width: 104,
+        width: source?.view ? 142 : 104,
         fixed: 'right',
-        formatter: (row) => (
-          <BusinessTableRowActions>
-            <ArtButtonTable
-              type="edit"
-              permission={source?.permission}
-              onClick={() => handleEdit(row)}
-            />
-            {!source && (
-              <ArtButtonMore
-                list={getRowMoreActions()}
-                onClick={(item: ButtonMoreItem) => handleRowMoreAction(item, row)}
-              />
-            )}
-          </BusinessTableRowActions>
-        )
+        formatter: (row) => {
+          const type = table.currentDictType
+          if (!type) return null
+          const more = source ? sourceActions(type, row) : getRowMoreActions()
+          return (
+            <BusinessTableRowActions>
+              {source?.view && (
+                <ArtButtonTable
+                  type="view"
+                  label="查看选项"
+                  onClick={() => source.view?.(type, row)}
+                />
+              )}
+              {(!source || source.canEdit(type)) && (
+                <ArtButtonTable
+                  type="edit"
+                  permission={source?.permission}
+                  onClick={() => handleEdit(row)}
+                />
+              )}
+              {more.length > 0 && (
+                <ArtButtonMore
+                  list={more}
+                  onClick={(item: ButtonMoreItem) => {
+                    if (!source) return handleRowMoreAction(item, row)
+                    if (item.key === 'toggle' && source.canToggle?.(type))
+                      source.toggle?.(type, row)
+                    if (item.key === 'delete' && source.canRemove?.(type))
+                      source.remove?.(type, row)
+                  }}
+                />
+              )}
+            </BusinessTableRowActions>
+          )
+        }
       }
     ],
     searchBarProps: {
@@ -339,19 +377,35 @@
     }
   })
 
+  function sourceActions(type: DictTypeItem, row: DictListItem): ButtonMoreItem[] {
+    const actions: ButtonMoreItem[] = []
+    if (source?.toggle && source.canToggle?.(type))
+      actions.push({ key: 'toggle', label: row.status === '1' ? '停用选项' : '启用选项' })
+    if (source?.remove && source.canRemove?.(type))
+      actions.push({ key: 'delete', label: '删除选项', color: 'var(--el-color-danger)' })
+    return actions
+  }
   const entryActions = computed<ArtTableQueryHeaderAction[]>(() => {
     if (!source) return userStore.isPlatformSuper ? table.headerActions : []
     const type = table.currentDictType
-    return type && source.canCreate(type)
-      ? [
-          {
-            type: 'add',
-            label: '新增选项',
-            permission: source.permission,
-            onClick: () => handleAdd()
-          }
-        ]
-      : []
+    const actions: ArtTableQueryHeaderAction[] = []
+    if (source.refresh)
+      actions.push({
+        key: 'refresh',
+        label: '同步字典',
+        icon: 'ri:refresh-line',
+        rowAction: false,
+        onClick: source.refresh
+      })
+    if (type && source.canCreate(type))
+      actions.push({
+        type: 'add',
+        label: '新增选项',
+        permission: source.permission,
+        rowAction: false,
+        onClick: () => handleAdd()
+      })
+    return actions
   })
   const dictionaryColumns = computed(() => {
     const type = table.currentDictType
@@ -360,7 +414,12 @@
     return () =>
       table
         .columnsFactory()
-        .filter((column) => column.type !== 'selection' && (canEdit || column.prop !== 'operation'))
+        .filter(
+          (column) =>
+            column.type !== 'selection' &&
+            (!source || column.prop !== 'appearance') &&
+            (source?.view || canEdit || column.prop !== 'operation')
+        )
   })
 
   const isDictionarySelected = computed(
@@ -410,6 +469,7 @@
         !query || (text || '').toLowerCase().includes(query.trim().toLowerCase())
       const records = source
         .entries(table.currentDictType)
+        .map((row) => ({ ...row, id: row.id || row.value }))
         .filter(
           (row) =>
             matches(row.label, params.label) &&
@@ -439,6 +499,10 @@
 
   const handleTreeNodeClick = async (node: DictTypeItem): Promise<void> => {
     if (source && table.currentDictType?.id === node.id && table.currentDictType === node) return
+    if (source?.selectedId) {
+      if (source.selectedId.value !== node.id) table.searchQuery = {}
+      source.selectedId.value = node.id || ''
+    }
     table.currentDictType = node
     if (node.nodeType !== 'dictionary') {
       table.focusMode = false

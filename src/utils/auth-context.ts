@@ -1,7 +1,10 @@
 import type { InjectionKey } from 'vue'
+import type { DictMap } from '@/types/store'
 
 /** An independently authenticated app can supply its server-issued permissions. */
 export interface PlatformAuthContext {
+  /** A complete reactive catalog, including historical labels. No enterprise lookups. */
+  dictionaries?: () => DictMap
   hasAuth: (permission: string) => boolean
   hasRole?: (role: string) => boolean
   /** Server-session consumers own identity and logout; the platform owns their UI. */
