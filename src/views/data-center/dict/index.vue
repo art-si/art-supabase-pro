@@ -29,6 +29,7 @@
                   : deleteTargetTypeId
               "
               @tree-node-click="handleTreeNodeClick"
+              @create-entry="handleAdd(undefined, $event)"
             />
           </div>
         </template>
@@ -520,23 +521,23 @@
     await tableQueryRef.value?.getData()
   }
 
-  const handleAdd = (parent?: DictListItem): void => {
-    if (table.currentDictType?.nodeType !== 'dictionary' || !table.currentDictType.id) {
+  const handleAdd = (parent?: DictListItem, type = table.currentDictType): void => {
+    if (type?.nodeType !== 'dictionary' || !type.id) {
       ElMessage.warning('请选择字典类型')
       return
     }
 
     if (source) {
-      if (source.canCreate(table.currentDictType)) source.edit(table.currentDictType)
+      if (source.canCreate(type)) source.edit(type)
       return
     }
     void dictDialogRef.value?.handleOpen({
-      typeId: table.currentDictType.id,
+      typeId: type.id,
       parentId: parent?.id,
-      dictTypeCode: table.currentDictType.code,
-      dictTypeName: table.currentDictType.name,
-      cascadeParentTypeId: table.currentDictType.cascadeParentTypeId,
-      cascadeParentTypeName: table.currentDictType.cascadeParentType?.name
+      dictTypeCode: type.code,
+      dictTypeName: type.name,
+      cascadeParentTypeId: type.cascadeParentTypeId,
+      cascadeParentTypeName: type.cascadeParentType?.name
     })
   }
 

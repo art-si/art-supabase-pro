@@ -60,7 +60,7 @@
       :load-permissions="loadRolePermissions"
       @success="refreshData"
     />
-    <RoleUserDialog ref="roleUserDialogRef" @success="refreshData" />
+    <RoleUserDialog ref="roleUserDialogRef" :source="roleMemberSource" @success="refreshData" />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="refreshData" />
     <ArtDrawer ref="organizationDrawerRef">
       <OrganizationScopeFilter
@@ -99,6 +99,7 @@
   import { loadRolePermissions } from './permissions'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
   import RoleUserDialog from './modules/role-user-dialog.vue'
+  import { useRoleMemberSource } from './role-members'
   import { formatWithDayjs } from '@/utils/time'
   import { buildSupabasePageRange } from '@/utils/supabase/pagination'
   import { ColumnOption } from '@/types'
@@ -251,6 +252,7 @@
   }
   const roleEditDialogRef = ref<RoleEditDialogExpose>()
   const rolePermissionDialogRef = ref<RolePermissionDialogExpose>()
+  const roleMemberSource = useRoleMemberSource()
   const roleUserDialogRef = ref<InstanceType<typeof RoleUserDialog>>()
   const isBuiltinRegisterRole = (row: RoleListItem): boolean => isBuiltinMemberRole(row.builtinType)
   const isSuperRole = (row: RoleListItem): boolean => isProtectedAdminRole(row.builtinType)
@@ -433,7 +435,15 @@
   const buttonMoreClick = (item: ButtonMoreItem, row: RoleListItem) => {
     switch (item.key) {
       case 'users':
-        void roleUserDialogRef.value?.handleOpen(row)
+        if (row.id)
+          void roleUserDialogRef.value?.handleOpen({
+            id: row.id,
+            roleName: row.roleName,
+            enabled: !!row.enabled,
+            description: [row.roleCode, row.tenant?.tenantName, row.organization?.organizationName]
+              .filter(Boolean)
+              .join(' · ')
+          })
         break
       case 'permission':
         showPermissionDialog(row)

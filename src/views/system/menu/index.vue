@@ -35,11 +35,7 @@
       :selected-application="formFilters.appCode"
       @submit="handleMenuChanged"
     />
-    <MenuSortDialog
-      ref="menuSortDialogRef"
-      :save-order="saveMenuTreeOrder"
-      @submit="handleMenuChanged"
-    />
+    <MenuSortDialog ref="menuSortDialogRef" :source="orderSource" @submit="handleMenuChanged" />
     <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSubmit" />
   </MenuWorkspace>
 </template>
@@ -57,6 +53,7 @@
   import type { AppRouteRecord } from '@/types/router'
   import MenuDialog from './modules/menu-dialog.vue'
   import MenuDetailDrawer from './modules/menu-detail-drawer.vue'
+  import type { MenuOrderSource } from './order-source'
   import MenuSortDialog from './modules/menu-sort-dialog.vue'
   import { getMenuActionSubject } from './modules/menu-presentation'
   import TreeUtils from '@/utils/tree'
@@ -145,6 +142,12 @@
 
   const { hasAuth } = useAuth()
   const canSortMenu = computed(() => hasAuth('System:Menu:Edit'))
+  const orderSource: MenuOrderSource = {
+    scope: 'tree',
+    writable: () => canSortMenu.value,
+    save: saveMenuTreeOrder,
+    explain: (error) => getFriendlySupabaseErrorMessage(error, '菜单树保存失败')
+  }
 
   const showSearchBar = ref(Boolean(initialApplication()))
   // 弹窗相关

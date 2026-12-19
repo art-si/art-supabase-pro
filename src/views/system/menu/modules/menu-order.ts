@@ -96,6 +96,29 @@ export const buildMenuTreeOrderUpdates = <T extends MenuOrderNode>(
     })
 }
 
+// Read parents from the actual trees. Element Plus keeps the original parentId on dragged rows.
+export function buildSiblingOrderUpdates(
+  before: MenuOrderNode[],
+  after: MenuOrderNode[],
+  movedId: string
+): MenuTreeOrderUpdate[] {
+  const previous = buildMenuTreeOrderUpdates(before)
+  const current = buildMenuTreeOrderUpdates(after)
+  const byId = new Map(previous.map((item) => [item.id, item]))
+  const moved = byId.get(movedId)
+  if (!moved || byId.size !== previous.length || current.length !== previous.length) return []
+
+  const siblings: MenuTreeOrderUpdate[] = []
+  for (const row of current) {
+    const original = byId.get(row.id)
+    if (!original || original.parentId !== row.parentId) return []
+    byId.delete(row.id)
+    if (row.parentId === moved.parentId) siblings.push(row)
+    else if (row.sort !== original.sort) return []
+  }
+  return siblings[moved.sort - 1]?.id === moved.id ? [] : siblings
+}
+
 export const filterMenuParentTree = <T extends MenuOrderNode>(tree: T[], id?: string): T[] => {
   if (!id) return tree
   return menuTreeUtils.removeNode(tree, id).tree as T[]

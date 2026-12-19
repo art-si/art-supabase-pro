@@ -1,52 +1,24 @@
 <template>
-  <ArtDialog
-    size="lg"
+  <MenuEditor
     ref="dialogRef"
-    show-fullscreen-button
-    :confirm-disabled="treeError || !formRef?.readyToSubmit"
-    @opened="handleDialogOpened"
-  >
-    <div class="menu-dialog-content">
-      <ElAlert v-if="treeError" type="error" :closable="false" show-icon>
-        <template #title>菜单层级加载失败</template>
-        <ElButton link type="primary" @click="loadMenuTree">重新加载</ElButton>
-      </ElAlert>
-      <section class="menu-dialog-content__context art-card-xs">
-        <span class="menu-dialog-content__context-icon" aria-hidden="true">
-          <ArtSvgIcon :icon="menuTypeMeta.icon" />
-        </span>
-        <div>
-          <strong>{{ menuTypeMeta.label }}</strong>
-          <p>{{ menuTypeMeta.description }}</p>
-        </div>
-      </section>
-
-      <ArtForm
-        v-model:active-tab="activeTab"
-        ref="formRef"
-        v-model="form"
-        :items="formItems"
-        :rules="rules"
-        :span="width > 640 ? 12 : 24"
-        :gutter="20"
-        label-width="100px"
-        :validate-on-rule-change="false"
-      />
-    </div>
-  </ArtDialog>
+    v-model="form"
+    :type="form.type"
+    :fields="formItems"
+    :rules="rules"
+    :tree-error="treeError"
+    :submit="save"
+    @retry="loadMenuTree"
+  />
 </template>
 
 <script setup lang="ts">
   import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
-  import { validateArtFormForSubmit } from '@/utils/form/validate-art-form'
   import type { FormRules } from 'element-plus'
   import { formatMenuTitle } from '@/utils/router'
   import type { AppRouteRecord } from '@/types/router'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
-  import ArtForm from '@/components/core/forms/art-form/index.vue'
-  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import ArtDialog from '@/components/core/dialogs/art-dialog/index.vue'
-  import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
+  import MenuEditor from './menu-editor.vue'
+  import { createMenuFields, type MenuType } from './menu-fields'
   import { useArtOverlaySession } from '@/hooks/core/useArtOverlay'
   import { useWindowSize } from '@vueuse/core'
 
@@ -93,7 +65,7 @@
 
   interface MenuDialogOpenData {
     row?: AppRouteRecord
-    type?: 'folder' | 'menu' | 'button'
+    type?: MenuType
     parent?: AppRouteRecord | MenuFormData
     menuTree?: AppRouteRecord[]
     loadMenuTree?: () => Promise<AppRouteRecord[]>
@@ -103,7 +75,6 @@
     (e: 'submit', data: MenuFormData): void
   }
 
-  type MenuType = 'folder' | 'menu' | 'button'
   type MenuFormModel = MenuFormData & { type: MenuType }
 
   const props = defineProps<{
@@ -111,10 +82,8 @@
     selectedApplication?: string
   }>()
   const emit = defineEmits<Emits>()
-  const dialogRef = ref<ArtDialogExpose<MenuDialogOpenData>>()
+  const dialogRef = ref<InstanceType<typeof MenuEditor>>()
   const menuTreeSession = useArtOverlaySession(() => Boolean(unref(dialogRef.value?.visible)))
-  const activeTab = ref('')
-  const formRef = ref<InstanceType<typeof ArtForm>>()
 
   const userStore = useUserStore()
   const { getDictMap } = storeToRefs(userStore)
@@ -154,26 +123,6 @@
   const originalSort = ref(1)
   const originalVersion = ref<number>()
 
-  const menuTypeMeta = computed(() => {
-    const metaMap: Record<MenuType, { label: string; description: string; icon: string }> = {
-      folder: {
-        label: '目录负责组织导航层级',
-        description: '用于承载下级菜单，本身通常不对应具体业务页面。',
-        icon: 'ri:folder-3-line'
-      },
-      menu: {
-        label: '菜单对应可访问页面',
-        description: '请同时确认路由、组件路径和可见性，避免产生无法访问的入口。',
-        icon: 'ri:file-list-3-line'
-      },
-      button: {
-        label: '权限控制页面内操作',
-        description: '按钮权限必须挂在具体菜单下，并使用稳定、唯一的权限标识。',
-        icon: 'ri:cursor-line'
-      }
-    }
-    return metaMap[form.value.type]
-  })
   const menuTypeLabel = computed(
     () => ({ folder: '目录', menu: '菜单', button: '权限' })[form.value.type]
   )
@@ -216,14 +165,18 @@
         },
         trigger: 'blur'
       }
-    ],
-    title: [{ required: true, message: '请输入显示名称', trigger: 'blur' }]
+    ]
   }
 
   /**
    * 表单项配置
    */
   const formItems = computed<FormItem[]>(() => {
+    const switchSpan = width.value < 640 ? 12 : 6
+    const fields = createMenuFields(form.value.type, {
+      types: getDictMap.value.menuType,
+      switchSpan
+    })
     const baseItems: FormItem[] = [
       {
         key: 'appCode',
@@ -242,17 +195,7 @@
         description: '下级菜单和按钮自动继承。调整归属会保留原网址和角色授权。'
       },
       {
-        label: '菜单类型',
-        key: 'type',
-        type: 'segment',
-        span: 24,
-        options: getDictMap.value.menuType?.length
-          ? getDictMap.value.menuType
-          : [
-              { label: '目录', value: 'folder' },
-              { label: '菜单', value: 'menu' },
-              { label: '按钮权限', value: 'button' }
-            ],
+        ...fields.type,
         description: form.value.id
           ? '菜单类型创建后不建议变更，避免影响现有路由和授权。'
           : '请选择目录、菜单或按钮权限。按钮权限需挂在具体菜单下。',
@@ -263,8 +206,6 @@
         }
       }
     ]
-    // Switch 组件的 span：小屏幕 12，大屏幕 6
-    const switchSpan = width.value < 640 ? 12 : 6
     const mobileVisibilityItem = {
       label: '移动端显示',
       key: 'mobileVisible',
@@ -296,13 +237,7 @@
             }
           }
         },
-        {
-          label: '目录名称',
-          key: 'title',
-          type: 'input',
-          props: { placeholder: '如：系统管理' },
-          description: '用于侧边导航展示，建议简短明确。'
-        },
+        fields.title,
         { label: '权限标识', key: 'name', type: 'input', props: { placeholder: '如：System' } },
         {
           label: '路由地址',
@@ -328,28 +263,16 @@
             placeholder: '一级父级菜单固定为 /index/index'
           }
         },
-        {
-          label: '图标',
-          help: '支持搜索并选择 Remix Icon 图标',
-          key: 'icon',
-          type: 'iconPicker',
-          props: { placeholder: '请选择菜单图标' }
-        },
-        {
-          label: '菜单排序',
-          help: '值越小越靠前',
-          key: 'sort',
-          type: 'number',
-          props: { min: 1, controlsPosition: 'right', style: { width: '100%' } }
-        },
+        fields.icon,
+        fields.sort,
         {
           label: '文本徽章',
           key: 'showTextBadge',
           type: 'input',
           props: { placeholder: '如：New、Hot' }
         },
-        { label: '是否启用', key: 'isEnable', type: 'switch', span: switchSpan },
-        { label: '隐藏菜单', key: 'isHide', type: 'switch', span: switchSpan },
+        fields.enabled,
+        fields.hidden,
         mobileVisibilityItem,
         { label: '显示徽章', key: 'showBadge', type: 'switch', span: switchSpan }
       ]
@@ -375,13 +298,7 @@
             }
           }
         },
-        {
-          label: '菜单名称',
-          key: 'title',
-          type: 'input',
-          props: { placeholder: '如：用户管理' },
-          description: '用于导航与页面标签展示。'
-        },
+        fields.title,
         { label: '权限标识', key: 'name', type: 'input', props: { placeholder: '如：User' } },
         {
           label: '路由地址',
@@ -404,20 +321,8 @@
           type: 'input',
           props: { placeholder: '如：/system/user 或留空' }
         },
-        {
-          label: '图标',
-          help: '支持搜索并选择 Remix Icon 图标',
-          key: 'icon',
-          type: 'iconPicker',
-          props: { placeholder: '请选择菜单图标' }
-        },
-        {
-          label: '菜单排序',
-          help: '值越小越靠前',
-          key: 'sort',
-          type: 'number',
-          props: { min: 1, controlsPosition: 'right', style: { width: '100%' } }
-        },
+        fields.icon,
+        fields.sort,
         /*{
           label: '角色权限',
           help: () =>
@@ -453,9 +358,9 @@
           props: { placeholder: '如：/system/user' }
         },
         { label: '页面行为', key: 'behaviorSection', type: 'tab', span: 24 },
-        { label: '是否启用', key: 'isEnable', type: 'switch', span: switchSpan },
+        fields.enabled,
         { label: '页面缓存', key: 'keepAlive', type: 'switch', span: switchSpan },
-        { label: '隐藏菜单', key: 'isHide', type: 'switch', span: switchSpan },
+        fields.hidden,
         mobileVisibilityItem,
         {
           label: '移动端排序',
@@ -480,13 +385,7 @@
       return [
         ...baseItems,
         { label: '权限定义', key: 'permissionSection', type: 'divider', span: 24 },
-        {
-          label: '权限名称',
-          key: 'title',
-          type: 'input',
-          props: { placeholder: '如：新增用户' },
-          description: '用于权限配置树和操作入口展示。'
-        },
+        fields.title,
         {
           label: '权限标识',
           key: 'name',
@@ -494,13 +393,7 @@
           props: { placeholder: '如：System:User:Add' },
           description: '建议采用“模块:资源:动作”的稳定命名方式。'
         },
-        {
-          label: '权限排序',
-          help: '值越小越靠前',
-          key: 'sort',
-          type: 'number',
-          props: { min: 1, controlsPosition: 'right', style: { width: '100%' } }
-        }
+        fields.sort
       ]
     }
   })
@@ -510,29 +403,12 @@
   ): Promise<void> => {
     if (value !== 'folder' && value !== 'menu' && value !== 'button') return
 
-    const request = menuTreeSession.version.value
     syncComponentByType()
-    await nextTick()
-    if (menuTreeSession.isCurrent(request)) formRef.value?.clearValidate()
+    await dialogRef.value?.clearValidate()
   }
 
   const handleParentChange = (): void => {
     syncComponentByType()
-  }
-
-  /**
-   * 重置表单数据
-   */
-  const handleResetFields = async (): Promise<void> => {
-    const request = menuTreeSession.version.value
-    await nextTick()
-    if (menuTreeSession.isCurrent(request)) formRef.value?.clearValidate()
-  }
-
-  const handleDialogOpened = async (): Promise<void> => {
-    const request = menuTreeSession.version.value
-    await nextTick()
-    if (menuTreeSession.isCurrent(request)) formRef.value?.clearValidate()
   }
 
   /**
@@ -589,20 +465,7 @@
   /**
    * 提交表单
    */
-  const handleSubmit = async (): Promise<boolean> => {
-    if (treeError.value) {
-      ElMessage.warning('请先重新加载菜单层级')
-      return false
-    }
-    if (!formRef.value) return false
-
-    try {
-      if (!(await validateArtFormForSubmit(formRef.value))) return false
-    } catch (error) {
-      notifyFriendlyError(error, '菜单表单校验未完成，请稍后重试', 'warning')
-      return false
-    }
-
+  const save = async (): Promise<boolean> => {
     try {
       const {
         id,
@@ -725,21 +588,16 @@
     originalParentId.value = null
     originalSort.value = 1
     originalVersion.value = undefined
-    await handleResetFields()
+    await dialogRef.value?.clearValidate()
   }
 
   const handleOpen = async (data: MenuDialogOpenData = {}): Promise<void> => {
     menuTreeSession.invalidate()
-    activeTab.value = ''
     initializeForm(data)
     treeError.value = false
     menuTreeLoader.value = data.menuTree?.length ? undefined : data.loadMenuTree
     await dialogRef.value?.handleOpen(data, {
       title: `${data.row?.id != null ? '编辑' : '新增'}${menuTypeLabel.value}`,
-      dialogProps: {
-        class: 'menu-dialog'
-      },
-      contentMaxHeight: '72vh',
       confirmText: data.row?.id != null ? '保存修改' : `创建${menuTypeLabel.value}`,
       loading: !data.menuTree?.length && Boolean(data.loadMenuTree),
       loadingText: '正在加载菜单层级…',
@@ -747,9 +605,8 @@
         const loadingTree = loadMenuTree()
         const request = menuTreeSession.version.value
         await loadingTree
-        if (menuTreeSession.isCurrent(request)) await handleResetFields()
+        if (menuTreeSession.isCurrent(request)) await dialogRef.value?.clearValidate()
       },
-      onConfirm: handleSubmit,
       onClose: () => {
         menuTreeSession.invalidate()
       },
@@ -761,53 +618,8 @@
 
   defineExpose({
     handleOpen,
-    handleSubmit,
+    handleSubmit: async () => dialogRef.value?.handleSubmit() ?? false,
     handleReset,
     handleSetParent
   })
 </script>
-
-<style scoped lang="scss">
-  .menu-dialog-content {
-    overscroll-behavior: contain;
-
-    &__context {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      padding: 14px 16px;
-      margin-bottom: 18px;
-
-      strong {
-        display: block;
-        margin-bottom: 4px;
-        font-size: 14px;
-        color: var(--el-text-color-primary);
-      }
-
-      p {
-        margin: 0;
-        font-size: 12px;
-        line-height: 1.6;
-        color: var(--el-text-color-secondary);
-      }
-    }
-
-    &__context-icon {
-      display: grid;
-      flex: 0 0 38px;
-      place-items: center;
-      width: 38px;
-      height: 38px;
-      font-size: 18px;
-      color: var(--el-color-primary);
-      background: var(--el-color-primary-light-9);
-      border: 1px solid var(--el-color-primary-light-7);
-      border-radius: var(--art-control-radius);
-    }
-
-    :deep(.art-form) {
-      padding-bottom: 4px !important;
-    }
-  }
-</style>

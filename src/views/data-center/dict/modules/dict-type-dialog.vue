@@ -1,30 +1,15 @@
 <template>
-  <ArtDialog ref="dialogRef" size="md">
-    <ArtForm
-      ref="formRef"
-      v-model="form.data"
-      :items="form.items"
-      :rules="form.rules"
-      :span="12"
-      :gutter="20"
-      label-position="top"
-      label-width="auto"
-      root-class="dict-maintenance-form dict-type-form px-0! pt-0!"
-      :validate-on-rule-change="false"
-      scroll-to-error
-    />
-  </ArtDialog>
+  <DictionaryEditor ref="dialogRef" v-model="form.data" :fields="form.items" :rules="form.rules" />
 </template>
 
 <script setup lang="ts">
+  import DictionaryEditor from './dictionary-editor.vue'
+  import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
   import { validateArtFormForSubmit } from '@/utils/form/validate-art-form'
   import type { ComputedRef, UnwrapNestedRefs } from 'vue'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import type { FormRules } from 'element-plus'
   import { omit } from 'lodash-es'
-  import ArtDialog from '@/components/core/dialogs/art-dialog/index.vue'
-  import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
-  import ArtForm, { type FormItem } from '@/components/core/forms/art-form/index.vue'
   import {
     addDictType,
     editDictType,
@@ -35,12 +20,6 @@
   import { uniqueValidator } from '@/utils/form/validator'
 
   type DictTypeItem = Api.DataCenter.DictTypeItem
-
-  interface ArtFormExpose {
-    ref: Ref<FormInstance | undefined>
-    validate: () => Promise<boolean | void>
-    reloadOptions: (key?: string) => Promise<unknown>
-  }
 
   interface OpenOptions {
     parentId?: string
@@ -59,8 +38,8 @@
 
   const userStore = useUserStore()
   const { getDictMap } = storeToRefs(userStore)
-  const dialogRef = ref<ArtDialogExpose<DictTypeItem>>()
-  const formRef = ref<ArtFormExpose>()
+  const dialogRef = ref<InstanceType<typeof DictionaryEditor>>()
+  const formRef = computed(() => dialogRef.value?.form)
 
   const createInitialForm = (): DictTypeItem => ({
     id: undefined,
@@ -89,7 +68,7 @@
         props: {
           disabled: form.editing,
           onChange: (value: DictTypeItem['nodeType']) => {
-            formRef.value?.ref.value?.clearValidate('parentId')
+            formRef.value?.ref?.clearValidate('parentId')
             if (value === 'directory') {
               form.data.cascadeParentTypeId = null
               return
@@ -234,7 +213,7 @@
 
   const resetForm = (): void => {
     Object.assign(form.data, createInitialForm())
-    formRef.value?.ref.value?.clearValidate()
+    formRef.value?.ref?.clearValidate()
   }
 
   const normalizePayload = (data: DictTypeItem): DictTypeItem => ({
@@ -323,24 +302,3 @@
     handleOpen
   })
 </script>
-
-<style scoped lang="scss">
-  @use './dict-maintenance-dialog';
-
-  .dict-type-form.art-form:not(.art-form--custom-layout) {
-    :deep(.el-form-item) {
-      margin-bottom: var(--art-space-4);
-    }
-
-    :deep(.el-form-item__label) {
-      height: var(--art-space-6) !important;
-      padding-bottom: var(--art-space-1);
-      line-height: 20px !important;
-    }
-
-    :deep(.el-textarea__inner) {
-      height: auto;
-      min-height: 72px !important;
-    }
-  }
-</style>

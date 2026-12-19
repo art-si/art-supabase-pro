@@ -1,6 +1,6 @@
 ---
 name: project-code-quality
-description: Enforce repository-wide code quality for art-supabase-pro. Use before creating, modifying, refactoring, or reviewing any source code, API provider, shared utility, composable, store, test, Edge Function, or project structure. Covers reuse, module placement, error handling, type safety, duplicate-code removal, change isolation, and verification gates.
+description: Enforce repository-wide code quality for art-supabase-pro and applications consuming its shared UI and runtime. Use before creating, modifying, refactoring, or reviewing any source code, API provider, shared utility, composable, store, test, Edge Function, or project structure. Covers reuse, module placement, error handling, type safety, duplicate-code removal, change isolation, and verification gates.
 ---
 
 # Project Code Quality
@@ -11,7 +11,7 @@ Keep every change maintainable at repository scale, not merely functional in the
 
 - Deliver authorized changes to Gitee `master`. Use another remote branch only when the user created and designated it. GitHub is the mirror for this project.
 - Keep every AI-created branch local. After integrating or discarding its work, remove its temporary worktree and local branch. Preserve user-created branches.
-- Publish shared packages from a commit reachable on `master`. Push the shared source first when consumers need its archive, then update consumer pins and publish their new revisions. Verify the pinned commit remains reachable before retiring any existing release branch.
+- Publish shared packages from a commit reachable on `master`. When authorized to publish, push the shared source before updating consumer pins and lockfiles. Respect separate delivery permissions for each repository. Verify the pinned commit remains reachable before retiring any existing release branch.
 
 ## Inspect Before Editing
 
@@ -36,7 +36,7 @@ Keep every change maintainable at repository scale, not merely functional in the
 
 ## Preserve The Tenant-Scope Contract
 
-Treat tenant scope as a cross-layer security and data-correctness contract, not a page filter.
+Treat tenant scope as a security and data-correctness contract across all layers of Pro enterprise data. Independent applications retain their own identity and business scope.
 
 - Only `isPlatformSuper` users may see or use the header tenant switcher. Tenant administrators and ordinary users never receive a cross-tenant UI or server capability.
 - Ordinary users always read and write only their authenticated tenant. Ignore forged tenant-scope headers at the database boundary.
@@ -51,7 +51,13 @@ Treat tenant scope as a cross-layer security and data-correctness contract, not 
 
 ## Reuse Before Creating
 
-Follow this order:
+For application shells and UI, follow the independent application workflow in `art-supabase-pro-conventions`. Compare the installed Pro revision with the source repository before assuming an export is missing.
+
+- Keep one Pro implementation of shared templates, interactions and routing. Do not duplicate a page or guard under a new name, add parallel templates inside one component, or branch on project identity. A provider can determine which actions are authorized and which changes are valid.
+- When an existing Pro page lacks a reusable boundary, extract the shared part in Pro and migrate the original page to use it. Keep specialized workflows in their owning application. Avoid duplicating Pro via CSS or DOM patches, API aliases or edits under `node_modules`.
+- Test Pro defaults and the independent adapter. Reject unexpected enterprise requests in consumer tests. Check deep links, permission revocation, logout and stale writes where applicable. Run `node node_modules/art-supabase-pro/scripts/platform-consumer.mjs` in the consumer and review renamed duplicates manually.
+
+For generic utilities, choose the first suitable option below.
 
 1. Reuse an installed focused dependency.
 2. Reuse an existing project utility or core component.

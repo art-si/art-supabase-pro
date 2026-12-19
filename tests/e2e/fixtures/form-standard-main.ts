@@ -86,9 +86,11 @@ const user = {
   createTime: '2026-10-31T08:09:10',
   updateTime: '2026-11-01T09:10:11'
 }
+const menuApplication = { label: '平台管理', value: 'platform' }
 const menu = {
   id: recordId,
   name: 'FixtureMenu',
+  appCode: menuApplication.value,
   parentId: menuMove ? 'legacy-root' : undefined,
   path: menuMove ? 'folder' : '/system/fixture',
   component: menuMove ? '/legacy/folder-view' : '/system/fixture',
@@ -462,7 +464,13 @@ const app = createApp(
                               ]
                             }
                           : {}),
-                        ...(feature === 'menu' ? { onSubmit: () => success.value++ } : {}),
+                        ...(feature === 'menu'
+                          ? {
+                              applications: [menuApplication],
+                              selectedApplication: menuApplication.value,
+                              onSubmit: () => success.value++
+                            }
+                          : {}),
                         ...(feature === 'payable'
                           ? {
                               kind: params.get('kind') || 'scheme',

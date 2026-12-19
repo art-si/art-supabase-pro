@@ -12,7 +12,7 @@
         compact
         icon="ri:shield-user-line"
         :title="role?.roleName || '未选择角色'"
-        :description="roleDescription"
+        :description="role?.description"
       >
         <template #aside>
           <ElTag type="primary" effect="light" round>已选 {{ selectedUserIds.length }} 人</ElTag>
@@ -20,21 +20,17 @@
       </ArtEntitySummary>
 
       <ElAlert
-        :title="
-          role?.enabled
-            ? '仅调整当前角色的成员，用户的其他角色保持不变。权限将在刷新菜单或重新登录后生效。'
-            : '该角色已停用，仅支持移出已有成员；新增用户前请先启用角色。'
-        "
-        :type="role?.enabled ? 'info' : 'warning'"
+        :title="source.notice(role)"
+        :type="role?.enabled === false ? 'warning' : 'info'"
         :closable="false"
         show-icon
       />
 
       <ArtAsyncState
         :error="loadError"
-        :empty="ready && users.length === 0"
+        :empty="ready && !userOptions.length"
         empty-text="暂无可分配用户"
-        empty-description="该租户暂无可用账号，可先在用户管理中创建或启用用户。"
+        :empty-description="source.emptyDescription"
         :retryable="true"
         @retry="loadUsers"
       >
@@ -49,66 +45,54 @@
 </template>
 
 <script setup lang="ts">
-  import { ElMessage } from 'element-plus'
-  import { useAuth } from '@/hooks/core/useAuth'
-  import { fetchRoleUsers, saveRoleUsers, type RoleUserRecord } from '@/api/system-manage'
-  import { getFriendlySupabaseErrorMessage } from '@/utils/supabase'
   import ArtDialog from '@/components/core/dialogs/art-dialog/index.vue'
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import ArtEntitySummary from '@/components/core/surfaces/art-entity-summary/index.vue'
   import ArtAsyncState from '@/components/core/feedback/art-async-state/index.vue'
   import ArtForm, { type FormItem } from '@/components/core/forms/art-form/index.vue'
-  import type { ArtUserSelectOption } from '@/components/core/forms/art-user-select/types'
+  import type { MemberRole, RoleMemberSource } from '../members'
 
-  type Role = Api.SystemManage.RoleListItem
+  const props = defineProps<{ source: RoleMemberSource }>()
   const emit = defineEmits<{ success: [] }>()
-  const { hasAuth } = useAuth()
-  const dialogRef = ref<ArtDialogExpose<Role>>()
-  const role = shallowRef<Role>()
-  const users = shallowRef<RoleUserRecord[]>([])
-  const formData = ref({ userIds: [] as string[] })
-  const selectedUserIds = computed({
-    get: () => formData.value.userIds,
-    set: (value: string[]) => {
-      formData.value.userIds = value
-    }
-  })
-  const expectedUserIds = ref<string[]>([])
+  const dialogRef = ref<ArtDialogExpose<MemberRole>>()
+  const role = shallowRef<MemberRole>()
+  const selection = shallowRef<Awaited<ReturnType<RoleMemberSource['load']>>>()
+  const formData = ref({ userIds: [] as string[], reason: '' })
+  const selectedUserIds = computed(() => formData.value.userIds)
   const loading = ref(false)
   const saving = ref(false)
-  const ready = ref(false)
+  const ready = computed(() => !!selection.value && !loading.value)
   const loadError = ref('')
   const saveError = ref('')
   let loadVersion = 0
-
-  const canSubmit = computed(
-    () => ready.value && !saving.value && hasAuth('System:Role:AssignUser')
+  let requestId = ''
+  watch(
+    formData,
+    () => {
+      requestId = ''
+    },
+    { deep: true }
   )
+
+  const canEdit = computed(() => ready.value && !saving.value && props.source.writable())
+  const canSubmit = computed(() => {
+    if (!canEdit.value || !selection.value) return false
+    if (props.source.requiresReason && !formData.value.reason.trim()) return false
+    if (!props.source.requireChange) return true
+    const original = selection.value.selected
+    return (
+      original.length !== selectedUserIds.value.length ||
+      original.some((id) => !selectedUserIds.value.includes(id))
+    )
+  })
   // ArtDialog captures options on open; keep the runtime submit gate in sync.
   watch(canSubmit, (value) => dialogRef.value?.setOptions({ confirmDisabled: !value }))
 
-  const roleDescription = computed(() =>
-    [
-      role.value?.roleCode,
-      role.value?.tenant?.tenantName,
-      role.value?.organization?.organizationName
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  )
-  const userOptions = computed<ArtUserSelectOption[]>(() =>
-    users.value.map((user) => ({
-      value: user.id,
-      label: user.nickName || user.userName || user.userEmail || '未命名用户',
-      nickName: user.nickName,
-      userName: user.userName,
-      userEmail: user.userEmail,
-      avatar: user.avatar,
-      secondaryText: [user.userEmail || user.userName, user.status !== '1' ? '账号已停用' : '']
-        .filter(Boolean)
-        .join(' · '),
+  const userOptions = computed(() =>
+    (selection.value?.options ?? []).map((option) => ({
+      ...option,
       disabled:
-        !selectedUserIds.value.includes(user.id) && (user.status !== '1' || !role.value?.enabled)
+        !selectedUserIds.value.includes(option.value) && (option.disabled || !role.value?.enabled)
     }))
   )
   const formItems = computed<FormItem[]>(() => [
@@ -119,17 +103,25 @@
       options: userOptions.value,
       props: {
         multiple: true,
+        multipleLimit: props.source.limit ?? 0,
         maxCollapseTags: 4,
-        disabled: !ready.value || saving.value || !hasAuth('System:Role:AssignUser'),
-        placeholder: '搜索姓名、账号或邮箱，选择角色成员'
+        disabled: !canEdit.value,
+        placeholder: props.source.placeholder
       },
-      description: '支持多选；移除已选用户会解除其当前角色。停用账号仅可保留或移出。'
+      description: props.source.description
+    },
+    {
+      key: 'reason',
+      label: '变更原因',
+      type: 'textarea',
+      hidden: !props.source.requiresReason,
+      props: { disabled: !canEdit.value, maxlength: 500, rows: 2, showWordLimit: true }
     }
   ])
 
   function invalidateLoad() {
     loadVersion += 1
-    ready.value = false
+    selection.value = undefined
     loading.value = false
   }
 
@@ -138,70 +130,62 @@
     if (!roleId || saving.value) return
     const version = ++loadVersion
     loading.value = true
-    ready.value = false
+    selection.value = undefined
+    formData.value = { userIds: [], reason: '' }
     loadError.value = ''
     saveError.value = ''
     try {
-      const response = await fetchRoleUsers(roleId)
+      const result = await props.source.load(roleId)
       if (version !== loadVersion) return
-      if (!response.data || !Array.isArray(response.data.records))
-        throw new Error('角色成员加载失败，请重试')
-      users.value = response.data.records
-      expectedUserIds.value = users.value.filter((user) => user.assigned).map((user) => user.id)
-      selectedUserIds.value = [...expectedUserIds.value]
-      ready.value = true
+      selection.value = result
+      formData.value.userIds = [...result.selected]
     } catch (error) {
       if (version === loadVersion)
-        loadError.value = getFriendlySupabaseErrorMessage(error, '角色成员加载失败，请重试')
+        loadError.value = props.source.explain(error, '角色成员加载失败，请重试')
     } finally {
       if (version === loadVersion) loading.value = false
     }
   }
 
   async function handleSubmit(): Promise<boolean> {
-    if (!ready.value || saving.value || !role.value?.id || !hasAuth('System:Role:AssignUser'))
-      return false
+    if (!canSubmit.value || !selection.value) return false
     const version = loadVersion
     saving.value = true
     saveError.value = ''
     try {
-      await saveRoleUsers({
-        roleId: role.value.id,
-        userIds: [...selectedUserIds.value],
-        expectedUserIds: [...expectedUserIds.value]
-      })
+      if (props.source.requiresReason) requestId ||= crypto.randomUUID()
+      await selection.value.save(
+        [...selectedUserIds.value],
+        formData.value.reason.trim(),
+        requestId
+      )
       if (version !== loadVersion) return false
-      ElMessage.success('用户分配已保存')
       emit('success')
       return true
     } catch (error) {
       if (version === loadVersion)
-        saveError.value = getFriendlySupabaseErrorMessage(
-          error,
-          '用户分配失败，请重试或重新加载成员'
-        )
+        saveError.value = props.source.explain(error, '用户分配失败，请重试或重新加载成员')
       return false
     } finally {
       saving.value = false
     }
   }
 
-  async function handleOpen(data: Role) {
-    if (saving.value) return
+  async function handleOpen(data: MemberRole) {
+    if (saving.value || !props.source.writable()) return
     invalidateLoad()
     role.value = data
-    users.value = []
-    selectedUserIds.value = []
-    expectedUserIds.value = []
+    formData.value = { userIds: [], reason: '' }
     loadError.value = ''
     saveError.value = ''
+    const version = loadVersion
     await dialogRef.value?.handleOpen(data, {
       title: '分配用户',
       onConfirm: handleSubmit,
       onClose: () => !saving.value,
       onReset: invalidateLoad
     })
-    await loadUsers()
+    if (version === loadVersion) await loadUsers()
   }
 
   onBeforeUnmount(invalidateLoad)

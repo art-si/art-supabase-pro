@@ -1,6 +1,6 @@
 ---
 name: professional-ui-quality
-description: Design, improve, review, and visually verify professional user-facing UI for art-supabase-pro. Use for any Vue page, component, dashboard, table, form, dialog, drawer, navigation, empty/loading/error state, responsive layout, theme treatment, accessibility review, UI audit, screenshot comparison, or visual polish under src. Apply to routine frontend changes even when the user asks only for functionality, and use the formal review mode when the user asks to assess UI quality without implementation.
+description: Design, improve, review, and visually verify professional user-facing UI for art-supabase-pro and its consumers. Use for any Vue page, component, dashboard, table, form, dialog, drawer, navigation, empty/loading/error state, responsive layout, theme treatment, accessibility review, UI audit, screenshot comparison, or visual polish under src. Apply to routine frontend changes even when the user asks only for functionality, and use the formal review mode when the user asks to assess UI quality without implementation.
 ---
 
 # Professional UI Quality v2
@@ -32,6 +32,8 @@ Inspect the target, child modules, relevant Art/Element Plus APIs, and at least 
 ### User-approved page references
 
 The user identifies starred or explicitly praised pages as preferred design references. For every new business page or substantial redesign, inspect a reachable approved page in the running app and its implementation, then compare the new page at the same viewport. The user's screenshots and named references take priority over an inferred star list. The “角色与权限” page is one named reference; choose a closer approved workflow when its business structure fits better.
+
+For independent applications, use the original Pro implementation and local fixtures as references. Keep all data access within the authorized project. The following saved-reference lookup applies only to authorized Pro enterprise work.
 
 The star in the global header is `PageDesignReference`, a platform-super-only control. Its saved references live in `public.ai_ui_design_reference` (route, title, preference tags, note, and style snapshot), with optional images in `public.ai_ui_design_reference_image`. For each new page or substantial redesign, read the current saved references through the scoped Supabase MCP when available, choose the closest approved business shape, and inspect that page's implementation and rendered UI. This is a read-only design lookup; never alter the platform-super gate or expose its management UI to ordinary users. The super-admin session may be in a separate incognito browser that the available browser tools cannot reach. Do not confuse the adjacent “快捷入口” popover with the star or infer an empty list from an ordinary session. If the saved records or browser are unavailable, use the supplied screenshots and named pages, then state exactly which references were verified. Carry over the reference page's information hierarchy, action placement, search/table integration, full-height behavior, focus-mode control location, spacing, and state treatment. Adapt the business content rather than copying decorative details. In a table workspace, avoid an extra titled strip or duplicate refresh control when the page header and `ArtTableQuery` already cover those jobs.
 
@@ -65,6 +67,17 @@ The star in the global header is `PageDesignReference`, a platform-super-only co
 - Size fixed operation columns from rendered controls and intentional gaps; do not hide valid actions merely to make the column narrower. Use `BusinessTableRowActions` for table-row icon actions so every module inherits the same 8px spacing; do not recreate row-action spacing in page-local styles.
 
 ## Verify The Rendered Result
+
+### Verify shared interactions
+
+Compare the original Pro workflow and the consumer in a real browser with matching data, capabilities, viewport and theme. Use local fixtures for both when live access is unavailable. Include the following checks where the workflow supports them.
+
+- Hover a row, move into its actions, then navigate by keyboard. Check focus visibility, tooltips, dropdown triggers, dismissal and focus return.
+- Drag a tree item to valid and invalid targets. Check insertion feedback, permitted drop positions, persistence after refresh and recovery after a rejected save.
+- Open a dialog or drawer, trigger validation, cancel, reopen and save. Verify focus, scrolling and footer reachability on short screens.
+- Repeat with read-only and revoked permissions. Verify protected actions cannot submit via pointer, keyboard or a previously opened editor.
+
+Record which paths ran in each application and which used fixtures. Fix shared UI differences at their Pro source. Report any unverified interactions explicitly.
 
 ### Mandatory icon and text alignment
 

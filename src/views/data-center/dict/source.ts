@@ -6,7 +6,11 @@ type Group = Api.DataCenter.DictTypeItem
 /** A catalog with a fixed type hierarchy can supply its own data and entry permissions. */
 export interface DictionarySource {
   selectedId?: Ref<string>
-  createType?: () => void
+  createType?: (parent?: Group) => void
+  canCreateChildType?: (parent: Group) => boolean
+  /** A protected node may expose disabled actions with a reason to a permitted maintainer. */
+  typeLockReason?: (type: Group) => string | undefined
+  deleteTypeLockReason?: (type: Group) => string | undefined
   editType?: (type: Group) => void
   deleteType?: (type: Group) => void
   canManageType?: (type: Group) => boolean

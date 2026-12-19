@@ -36,6 +36,34 @@ for (const tree of [false, true]) {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText
 
+  if (tree) {
+    test('provider directory actions recheck access and never use enterprise deletion', async () => {
+      const deleted: string[] = []
+      const canInteract = { value: true }
+      let authorized = true
+      const remove = vm.runInNewContext(javascript, {
+        canInteract,
+        deleteBusy: { value: false },
+        source: {
+          canManageType: () => authorized,
+          typeLockReason: (row: { id: string }) =>
+            row.id === 'protected' ? 'protected' : undefined,
+          canDeleteType: (row: { id: string }) => row.id !== 'in-use',
+          deleteType: (row: { id: string }) => deleted.push(row.id)
+        }
+      }) as (row: { id: string }) => Promise<void>
+      await remove({ id: 'protected' })
+      await remove({ id: 'in-use' })
+      await remove({ id: 'empty' })
+      canInteract.value = false
+      await remove({ id: 'loading' })
+      canInteract.value = true
+      authorized = false
+      await remove({ id: 'revoked' })
+      assert.deepEqual(deleted, ['empty'])
+    })
+  }
+
   const expectedEvents = {
     'ordinary-user': [],
     unavailable: ['error'],
@@ -53,6 +81,8 @@ for (const tree of [false, true]) {
       let checks = 0
       const bindings = {
         userStore,
+        source: null,
+        canInteract: { value: true },
         canManage: {
           get value() {
             return userStore.isPlatformSuper

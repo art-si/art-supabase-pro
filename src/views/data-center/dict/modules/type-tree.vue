@@ -111,27 +111,17 @@
                   </code>
                 </button>
 
-                <div v-if="canManage" class="dict-type-tree__actions" @click.stop>
+                <div v-if="nodeActions(data).length" class="dict-type-tree__actions" @click.stop>
                   <ArtIconButton
-                    v-if="data.nodeType === 'directory'"
+                    v-for="action in nodeActions(data)"
+                    :key="action.icon"
                     size="small"
-                    icon="ri:add-line"
-                    :label="`在${data.name}下新增`"
-                    @click="handleAdd(data)"
-                  />
-                  <ArtIconButton
-                    size="small"
-                    icon="ri:pencil-line"
-                    :label="`编辑${data.name}`"
-                    @click="handleEdit(data)"
-                  />
-                  <ArtIconButton
-                    size="small"
-                    icon="ri:delete-bin-5-line"
-                    tone="danger"
-                    :disabled="deleteBusy"
-                    :label="`删除${data.name}`"
-                    @click="handleDelete(data)"
+                    :icon="action.icon"
+                    :label="action.label"
+                    :title="action.reason || action.label"
+                    :tone="action.danger ? 'danger' : 'theme'"
+                    :disabled="!!action.reason || (action.danger && deleteBusy)"
+                    @click="action.run()"
                   />
                 </div>
               </div>
@@ -163,23 +153,6 @@
       </ArtEmptyState>
     </div>
 
-    <div
-      v-if="selectedType && source?.canManageType?.(selectedType)"
-      class="flex items-center justify-end gap-2 px-3 py-2"
-    >
-      <ElButton v-if="source.editType" size="small" @click="source.editType(selectedType)"
-        >编辑类型</ElButton
-      >
-      <ElButton
-        v-if="source.deleteType"
-        size="small"
-        type="danger"
-        plain
-        :disabled="!source.canDeleteType?.(selectedType)"
-        @click="source.deleteType(selectedType)"
-        >删除类型</ElButton
-      >
-    </div>
     <div class="dict-type-tree__footer" role="note">
       <div class="dict-type-tree__footer-hint">
         <span class="dict-type-tree__footer-icon" aria-hidden="true">
@@ -216,7 +189,7 @@
   </ElCard>
 
   <DictTypeDialog v-if="canManage" ref="dictTypeDialogRef" @success="handleSuccess" />
-  <MasterDataDeleteGuard ref="deleteGuardRef" @cleared="handleSuccess" />
+  <MasterDataDeleteGuard v-if="!source" ref="deleteGuardRef" @cleared="handleSuccess" />
 </template>
 
 <script setup lang="ts">
@@ -248,9 +221,6 @@
     targetNodeId?: string
   }>()
   const source = inject(dictionarySourceKey, null)
-  const selectedType = computed(() =>
-    source?.types.value.find((item) => item.id === props.targetNodeId)
-  )
   const createLabel = computed(() => (source ? '新增字典类型' : '新增根节点'))
   const createRoot = () => (source ? source.createType?.() : handleAdd())
   const canManage = computed(() => !source && userStore.isPlatformSuper)
@@ -307,6 +277,7 @@
 
   const emit = defineEmits<{
     'tree-node-click': [DictTypeItem]
+    'create-entry': [DictTypeItem]
   }>()
 
   const treeUtils = new TreeUtils({
@@ -982,19 +953,94 @@
     }
   }
 
+  interface NodeAction {
+    label: string
+    icon: string
+    danger?: boolean
+    reason?: string
+    run: () => void
+  }
+
+  function nodeActions(node: DictTypeItem): NodeAction[] {
+    const actions: NodeAction[] = []
+    const directory = node.nodeType === 'directory'
+    const lock = source?.typeLockReason?.(node)
+    const canAdd = directory
+      ? canManage.value || (source?.createType && source.canCreateChildType?.(node))
+      : lock && source?.canCreate(node)
+    if (canAdd) {
+      actions.push({
+        label: directory ? `在${node.name}下新增` : `为${node.name}新增选项`,
+        icon: 'ri:add-line',
+        run: () => {
+          if (!canInteract.value) return
+          if (directory) return handleAdd(node)
+          if (!canManage.value && !source?.canCreate(node)) return
+          if (node.id) treeRef.value?.setCurrentKey(node.id)
+          emit('tree-node-click', node)
+          emit('create-entry', node)
+        }
+      })
+    }
+    const editable = canManage.value || source?.canManageType?.(node)
+    if (!editable && !lock) return actions
+    if (canManage.value || source?.editType) {
+      actions.push({
+        label: `编辑${node.name}`,
+        icon: 'ri:pencil-line',
+        reason: lock,
+        run: () => handleEdit(node)
+      })
+    }
+    if (canManage.value || source?.deleteType) {
+      actions.push({
+        label: `删除${node.name}`,
+        icon: 'ri:delete-bin-5-line',
+        danger: true,
+        reason:
+          lock ||
+          (source && !source.canDeleteType?.(node)
+            ? source.deleteTypeLockReason?.(node) || '当前节点不可删除'
+            : undefined),
+        run: () => void handleDelete(node)
+      })
+    }
+    return actions
+  }
+
   const handleAdd = (parent?: DictTypeItem): void => {
     if (!canInteract.value) return
+    if (source) {
+      if (!parent || source.canCreateChildType?.(parent)) source.createType?.(parent)
+      return
+    }
+    if (!canManage.value) return
     void dictTypeDialogRef.value?.handleOpen(undefined, {
       parentId: parent?.id
     })
   }
 
   const handleEdit = (data: DictTypeItem): void => {
-    void dictTypeDialogRef.value?.handleOpen(data)
+    if (!canInteract.value) return
+    if (source) {
+      if (source.canManageType?.(data) && !source.typeLockReason?.(data)) source.editType?.(data)
+      return
+    }
+    if (canManage.value) void dictTypeDialogRef.value?.handleOpen(data)
   }
 
   const handleDelete = async (row: DictTypeItem): Promise<void> => {
-    if (!canManage.value || !row.id || deleteBusy.value) return
+    if (!canInteract.value || !row.id || deleteBusy.value) return
+    if (source) {
+      if (
+        source.canManageType?.(row) &&
+        !source.typeLockReason?.(row) &&
+        source.canDeleteType?.(row)
+      )
+        source.deleteType?.(row)
+      return
+    }
+    if (!canManage.value) return
     if (!deleteGuardRef.value) {
       ElMessage.error('关联校验尚未就绪，请刷新页面后重试删除')
       return

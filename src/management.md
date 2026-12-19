@@ -21,9 +21,19 @@
 | 用户与组织 | UserIdentityCell、OrganizationIdentityCell | 名称、账号、头像、层级等展示字段 |
 | 个人中心 | UserCenterWorkspace、UserCenterPanel | 资料摘要、标签页、编辑状态和操作回调。绑定与验证走应用自己的接口 |
 | 表单和站点设置 | BusinessRecordEditor、createWebsiteDisplayFields | ArtForm 数据、校验和保存逻辑。可分别取 identity、login、seo 字段 |
-| 字典 | DictionaryWorkspace | 祖先组件通过 dictionarySourceKey 提供 DictionarySource，含目录、当前类型、条目和操作权限 |
-| 角色 | RoleWorkspace、roleColumns、RolePermissionDialog | 列和动作、RolePermissionSource。授权树使用打开时的版本保存，必选项与可选项由业务定义 |
-| 菜单 | MenuWorkspace、menuMetrics、MenuDetailDrawer、MenuSortDialog | MenuActions 与菜单树。同级排序传 SiblingOrderSource，跨层拖放传 saveOrder，业务决定合法修改和版本校验 |
+| 字典 | DictionaryWorkspace、DictionaryEditor | 通过 dictionarySourceKey 注入 DictionarySource。类型和字典项共用编辑器，应用提供字段、校验与提交逻辑 |
+| 角色 | RoleWorkspace、roleColumns、RoleDefinitionDialog、RolePermissionDialog、RoleUserDialog | 提供角色字段、RolePermissionSource 与 RoleMemberSource。应用决定可选菜单、成员范围、保存版本和变更原因 |
+| 菜单 | MenuWorkspace、menuMetrics、MenuDetailDrawer、MenuEditor、createMenuFields、MenuSortDialog | 提供 MenuActions、菜单树、表单数据与 MenuOrderSource。应用校验合法父级、排序范围和版本 |
+
+## 保持同一套交互
+
+先查 Pro 原页面使用的工作区、子弹窗和表格操作。缺少数据接口时，在原组件提取数据源或保存回调，让 Pro 本身和独立项目使用同一份模板。已有专用编辑器时优先复用。后端决定哪些操作合法，前端保留对应的原因提示、只读和失败状态。
+
+- 字典树在悬停、键盘聚焦和触屏下使用同一处节点按钮。`canManageType` 决定类型维护权限，`canDeleteType` 处理关联约束。`typeLockReason` 用于向有维护权限的用户说明固定类型的限制。只允许新增选项时，可直接在固定类型上添加。只读用户无需传入锁定提示。
+- 角色成员由 `RoleMemberSource.load` 返回选项、原选择和保存回调。回调捕获读取时的版本，保存前再次校验权限。成员选择器、人数统计和加载重试由 Pro 维护。
+- 菜单排序始终呈现完整树。使用 `MenuOrderSource.scope` 限制为 `siblings` 或允许整树调整 `tree`。需要说明时设置 `requiresReason`，拖放后确认。取消或提交失败会还原顺序。菜单和角色操作沿用 Pro 默认的桌面悬停与触屏点按。
+
+接入后，在相同视口对照两端的鼠标、键盘和触屏操作，实际打开弹窗、保存与取消，并检查只读、撤权、冲突和刷新。新项目的接入与验收步骤随包内的 `art-supabase-pro-conventions`、`project-code-quality` 和 `professional-ui-quality` 技能分发。
 
 ## 拆分边界
 
