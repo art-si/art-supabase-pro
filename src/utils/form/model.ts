@@ -1,5 +1,12 @@
 import { difference, omit } from 'lodash-es'
 
+/** Shared by editable tables and forms. Both zero and false are valid selections. */
+export const isRequiredValueEmpty = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  (typeof value === 'string' && value.trim() === '') ||
+  (Array.isArray(value) && value.length === 0)
+
 /** Persist ordered editor rows without their UI-only identity or stale sort values. */
 export function serializeOrderedEditorRows<T extends { localKey: string; sort?: number }>(
   rows: readonly T[]

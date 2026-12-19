@@ -465,6 +465,7 @@
   } from '@vueuse/core'
   import ArtDictDisplay from '@/components/core/base/art-dict-display/index.vue'
   import TreeUtils from '@/utils/tree'
+  import { isRequiredValueEmpty } from '@/utils/form/model'
   import { getFocusedKeyboardButton } from '@/utils/ui/button-focus'
   import { handoffVerticalWheel } from '@/utils/ui/wheel-scroll'
   import { filterTenantDimensionDescriptors } from '@/utils/tenant-dimension-visibility'
@@ -1314,12 +1315,6 @@
 
   const isCellValidationError = (column: ArtTableColumn, row: ArtTableRow): boolean =>
     Boolean(getCellValidationError(column, row))
-
-  const isRequiredValueEmpty = (value: unknown): boolean =>
-    value === undefined ||
-    value === null ||
-    (typeof value === 'string' && value.trim() === '') ||
-    (Array.isArray(value) && value.length === 0)
 
   const getValidationColumns = (): ArtTableColumn[] => {
     const columns: ArtTableColumn[] = []

@@ -1,4 +1,4 @@
-import { createApp, h } from 'vue'
+import { createApp, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { store } from '@/store'
 import { setupGlobDirectives } from '@/directives'
@@ -8,6 +8,7 @@ import Upload from '@/components/core/forms/art-upload-file/index.vue'
 import ResourcePanel from '@/components/core/forms/art-resource-picker/panel.vue'
 import ResultFail from '@/views/result/fail/index.vue'
 import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+import SectionSwitcher from '@/components/business/management-workspace/section-switcher.vue'
 import { ElButton, ElLink, ElTag, ElRadioButton } from 'element-plus'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
@@ -15,6 +16,12 @@ import '@styles/index.scss'
 const query = new URLSearchParams(location.search)
 const tenantId = '11111111-1111-4111-8111-111111111111'
 const unsafeModel = query.get('mode') === 'invalid'
+const section = ref('items')
+const sections = [
+  { value: 'items', label: '全部记录', icon: 'ri:file-list-3-line' },
+  { value: 'comments', label: '相关评论', icon: 'ri:chat-1-line' },
+  { value: 'revisions', label: '修改记录审核', icon: 'ri:edit-box-line' }
+]
 document.documentElement.classList.toggle('dark', query.get('theme') === 'dark')
 document.documentElement.dataset.theme = query.get('theme') === 'dark' ? 'dark' : 'light'
 document.documentElement.dataset.boxMode =
@@ -38,6 +45,14 @@ const app = createApp({
       ),
       ...(query.has('icons')
         ? [
+            h('section', { 'data-icon-switcher': '' }, [
+              h(SectionSwitcher, {
+                label: '记录分类',
+                modelValue: section.value,
+                options: sections,
+                'onUpdate:modelValue': (value: string) => (section.value = value)
+              })
+            ]),
             h('aside', { 'data-icon-controls': '', class: 'flex flex-wrap items-center gap-4' }, [
               h(ElButton, {}, () => [
                 h(ArtSvgIcon, { icon: 'ri:add-line' }),

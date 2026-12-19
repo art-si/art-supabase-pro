@@ -634,6 +634,17 @@ html.dark .el-card {
   }
 }
 
+// 行内图文组会按基线留出下伸空间。由选项本身居中，保持纯文本的省略行为。
+.el-segmented__item-label:has(> :only-child > :is(.art-svg-icon, .el-icon)),
+.el-select-dropdown__item:has(> :only-child > :is(.art-svg-icon, .el-icon)) {
+  display: flex;
+  align-items: center;
+}
+
+.el-segmented__item-label {
+  justify-content: center;
+}
+
 // 原生按钮、链接和状态文本需要图文组合时复用该类，避免页面级 margin 微调。
 // 仅规范行内控件图标，不影响页面标题、指标和纯图标按钮的层级尺寸。
 .el-button > span,

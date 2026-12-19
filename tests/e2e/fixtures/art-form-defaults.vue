@@ -93,12 +93,17 @@
   const entryValidations = ref(0)
   const multilineError = params.has('multiline-error')
   const inlineError = params.has('inline-error')
+  const requiredFields = params.has('required-fields')
   const entryItems: FormItem[] = [
     {
       key: 'name',
       label: '业务名称',
       type: 'input',
-      formItemProps: inlineError ? { inlineMessage: true } : undefined
+      formItemProps: requiredFields
+        ? { required: true }
+        : inlineError
+          ? { inlineMessage: true }
+          : undefined
     },
     ...(publicFormProp
       ? [
@@ -116,6 +121,18 @@
         ]
       : [])
   ]
+  if (requiredFields) {
+    entryItems.push(
+      { key: 'reason', label: '变更说明', type: 'textarea', formItemProps: { required: true } },
+      {
+        key: 'destination',
+        label: '目标目录',
+        type: 'select',
+        options: [{ label: '顶级目录', value: 0 }],
+        formItemProps: { required: true }
+      }
+    )
+  }
   const queryItems: FormItem[] = [{ key: 'keyword', label: '关键词', type: 'input' }]
   const queryLabel = params.get('query-label') === 'top' ? 'top' : 'right'
   const queryRules: FormRules | undefined = params.has('query-error')
@@ -136,7 +153,7 @@
             }
           }
         ]
-      : [{ required: true, message: '请填写业务名称' }],
+      : [{ required: true, message: requiredFields ? '请提供业务全称' : '请填写业务名称' }],
     ...(publicFormProp ? { reference: [{ required: true, message: '请填写参考编码' }] } : {})
   }
 

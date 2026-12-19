@@ -74,6 +74,7 @@
             <ElFormItem
               v-else
               v-bind="item.formItemProps"
+              :rules="getFieldRules(item)"
               :prop="item.key"
               :label-width="getFormItemLabelWidth(item)"
             >
@@ -450,6 +451,7 @@
     type FormValidateFailure,
     type FormItemProp,
     type FormItemProps,
+    type FormItemRule,
     type FormPropsPublic,
     type TabsInstance
   } from 'element-plus'
@@ -461,6 +463,7 @@
     Search
   } from '@element-plus/icons-vue'
   import { artFormFocusKey, type ArtFormValidationFocusCapture } from './focus'
+  import { isRequiredValueEmpty } from '@/utils/form/model'
   import { getScrollIntoViewOptions } from '@/utils/ui/scroll'
   import { useResponsiveTagLayout } from './use-responsive-tag-layout'
   import { useTreePickerKeyboard } from './use-tree-picker-keyboard'
@@ -1199,26 +1202,56 @@
     return typeof item.label === 'string' ? item.label : ''
   }
 
+  const pickerTypes = new Set([
+    'select',
+    'selectV2',
+    'cascader',
+    'treeSelect',
+    'date',
+    'timePicker',
+    'timeSelect',
+    'dataSelect',
+    'userSelect',
+    ...datePickerShortcutTypes
+  ])
+  const choiceTypes = new Set([
+    ...pickerTypes,
+    ...queryChoiceGroupTypes,
+    'employeeSelect',
+    'tagStyleSelect',
+    'iconPicker',
+    'colorPicker'
+  ])
+
+  function requiredPrompt(item: FormItem): string {
+    const label = getPlainTextLabel(item).trim()
+    if (!label) return '请补全此项'
+    if (choiceTypes.has(String(item.type))) return `请选择${label}`
+    if (item.type === 'uploadFile' || item.type === 'uploadImage') return `请上传${label}`
+    if (item.type === 'checkbox') return `请勾选${label}`
+    return `请填写${label}`
+  }
+
+  // Element Plus otherwise synthesizes a required rule with the internal model key as its label.
+  function getFieldRules(item: FormItem): FormItemProps['rules'] {
+    const field = item.formItemProps
+    if (!field?.required) return field?.rules
+    const inherited: FormItemProps['rules'] = get(props.rules, item.key)
+    if ([field.rules, inherited].flat().some((rule) => rule && 'required' in rule))
+      return field.rules
+
+    const required: FormItemRule = {
+      required: true,
+      message: requiredPrompt(item),
+      validator: (_rule, value) => !isRequiredValueEmpty(value)
+    }
+    return field.rules ? [field.rules, required].flat() : required
+  }
+
   const getDefaultPlaceholder = (item: FormItem): string | undefined => {
     const label = getPlainTextLabel(item)
     if (!label) return undefined
-
-    if (
-      [
-        'select',
-        'selectV2',
-        'cascader',
-        'treeSelect',
-        'date',
-        'timePicker',
-        'timeSelect',
-        'dataSelect',
-        'userSelect',
-        ...datePickerShortcutTypes
-      ].includes(String(item.type))
-    ) {
-      return `请选择${label}`
-    }
+    if (pickerTypes.has(String(item.type))) return `请选择${label}`
 
     if (['input', 'autocomplete', 'textarea', 'inputTag', 'number'].includes(String(item.type))) {
       return `请输入${label}`

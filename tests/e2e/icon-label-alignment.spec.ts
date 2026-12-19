@@ -1,8 +1,38 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { prepareIsolatedSession } from './support/isolated-session'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 test.setTimeout(90_000)
+
+// A correctly aligned icon and label can still sit too high inside their shared background.
+async function expectCenteredInControl(icons: Locator) {
+  const offsets = await icons.evaluateAll((nodes) =>
+    nodes.map((icon) => {
+      const control = icon.closest(
+        '.el-segmented__item, .el-select-dropdown__item, .el-button, .el-link, .el-tag, .el-radio-button__inner'
+      )!
+      const background = control.matches('.el-segmented__item.is-selected')
+        ? control.parentElement!.querySelector('.el-segmented__item-selected')!
+        : control
+      const center = (element: Element) => {
+        const rect = element.getBoundingClientRect()
+        return (rect.top + rect.bottom) / 2
+      }
+      const middle = center(background)
+      const label = icon.nextElementSibling ?? icon.parentElement!
+      return {
+        name: control.textContent?.trim(),
+        icon: Math.abs(center(icon) - middle),
+        label: Math.abs(center(label) - middle)
+      }
+    })
+  )
+  expect(offsets.length).toBeGreaterThan(0)
+  for (const offset of offsets) {
+    expect(offset.icon, offset.name).toBeLessThanOrEqual(0.5)
+    expect(offset.label, offset.name).toBeLessThanOrEqual(0.5)
+  }
+}
 
 test('失败结果提示图文对齐且保持分行', async ({ page }, info) => {
   await prepareIsolatedSession(page)
@@ -43,6 +73,24 @@ for (const theme of ['light', 'dark']) {
       await expect(options.locator('svg path')).toHaveCount(5)
       const controls = page.locator('[data-icon-controls] .art-svg-icon')
       await expect(controls).toHaveCount(5)
+      await expectCenteredInControl(controls)
+      await expectCenteredInControl(options.locator('.art-svg-icon'))
+      const switcher = page.locator('[data-icon-switcher]')
+      if (width > 900) {
+        const choices = switcher.locator('.el-segmented__item')
+        await expect(choices).toHaveCount(3)
+        await expectCenteredInControl(choices.locator('.art-svg-icon'))
+        await choices.last().click()
+        await expect(choices.last()).toHaveClass(/is-selected/)
+        await expectCenteredInControl(choices.locator('.art-svg-icon'))
+      } else {
+        await switcher.locator('.el-select__wrapper').click()
+        const choices = page.locator('.el-select-dropdown__item:visible')
+        await expect(choices).toHaveCount(3)
+        await expectCenteredInControl(choices.locator('.art-svg-icon'))
+        await choices.last().click()
+        await expect(switcher).toContainText('修改记录审核')
+      }
       for (const control of await controls.all()) {
         const measured = await control.evaluate((element) => {
           const icon = element.getBoundingClientRect()

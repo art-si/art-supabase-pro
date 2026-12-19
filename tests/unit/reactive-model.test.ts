@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { computed, reactive } from 'vue'
-import { replaceReactiveModel, serializeOrderedEditorRows } from '../../src/utils/form/model'
+import {
+  isRequiredValueEmpty,
+  replaceReactiveModel,
+  serializeOrderedEditorRows
+} from '../../src/utils/form/model'
+
+test('表单和表格共用必填判断，保留零、否和已有选项', () => {
+  for (const value of [undefined, null, '', ' \t\n', '　', []])
+    assert.equal(isRequiredValueEmpty(value), true)
+  for (const value of [0, false, '说明', [0], new Date(0)])
+    assert.equal(isRequiredValueEmpty(value), false)
+})
 
 test('删除和重排行后重新编号，保留业务标识和有效空值，不污染编辑状态', () => {
   const remainingRows = [

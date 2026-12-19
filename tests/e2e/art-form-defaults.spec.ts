@@ -5,6 +5,28 @@ import { compareShadowPaint, shadowPaintRegion } from './support/shadow-paint'
 test.use({ storageState: { cookies: [], origins: [] } })
 test.setTimeout(90_000)
 
+test('必填项使用可见标签，保留业务提示，允许值为零的选项', async ({ page }) => {
+  await prepareIsolatedSession(page)
+  await page.goto('/tests/e2e/fixtures/art-form-defaults.html?required-fields')
+  const entry = page.getByTestId('entry-form')
+  const validate = entry.getByRole('button', { name: '校验录入' })
+  await expect(validate).toBeVisible()
+  const errors = entry.locator('.el-form-item__error')
+  await expect(errors).toHaveCount(0)
+  await validate.click()
+  await expect(errors).toHaveText(['请提供业务全称', '请填写变更说明', '请选择目标目录'])
+  await entry.getByRole('textbox', { name: '业务名称' }).fill('设备管理')
+  await entry.locator('textarea').fill('   ')
+  await entry.getByRole('combobox').click()
+  await page.getByRole('option', { name: '顶级目录' }).click()
+  await validate.click()
+  await expect(errors).toHaveText(['请填写变更说明'])
+  await entry.locator('textarea').fill('调整分组')
+  await validate.click()
+  await expect(page.getByLabel('录入校验')).toHaveText('校验通过')
+  await expect(errors).toHaveCount(0)
+})
+
 for (const variant of [
   { width: 1440, height: 900, theme: 'light', box: 'border-mode' },
   { width: 1280, height: 800, theme: 'dark', box: 'shadow-mode' },
