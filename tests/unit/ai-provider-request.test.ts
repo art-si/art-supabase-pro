@@ -57,7 +57,7 @@ test('provider HTTP failures use stable codes and actionable Chinese messages', 
   ] as const) {
     const failure = getAiProviderFailure(new AiProviderRequestError(status))
     assert.equal(failure?.code, code)
-    assert.doesNotMatch(failure?.message ?? '', /HTTP|stack|Bearer/)
+    assert.doesNotMatch(failure?.message ?? '', /HTTP|stack|Bearer|模型|鉴权|服务密钥|接口地址/)
   }
   assert.equal(getAiProviderFailure(new DOMException('timed out', 'AbortError')), null)
   assert.equal(getAiProviderFailure(new Error('database failure')), null)

@@ -1,14 +1,9 @@
 <template>
   <section aria-label="AI SQL 生成结果" class="flex min-w-0 flex-col gap-3">
-    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <p class="art-icon-label m-0 min-w-0 text-sm font-medium text-g-800" role="status">
-        <ArtSvgIcon icon="ri:check-line" class="size-4! shrink-0 text-success" aria-hidden="true" />
-        <span class="min-w-0">SQL 已生成，请预览后选择载入方式</span>
-      </p>
-      <span v-if="model" class="min-w-0 text-xs text-g-700 [overflow-wrap:anywhere]"
-        >模型：{{ model }}</span
-      >
-    </div>
+    <p class="art-icon-label m-0 min-w-0 text-sm font-medium text-g-800" role="status">
+      <ArtSvgIcon icon="ri:check-line" class="size-4! shrink-0 text-success" aria-hidden="true" />
+      <span class="min-w-0">SQL 已生成，请预览后选择载入方式</span>
+    </p>
     <p
       v-if="summary"
       class="m-0 whitespace-pre-wrap text-sm leading-6 text-g-800 [overflow-wrap:anywhere]"
@@ -75,7 +70,6 @@
     sql: string
     summary?: string
     warnings?: readonly string[]
-    model?: string
     sourceChanged: boolean
     disabledReason?: string
     newTabDisabledReason?: string
@@ -85,7 +79,6 @@
   withDefaults(defineProps<Props>(), {
     summary: '',
     warnings: () => [],
-    model: '',
     disabledReason: '',
     newTabDisabledReason: '',
     applying: null

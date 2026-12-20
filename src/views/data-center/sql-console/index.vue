@@ -742,7 +742,6 @@
           :sql="aiProposal.sql"
           :summary="aiProposal.summary"
           :warnings="aiProposal.warnings"
-          :model="aiProposal.model"
           :source-changed="aiSourceChanged"
           :disabled-reason="aiLoadDisabledReason"
           :new-tab-disabled-reason="historyNewTabDisabledReason"
@@ -1351,7 +1350,6 @@
     sql: string
     summary?: string
     warnings: string[]
-    model?: string
     querySchema: string
     sourceSql: string
     sourceEditor: EditorInstance | null
@@ -1987,7 +1985,6 @@
         warnings: Array.isArray(data.warnings)
           ? data.warnings.filter((warning) => typeof warning === 'string' && warning.trim())
           : [],
-        model: typeof data.model === 'string' ? data.model : undefined,
         querySchema: sourceSchema,
         sourceSql: request.currentSql || '',
         sourceEditor,

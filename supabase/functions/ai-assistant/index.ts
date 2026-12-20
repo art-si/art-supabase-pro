@@ -15,7 +15,7 @@ import {
   resolveAiProviderEndpoints,
   type AiProviderEndpoint
 } from '../_shared/ai-provider-endpoints.ts'
-import { loadPublishedAiPrompt } from '../_shared/ai-prompt-template.ts'
+import { ASSISTANT_REPLY_GUIDANCE, loadPublishedAiPrompt } from '../_shared/ai-prompt-template.ts'
 import { detectTransportAnomalies } from '../_shared/transport-anomaly-rules.ts'
 import {
   DRIVER_WORKFLOW_CONTEXT,
@@ -1499,6 +1499,7 @@ Deno.serve(async (req) => {
 
     const systemPrompt = [
       publishedPrompt.content,
+      ASSISTANT_REPLY_GUIDANCE,
       `当前页面上下文：${JSON.stringify(context)}`
     ].join('\n')
     const providerMessages: ProviderMessage[] = [

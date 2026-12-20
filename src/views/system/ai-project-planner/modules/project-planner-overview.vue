@@ -48,8 +48,8 @@
   <ElAlert
     v-if="capabilities && !capabilities.providerConfigured"
     class="ai-planner__alert"
-    title="尚未配置 AI 模型服务"
-    description="请在 Supabase Edge Function Secrets 中设置 AI_API_KEY、AI_BASE_URL 和 AI_MODEL。密钥只保存在服务端，不会进入浏览器或数据库。"
+    title="暂时无法生成新建议"
+    description="请联系管理员开通 AI 服务。已有建议仍可查看。"
     type="warning"
     show-icon
     :closable="false"

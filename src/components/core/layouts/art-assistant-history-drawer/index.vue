@@ -53,9 +53,6 @@
               <p>{{ item.lastMessage?.content || '暂无消息摘要' }}</p>
               <footer>
                 <span>{{ formatHistoryTime(item.updateTime) }}</span>
-                <span v-if="item.lastRun">
-                  {{ item.lastRun.model }} · {{ formatDurationMs(item.lastRun.latencyMs) }}
-                </span>
               </footer>
             </button>
             <ArtIconButton
@@ -72,7 +69,6 @@
 </template>
 
 <script setup lang="ts" generic="T extends AssistantHistoryItem">
-  import { formatDurationMs } from '@/utils/ui/format'
   import ArtDrawer from '@/components/core/drawers/art-drawer/index.vue'
   import type { ArtDrawerExpose } from '@/components/core/drawers/art-drawer/types'
   import ArtIconButton from '@/components/core/widget/art-icon-button/index.vue'

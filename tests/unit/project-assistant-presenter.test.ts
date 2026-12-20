@@ -17,13 +17,13 @@ import type {
 
 test('assistant presentation keeps progress phases consistent', () => {
   assert.equal(getProjectAssistantChatPhase(2499), '正在理解问题')
-  assert.equal(getProjectAssistantChatPhase(2500), '正在查询项目元数据')
+  assert.equal(getProjectAssistantChatPhase(2500), '正在查询项目信息')
   assert.equal(getProjectAssistantChatPhase(8000), '正在整理分析结果')
 })
 
-test('assistant tool labels keep known names friendly and preserve unknown diagnostics', () => {
+test('assistant tool labels keep internal names out of the conversation', () => {
   assert.equal(getProjectAssistantToolLabel('get_security_posture'), '安全态势')
-  assert.equal(getProjectAssistantToolLabel('future_read_only_tool'), 'future_read_only_tool')
+  assert.equal(getProjectAssistantToolLabel('future_read_only_tool'), '相关资料')
 })
 
 test('assistant failure copy distinguishes timeouts from safe business errors', () => {
@@ -71,6 +71,7 @@ test('conversation restore maps successful runs to assistant messages in order',
   assert.equal(messages[0].runId, undefined)
   assert.equal(messages[1].runId, 'run-1')
   assert.equal(messages[2].runId, 'run-2')
+  assert.doesNotMatch(JSON.stringify(messages), /model-a|model-b|promptVersion|inputTokens/)
 })
 
 test('assistant stats expose stable placeholders before catalog data arrives', () => {

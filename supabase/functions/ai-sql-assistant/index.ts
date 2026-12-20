@@ -240,14 +240,14 @@ function classifyProviderError(errorText: string, status: number): string {
 
 function providerErrorMessage(code: string): string {
   const messages: Record<string, string> = {
-    insufficient_quota: 'AI 服务额度不足，请检查服务商账户。',
-    invalid_api_key: 'AI 服务密钥无效，请检查 Edge Function Secrets。',
-    model_not_found: '当前模型不可用，请在 AI 配置中心切换模型。',
-    model_retired: '当前模型已下线，请在 AI 配置中心选择并测速可用模型。',
-    provider_rate_limited: 'AI 服务商请求过于频繁，请稍后重试。',
-    provider_timeout: 'AI 服务响应超时，请稍后重试或在 AI 配置中心调整超时策略。',
+    insufficient_quota: 'AI 使用额度不足，请联系管理员。',
+    invalid_api_key: '暂时无法生成 SQL，请联系管理员。',
+    model_not_found: '暂时无法生成 SQL，请联系管理员。',
+    model_retired: '暂时无法生成 SQL，请联系管理员。',
+    provider_rate_limited: '当前使用人数较多，请稍后再试。',
+    provider_timeout: '生成 SQL 超时，请稍后重试。',
     provider_unreachable: '暂时无法连接 AI 服务，请稍后重试。',
-    validation_error: 'AI 服务拒绝了当前请求，请检查模型与生成参数。'
+    validation_error: '暂时无法生成 SQL，请调整问题后重试。'
   }
   return messages[code] ?? 'AI 服务请求失败，请稍后重试。'
 }
@@ -490,7 +490,7 @@ Deno.serve(async (req) => {
       'https://api.openai.com/v1'
     ).replace(/\/$/, '')
     if (!apiKey) {
-      throw new AiSqlError('missing_secret', 'AI 服务尚未配置密钥。')
+      throw new AiSqlError('missing_secret', '暂时无法生成 SQL，请联系管理员。')
     }
 
     let resolvedModel = runtimeConfig.model

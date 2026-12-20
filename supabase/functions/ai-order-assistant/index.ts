@@ -846,7 +846,7 @@ Deno.serve(async (req) => {
       await finishRun('failed', undefined, 'provider_error', `HTTP ${providerResponse.status}`)
       return json(
         providerResponse.status === 410
-          ? { code: 'model_unavailable', message: '当前 AI 模型已下线，请联系管理员切换模型' }
+          ? { code: 'model_unavailable', message: '暂时无法智能填单，请联系管理员或手动填写' }
           : { code: 'provider_error', message: 'AI 服务暂不可用，请稍后重试' },
         502
       )
@@ -969,7 +969,7 @@ Deno.serve(async (req) => {
       return json(
         {
           code: 'provider_timeout',
-          message: 'AI 响应超时，请重试；如持续失败请联系管理员调整模型'
+          message: '智能填单超时，请重试或手动填写'
         },
         504
       )

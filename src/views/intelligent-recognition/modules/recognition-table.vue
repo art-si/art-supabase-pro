@@ -268,21 +268,6 @@
           } satisfies ColumnOption<Artifact>
         ]
       : []),
-    ...(props.mode === 'records'
-      ? [
-          {
-            prop: 'run',
-            label: '模型 / 耗时',
-            width: 170,
-            formatter: (row: Artifact) => (
-              <div class="recognition-table__run">
-                <strong>{row.run?.model || '-'}</strong>
-                <small>{row.run?.latencyMs ? `${row.run.latencyMs} ms` : '未记录耗时'}</small>
-              </div>
-            )
-          } satisfies ColumnOption<Artifact>
-        ]
-      : []),
     {
       prop: 'createTime',
       label: '发起信息',

@@ -1,5 +1,8 @@
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
+export const ASSISTANT_REPLY_GUIDANCE =
+  '用用户熟悉的说法，先给结论和下一步。介绍自己时只说明能帮助用户完成的任务，不介绍自己的模型、版本、服务商、部署地区或内部配置。不要展示工具调用标识或原始错误。'
+
 export interface PublishedAiPrompt {
   content: string
   version: string

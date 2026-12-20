@@ -18,11 +18,7 @@ export interface ProjectAssistantChatMessage {
   role: 'user' | 'assistant'
   content: string
   runId?: string
-  model?: string
-  promptVersion?: string
-  latencyMs?: number | null
   tools?: AiAssistantToolResult[]
-  usage?: { inputTokens?: number; outputTokens?: number }
   feedback?: -1 | 1
   createdAt?: string
 }
@@ -96,32 +92,32 @@ export function getProjectAssistantToolLabel(name: string): string {
   return (
     {
       get_project_overview: '项目概览',
-      list_database_schemas: 'Schema',
+      list_database_schemas: '数据库架构',
       list_database_objects: '对象目录',
       get_database_object_detail: '对象定义',
       get_table_relationships: '关系分析',
-      list_edge_functions: 'Edge Functions',
-      get_supabase_capability_snapshot: '全域能力',
+      list_edge_functions: '云函数',
+      get_supabase_capability_snapshot: '项目功能',
       get_security_posture: '安全态势',
       get_performance_posture: '性能态势',
-      get_auth_overview: 'Auth',
-      get_storage_overview: 'Storage',
-      get_realtime_overview: 'Realtime',
+      get_auth_overview: '登录验证',
+      get_storage_overview: '文件存储',
+      get_realtime_overview: '实时更新',
       get_database_extensions: '数据库扩展',
-      get_async_capabilities: 'Cron / Queues / Vectors'
-    }[name] ?? name
+      get_async_capabilities: '定时任务、队列与向量检索'
+    }[name] ?? '相关资料'
   )
 }
 
 export function getProjectAssistantChatPhase(elapsedMs: number): string {
   if (elapsedMs < 2500) return '正在理解问题'
-  if (elapsedMs < 8000) return '正在查询项目元数据'
+  if (elapsedMs < 8000) return '正在查询项目信息'
   return '正在整理分析结果'
 }
 
 export function getProjectAssistantFailureMessage(errorMessage: string): string {
-  return /aborted|aborterror|signal|timeout|timed out/i.test(errorMessage)
-    ? '模型响应超时，请稍后重试；本次请求未修改任何项目数据。'
+  return /aborted|aborterror|signal|timeout|timed out|超时/i.test(errorMessage)
+    ? '项目分析超时，未修改任何项目数据。请稍后重试。'
     : errorMessage
 }
 
@@ -139,11 +135,7 @@ export function mapProjectAssistantConversationMessages(
       content: message.content,
       createdAt: message.createTime,
       runId: run?.id,
-      model: run?.model,
-      promptVersion: run?.promptVersion,
-      latencyMs: run?.latencyMs,
-      tools: run?.toolCalls,
-      usage: message.usage
+      tools: run?.toolCalls
     }
   })
 }
@@ -152,10 +144,10 @@ export function getProjectAssistantStatusLabel(
   status: ProjectAssistantStatusState,
   mode: ProjectAssistantSafetyMode
 ): string {
-  if (status.loading) return '能力检测中'
-  if (!status.online) return '服务待同步'
+  if (status.loading) return '正在连接'
+  if (!status.online) return '暂时无法连接'
   const modeLabel = mode === 'controlled_write' ? '受控变更' : '只读分析'
-  return `AI 在线 · ${modeLabel} · v${status.capabilities?.version || '-'}`
+  return `AI 在线 · ${modeLabel}`
 }
 
 export function getProjectAssistantStats(

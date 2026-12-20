@@ -61,10 +61,10 @@
               @click="api.toggleFocusMode()"
             />
           </ArtTooltip>
-          <ArtTooltip v-if="isProjectMode" content="打开 Supabase AI 工作台" placement="bottom">
+          <ArtTooltip v-if="isProjectMode" content="打开项目助手" placement="bottom">
             <ArtIconButton
               icon="ri:dashboard-line"
-              label="打开 Supabase AI 工作台"
+              label="打开项目助手"
               class="art-ai-assistant__header-button"
               @click="openProjectWorkbench"
             />
@@ -187,19 +187,10 @@
                     >
                   </div>
                   <div
-                    v-if="message.role === 'assistant' && hasMessageTrace(message)"
+                    v-if="message.role === 'assistant' && message.tools?.length"
                     class="art-ai-assistant__trace"
-                    aria-label="回答运行信息"
+                    aria-label="查询内容"
                   >
-                    <span class="art-icon-label" v-if="message.model">
-                      <ArtSvgIcon icon="ri:cpu-line" /> {{ message.model }}
-                    </span>
-                    <span class="art-icon-label" v-if="message.latencyMs != null">
-                      <ArtSvgIcon icon="ri:timer-line" /> {{ formatDurationMs(message.latencyMs) }}
-                    </span>
-                    <span class="art-icon-label" v-if="message.usage">
-                      <ArtSvgIcon icon="ri:braces-line" /> {{ getTokenTotal(message) }} tokens
-                    </span>
                     <span
                       v-for="tool in message.tools"
                       :key="tool.name"
@@ -211,7 +202,7 @@
                           tool.status === 'succeeded' ? 'ri:check-line' : 'ri:error-warning-line'
                         "
                       />
-                      {{ getToolLabel(tool.name) }}
+                      {{ getToolLabel(tool.name) }}{{ tool.status === 'failed' ? '查询失败' : '' }}
                     </span>
                   </div>
                 </div>
@@ -388,13 +379,6 @@
     time: string
     runId?: string
     tools?: AiAssistantToolResult[]
-    model?: string
-    promptVersion?: string
-    latencyMs?: number
-    usage?: {
-      inputTokens?: number
-      outputTokens?: number
-    }
     feedback?: -1 | 1
     isError?: boolean
     pageContext?: AiAssistantPageContext
@@ -438,38 +422,32 @@
   const assistantMode = ref<'business' | 'project'>('business')
   const assistantModeOptions = [
     { label: '业务助手', value: 'business' },
-    { label: 'Supabase', value: 'project' }
+    { label: '项目助手', value: 'project' }
   ]
   const isProjectMode = computed(() => assistantMode.value === 'project')
   const assistantModeLabel = computed(() => (isProjectMode.value ? '只读安全模式' : '权限内只读'))
   const assistantTitle = computed(() =>
-    isProjectMode.value ? 'Supabase 管理助手' : isSmisPage.value ? 'AI 安全助理' : 'AI 业务助理'
+    isProjectMode.value ? 'AI 项目助手' : isSmisPage.value ? 'AI 安全助理' : 'AI 业务助理'
   )
   const assistantIcon = computed(() =>
     isProjectMode.value ? 'ri:database-2-line' : 'ri:sparkling-2-fill'
   )
   const assistantEyebrow = computed(() =>
-    isProjectMode.value
-      ? 'SUPABASE PROJECT COPILOT'
-      : isSmisPage.value
-        ? 'SMIS SAFETY COPILOT'
-        : 'ART BUSINESS COPILOT'
+    isProjectMode.value ? '项目分析' : isSmisPage.value ? '安全管理' : '业务查询'
   )
   const welcomeTitle = computed(() =>
     isProjectMode.value ? '想了解项目里的什么？' : '今天想了解什么？'
   )
   const welcomeDescription = computed(() =>
     isProjectMode.value
-      ? '我可以只读查看数据库对象、DDL、外键关系和 Edge Function 元数据，并生成变更方案。'
+      ? '我可以帮你查看数据库结构、分析表之间的关系，或起草变更方案。'
       : isSmisPage.value
         ? '我会在你的数据权限内查询隐患、特殊作业、培训与安全知识，并生成可复核的安全交底提纲。'
-        : '支持跨页面连续对话。发送“当前页面”了解业务上下文，或发送“打开 + 菜单名称”前往有权访问的页面。'
+        : '发送“当前页面”查看能做哪些操作，或输入“打开”加菜单名称前往相应页面。切换页面后可以继续聊。'
   )
-  const dataCapabilityLabel = computed(() =>
-    isProjectMode.value ? '项目实时元数据' : '实时业务数据'
-  )
+  const dataCapabilityLabel = computed(() => (isProjectMode.value ? '项目信息' : '业务数据'))
   const thinkingText = computed(() =>
-    isProjectMode.value ? '正在读取并分析项目元数据…' : '正在查询并整理业务数据…'
+    isProjectMode.value ? '正在分析项目信息…' : '正在查询并整理业务数据…'
   )
   const composerPlaceholder = computed(() =>
     isProjectMode.value
@@ -478,8 +456,8 @@
   )
   const footerNotice = computed(() =>
     isProjectMode.value
-      ? '当前为只读安全模式：不会执行 DDL、DML 或任意 SQL。'
-      : 'AI 生成内容可能存在偏差，关键业务信息请以系统记录为准。'
+      ? '这里只提供分析和建议，不会执行 SQL 或修改数据。'
+      : 'AI 生成，重要信息请以系统记录为准。'
   )
   const drawerProps = {
     appendToBody: true,
@@ -553,18 +531,7 @@
       .filter((item) =>
         item.title.toLocaleLowerCase().includes(historyQuery.value.trim().toLocaleLowerCase())
       )
-      .map((item) => {
-        const lastReply = [...item.messages]
-          .reverse()
-          .find((message) => message.role === 'assistant')
-        return {
-          ...item,
-          lastMessage: item.messages.at(-1),
-          lastRun: lastReply?.model
-            ? { model: lastReply.model, latencyMs: lastReply.latencyMs }
-            : undefined
-        }
-      })
+      .map((item) => ({ ...item, lastMessage: item.messages.at(-1) }))
   )
   async function renameHistory(item: SavedChat): Promise<void> {
     try {
@@ -677,15 +644,15 @@
       const capabilities = pageCapabilities.value
       return {
         message: [
-          `当前页面：${pageTitle.value}（${route.path}）`,
+          `当前页面：${pageTitle.value}`,
           ...capabilities.map((item) =>
             [
               item.label ? `当前业务：${item.label}` : '',
               item.description || '',
-              item.routePath ? `业务路径：${item.routePath}` : '',
-              item.dataSources?.length ? `数据来源：${item.dataSources.join('、')}` : '',
-              item.filters ? `筛选条件：${JSON.stringify(item.filters)}` : '',
-              item.selection?.length ? `选中记录：${item.selection.join('、')}` : '',
+              content.includes('数据库表') && item.dataSources?.length
+                ? `数据来源：${item.dataSources.join('、')}`
+                : '',
+              item.selection?.length ? `已选中 ${item.selection.length} 条记录` : '',
               item.filterFields?.length
                 ? `可用筛选：${item.filterFields.join('、')}。示例：筛选：${item.filterFields[0]}=关键词`
                 : ''
@@ -693,7 +660,7 @@
               .filter(Boolean)
               .join('\n')
           ),
-          capabilities.length ? '' : '该页面尚未接入详细业务上下文。',
+          capabilities.length ? '' : '这个页面暂时没有操作说明。',
           '可发送“打开 + 菜单名称”前往其他页面。'
         ]
           .filter(Boolean)
@@ -968,16 +935,6 @@
     }
   }
 
-  function hasMessageTrace(message: ChatMessage): boolean {
-    return Boolean(
-      message.model || message.latencyMs != null || message.usage || message.tools?.length
-    )
-  }
-
-  function getTokenTotal(message: ChatMessage): number {
-    return (message.usage?.inputTokens || 0) + (message.usage?.outputTokens || 0)
-  }
-
   async function sendMessage(): Promise<void> {
     const content = state.input.trim()
     if (!content || state.sending || !isOnline.value) return
@@ -1036,11 +993,7 @@
         content: response.message,
         time: formatCurrentTime(),
         runId: response.runId,
-        tools: response.tools,
-        model: response.model,
-        promptVersion: response.promptVersion,
-        latencyMs: response.latencyMs,
-        usage: response.usage
+        tools: response.tools
       })
     } catch (error) {
       if (generation !== requestGeneration) return
@@ -1067,11 +1020,11 @@
   function getFriendlyErrorMessage(message: string): string {
     if (message.includes('超时') || message.toLowerCase().includes('timeout')) {
       if (isProjectMode.value) {
-        return '这次项目分析没有在规定时间内完成。你可以重新尝试；本次请求未修改任何项目数据。'
+        return '项目分析超时，未修改任何项目数据。请稍后重试。'
       }
-      return '这次请求没有在规定时间内完成。高频业务查询已启用快速通道，你可以重新尝试。'
+      return '回答超时，请稍后重试。'
     }
-    return `暂时无法完成这次请求：${message}`
+    return message
   }
 
   function getToolLabel(name: string): string {
@@ -1089,9 +1042,9 @@
       list_database_objects: '数据库对象',
       get_database_object_detail: '对象定义',
       get_table_relationships: '外键关系',
-      list_edge_functions: 'Edge Functions'
+      list_edge_functions: '云函数'
     }
-    return labels[name] ?? name
+    return labels[name] ?? '相关资料'
   }
 
   watch(

@@ -107,7 +107,7 @@ interface ProviderResult {
 class PlannerOutputError extends Error {
   readonly code = 'invalid_ai_output'
 
-  constructor(message = 'AI 模型返回格式不完整，系统已自动重试，请稍后再试') {
+  constructor(message = '项目建议不完整，请稍后重新生成') {
     super(message)
     this.name = 'PlannerOutputError'
   }
@@ -898,7 +898,7 @@ Deno.serve(async (request) => {
       return json(
         {
           code: 'missing_ai_key',
-          message: '尚未配置 AI 服务密钥，请在 Supabase Edge Function Secrets 中设置 OPENAI_API_KEY 或 AI_API_KEY'
+          message: '暂时无法生成项目建议，请联系管理员'
         },
         503
       )
@@ -1126,7 +1126,7 @@ Deno.serve(async (request) => {
         ? error.code
         : 'server_error'
     const message = isInvalidOutput
-      ? 'AI 模型连续返回了不完整的项目建议，系统已自动修复并切换备用模型，请稍后重试'
+      ? '项目建议不完整，请稍后重新生成'
       : error instanceof Error
         ? error.message
         : 'Unknown project planner error'

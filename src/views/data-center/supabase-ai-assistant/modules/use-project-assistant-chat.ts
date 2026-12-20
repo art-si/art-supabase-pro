@@ -11,7 +11,7 @@ import {
 } from '@/api/supabase-ai-assistant'
 import { getFriendlySupabaseErrorMessage } from '@/utils/supabase'
 import { downloadBlob } from '@/utils/file'
-import { formatDateTimeValue, formatDurationMs } from '@/utils/ui/format'
+import { formatDateTimeValue } from '@/utils/ui/format'
 import type {
   ProjectAssistantCapabilities,
   ProjectAssistantConversationSummary,
@@ -177,13 +177,7 @@ export function useProjectAssistantChat(options: UseProjectAssistantChatOptions)
         `## ${message.role === 'user' ? '用户' : '项目助手'}`,
         '',
         message.content,
-        '',
-        ...(message.runId
-          ? [
-              `> Run: ${message.runId} · ${message.model || '-'} · ${formatDurationMs(message.latencyMs)}`,
-              ''
-            ]
-          : [])
+        ''
       ])
     ].join('\n')
     downloadBlob(
@@ -323,11 +317,7 @@ export function useProjectAssistantChat(options: UseProjectAssistantChatOptions)
         role: 'assistant',
         content: response.message,
         runId: response.runId,
-        model: response.model,
-        promptVersion: response.promptVersion,
-        latencyMs: response.latencyMs,
-        tools: response.tools,
-        usage: response.usage
+        tools: response.tools
       })
     } catch (error) {
       if (controller.signal.aborted || requestId !== activeChatRequest) return
@@ -335,7 +325,7 @@ export function useProjectAssistantChat(options: UseProjectAssistantChatOptions)
       chat.messages.push({
         id: crypto.randomUUID(),
         role: 'assistant',
-        content: `暂时无法完成这次请求：${getProjectAssistantFailureMessage(errorMessage)}`
+        content: getProjectAssistantFailureMessage(errorMessage)
       })
     } finally {
       if (requestId === activeChatRequest) {

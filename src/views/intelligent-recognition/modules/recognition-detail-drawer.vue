@@ -137,7 +137,7 @@
   import { ElTabs, ElTabPane } from 'element-plus'
   import { copyTextToClipboard } from '@/utils/file/clipboard'
 
-  import { createDateTimeFormatter, formatArtValue, formatDurationMs } from '@/utils/ui/format'
+  import { createDateTimeFormatter, formatArtValue } from '@/utils/ui/format'
   import { formatSensitiveNumberWithAffix } from '@/utils/field-permission'
 
   import ArtAsyncState from '@/components/core/feedback/art-async-state/index.vue'
@@ -288,8 +288,6 @@
   })
 
   const auditData = computed(() => ({
-    model: detail.data?.run?.model || '未记录',
-    latency: formatDurationMs(detail.data?.run?.latencyMs),
     creator: detail.data?.createBy || '-',
     createTime: formatDateTime(detail.data?.createTime),
     reviewedAt: formatDateTime(detail.data?.reviewedAt),
@@ -300,8 +298,6 @@
   }))
 
   const auditItems: ArtDescriptionItem<Record<string, string>>[] = [
-    { key: 'model', label: '识别模型', field: 'model' },
-    { key: 'latency', label: '运行耗时', field: 'latency' },
     { key: 'creator', label: '发起人', field: 'creator' },
     { key: 'createTime', label: '发起时间', field: 'createTime' },
     { key: 'reviewedAt', label: '复核时间', field: 'reviewedAt' },

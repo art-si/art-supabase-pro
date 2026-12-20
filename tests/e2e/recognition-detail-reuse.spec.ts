@@ -7,7 +7,9 @@ test.setTimeout(90_000)
 
 for (const theme of ['light', 'dark']) {
   for (const latency of [0, 12345]) {
-    test(`识别详情保留零值和公共格式 theme=${theme} latency=${latency}`, async ({ page }, info) => {
+    test(`识别详情保留零值和审计信息，隐藏模型与耗时 theme=${theme} latency=${latency}`, async ({
+      page
+    }, info) => {
       await prepareIsolatedSession(page)
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
@@ -17,6 +19,8 @@ for (const theme of ['light', 'dark']) {
             id: 'recognition-test',
             feature: 'invoice_ocr',
             status: 'applied',
+            create_by: '验收发起人',
+            create_time: '2026-12-10T06:30:00Z',
             confidence: 0.9,
             proposed_payload: {
               invoiceNo: 'TEST-001',
@@ -51,7 +55,10 @@ for (const theme of ['light', 'dark']) {
           .filter({ has: page.getByText(label, { exact: true }) })
         await expect(field.locator('strong')).toHaveText(expected)
       }
-      await expect(page.getByText(latency === 0 ? '0 ms' : '12.3 s', { exact: true })).toBeVisible()
+      const detail = page.locator('.recognition-detail')
+      await expect(detail.getByText('验收发起人', { exact: true })).toBeVisible()
+      await expect(detail.getByText('2026-12-10 14:30', { exact: true })).toBeVisible()
+      await expect(detail).not.toContainText(/识别模型|测试模型|运行耗时|0 ms|12\.3 s/)
       await fields.scrollIntoViewIfNeeded()
       await page.screenshot({
         path: info.outputPath('recognition-values.png'),

@@ -28,13 +28,13 @@ export async function requestAiProviderWithFallback<T>(
 export function getAiProviderFailure(error: unknown): { code: string; message: string } | null {
   if (!(error instanceof AiProviderRequestError)) return null
   if (error.status === 404 || error.status === 410) {
-    return { code: 'provider_model_unavailable', message: '当前配置的模型已下线或不可用，请联系平台管理员在 AI 配置中切换可用模型' }
+    return { code: 'provider_model_unavailable', message: 'AI 暂时无法使用，请联系管理员' }
   }
   if (error.status === 401 || error.status === 403) {
-    return { code: 'provider_auth_failed', message: '模型服务鉴权失败，请联系平台管理员核对服务密钥与接口地址' }
+    return { code: 'provider_auth_failed', message: 'AI 暂时无法使用，请联系管理员' }
   }
   if (error.status === 429) {
-    return { code: 'provider_rate_limited', message: '模型服务请求较多，请稍后重试' }
+    return { code: 'provider_rate_limited', message: '当前使用人数较多，请稍后再试' }
   }
-  return { code: 'provider_request_failed', message: '模型服务暂时不可用，请稍后重试' }
+  return { code: 'provider_request_failed', message: 'AI 暂时无法回答，请稍后重试' }
 }

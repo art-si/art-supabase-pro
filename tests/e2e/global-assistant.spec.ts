@@ -23,7 +23,9 @@ test('global assistant preserves conversation across navigation and reload, rest
         conversationId: 'test-conversation',
         runId: 'test-run',
         message: '已结合当前页面回答',
-        tools: []
+        model: 'NVIDIA/qa-model',
+        usage: { inputTokens: 120, outputTokens: 60 },
+        tools: [{ name: 'internal_test_lookup', status: 'succeeded' }]
       }
     })
   })
@@ -44,9 +46,11 @@ test('global assistant preserves conversation across navigation and reload, rest
   await send('打开列配置')
   await drawer.getByRole('button', { name: '列配置', exact: true }).click()
   await send('解释业务流程')
-  await expect(drawer.getByText('模型服务鉴权失败', { exact: false })).toBeVisible()
+  await expect(drawer.getByText('AI 暂时无法使用，请联系管理员', { exact: true })).toBeVisible()
   await drawer.getByRole('button', { name: '重新尝试' }).click()
   await expect(drawer.getByText('已结合当前页面回答', { exact: true })).toBeVisible()
+  const technicalCopy = /NVIDIA|qa-model|tokens|模型|鉴权|密钥|internal_test_lookup/i
+  await expect(drawer).not.toContainText(technicalCopy)
   await expect(
     drawer.locator('.art-ai-assistant__message-content').filter({ hasText: /^解释业务流程$/ })
   ).toHaveCount(1)
@@ -67,11 +71,13 @@ test('global assistant preserves conversation across navigation and reload, rest
   await expect(historyDrawer.getByText('暂无会话历史')).toBeVisible()
   await historyDrawer.getByPlaceholder('搜索会话标题').fill('当前页面')
   await expect(historyDrawer.locator('.history-select')).toHaveCount(1)
+  await expect(historyDrawer).not.toContainText(technicalCopy)
   await page.screenshot({ path: `.artifacts/assistant-history-${test.info().project.name}.png` })
   await historyDrawer.locator('.history-select').click()
   await expect(historyDrawer).not.toBeVisible()
   await expect(drawer.getByText('已结合当前页面回答', { exact: true })).toBeVisible()
   await expect(drawer.getByText('服务已连接', { exact: true })).toHaveCount(0)
+  await expect(drawer).not.toContainText(technicalCopy)
   await page.screenshot({ path: `.artifacts/global-assistant-${test.info().project.name}.png` })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
     true

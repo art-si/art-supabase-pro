@@ -61,7 +61,7 @@ export function useProjectPlannerView(options: UseProjectPlannerViewOptions) {
   )
   const toolbarSubtitle = computed(() => {
     if (batchView.value.latestBatchHasSuggestions && options.state.latestBatch) {
-      return `最近由 ${options.state.latestBatch.model} 生成 · ${formatProjectPlannerTime(options.state.latestBatch.createTime)}`
+      return `最近生成 · ${formatProjectPlannerTime(options.state.latestBatch.createTime)}`
     }
     if (batchView.value.latestAvailableSuggestions.length) {
       return `最近可用建议 · ${formatProjectPlannerTime(
@@ -69,7 +69,7 @@ export function useProjectPlannerView(options: UseProjectPlannerViewOptions) {
       )}`
     }
     if (options.capabilities.value?.providerConfigured) {
-      return `已连接 ${options.capabilities.value.provider} · ${options.capabilities.value.model}`
+      return '选择关注方向和工作量，即可生成建议'
     }
     return '生成后会根据反馈持续调整排序'
   })

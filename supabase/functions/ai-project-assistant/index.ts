@@ -11,7 +11,7 @@ import {
   resolveAiProviderEndpoints,
   type AiProviderEndpoint
 } from '../_shared/ai-provider-endpoints.ts'
-import { loadPublishedAiPrompt } from '../_shared/ai-prompt-template.ts'
+import { ASSISTANT_REPLY_GUIDANCE, loadPublishedAiPrompt } from '../_shared/ai-prompt-template.ts'
 
 const FEATURE = 'project_assistant'
 const PROJECT_REF = 'ckbftoopuyophiebamwy'
@@ -1112,7 +1112,7 @@ Deno.serve(async (req) => {
     const providerMessages: ProviderMessage[] = [
       {
         role: 'system',
-        content: `${publishedPrompt.content}\n当前页面上下文：${JSON.stringify(conversationContext)}`
+        content: [publishedPrompt.content, ASSISTANT_REPLY_GUIDANCE, `当前页面上下文：${JSON.stringify(conversationContext)}`].join('\n')
       },
       ...messages.map((item) => ({ role: item.role, content: item.content }))
     ]
@@ -1273,7 +1273,7 @@ Deno.serve(async (req) => {
       {
         code: providerTimedOut ? 'provider_timeout' : (providerFailure?.code ?? 'server_error'),
         message: providerTimedOut
-          ? '模型响应超时，请稍后重试'
+          ? '项目分析超时，请稍后重试'
           : (providerFailure?.message ?? '助手服务暂时不可用，请稍后重试')
       },
       providerTimedOut ? 504 : 500

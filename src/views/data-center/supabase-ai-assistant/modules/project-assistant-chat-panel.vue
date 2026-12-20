@@ -84,14 +84,9 @@
         <div>
           <div class="project-assistant__message-content">{{ message.content }}</div>
           <div
-            v-if="message.role === 'assistant' && (message.runId || message.tools?.length)"
+            v-if="message.role === 'assistant' && message.tools?.length"
             class="project-assistant__message-trace"
           >
-            <span v-if="message.model">{{ message.model }}</span>
-            <span v-if="message.latencyMs != null">{{ formatDurationMs(message.latencyMs) }}</span>
-            <span v-if="message.usage">
-              {{ (message.usage.inputTokens || 0) + (message.usage.outputTokens || 0) }} tokens
-            </span>
             <ElTag
               v-for="tool in message.tools"
               :key="`${message.id}:${tool.name}`"
@@ -99,7 +94,7 @@
               :type="tool.status === 'succeeded' ? 'success' : 'danger'"
               effect="plain"
             >
-              {{ getToolLabel(tool.name) }}
+              {{ getToolLabel(tool.name) }}{{ tool.status === 'failed' ? '查询失败' : '' }}
             </ElTag>
           </div>
           <div v-if="message.role === 'assistant'" class="project-assistant__message-actions">

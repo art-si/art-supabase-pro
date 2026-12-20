@@ -385,14 +385,8 @@ Deno.serve(async (request) => {
   console.error('ai-website-wordmark failed', providerErrorMessage)
   await finishRun('failed', resolvedModel, 'image_generation_failed', providerErrorMessage)
 
-  const responseMessage = providerErrors.some((message) => /HTTP 401/.test(message))
-    ? 'AI 图片服务密钥无效，请在 AI 配置中心更新密钥后重试'
-    : providerErrors.some((message) => /HTTP 403/.test(message))
-      ? '当前 API 项目尚未获得图片生成模型权限，请检查计费层级与模型访问权限'
-      : providerErrors.some((message) => /HTTP 429/.test(message))
-      ? 'AI 图片服务额度不足或请求过于频繁'
-      : providerErrors.some((message) => /HTTP 404/.test(message))
-        ? '当前账号尚未开通可用的 AI 图片模型'
-        : 'AI 品牌字图生成失败，请稍后重试'
+  const responseMessage = providerErrors.some((message) => /HTTP 40[134]/.test(message))
+    ? '暂时无法生成品牌字图，请联系管理员'
+    : '品牌字图生成失败，请稍后重试'
   return json({ code: 'image_generation_failed', message: responseMessage }, 502)
 })

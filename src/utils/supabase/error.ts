@@ -28,7 +28,19 @@ export function wasErrorUserNotified(error: unknown): boolean {
   return false
 }
 
+const AI_UNAVAILABLE = 'AI 暂时无法使用，请联系管理员'
+const AI_RETRY = 'AI 暂时无法回答，请稍后重试'
+
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  provider_auth_failed: AI_UNAVAILABLE,
+  provider_model_unavailable: AI_UNAVAILABLE,
+  model_unavailable: '暂时无法智能填单，请联系管理员或手动填写',
+  model_not_found: AI_UNAVAILABLE,
+  model_retired: AI_UNAVAILABLE,
+  missing_ai_key: '暂时无法生成项目建议，请联系管理员',
+  provider_rate_limited: '当前提问较多，请稍后再试',
+  provider_request_failed: AI_RETRY,
+  provider_timeout: 'AI 处理超时，请稍后重试',
   password_not_set: '账号尚未设置登录密码，请联系管理员设置后重试',
   invalid_username_or_password: '账号或密码错误，请重新输入',
   password_policy_rejected: '密码不符合安全要求，请重新设置后登录',
@@ -125,12 +137,12 @@ const ERROR_NAME_MESSAGES: Record<string, string> = {
 
 const MESSAGE_RULES: Array<{ pattern: RegExp; message: string }> = [
   {
-    pattern: /AI provider request failed with HTTP (401|403)\b/i,
-    message: '模型服务鉴权失败，请联系平台管理员检查服务密钥'
+    pattern: /AI provider request failed with HTTP (401|403|404|410)\b/i,
+    message: AI_UNAVAILABLE
   },
   {
-    pattern: /AI provider request failed with HTTP (404|410)\b/i,
-    message: '当前模型服务不可用，请联系平台管理员检查模型配置'
+    pattern: /AI provider request failed|AI provider is not configured/i,
+    message: AI_RETRY
   },
   {
     pattern: /invalid login credentials|login credentials or grant type not recognized/i,
@@ -329,6 +341,12 @@ function hasChineseText(value: string): boolean {
 function isSafeBusinessMessage(value: string): boolean {
   if (!hasChineseText(value) || value.length > 160) return false
   if (value.startsWith('{') || value.startsWith('[')) return false
+  if (
+    /模型服务|AI 模型|模型已下线|模型配置|AI.*(?:密钥|服务商|备用模型)|OPENAI_API_KEY|AI_API_KEY|NVIDIA|nemotron/i.test(
+      value
+    )
+  )
+    return false
   return !/sqlstate|postgres|postgrest|supabase|stack|\b(select|insert|update|delete)\b|relation |column |constraint /i.test(
     value
   )

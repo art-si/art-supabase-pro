@@ -7,7 +7,7 @@
   {
     "path": "modules/art-supabase-fms",
     "url": "https://gitee.com/art-si/art-supabase-fms.git",
-    "ref": "659659a8147c6381cdd38c0f2303e977f40a1224"
+    "ref": "fda7b6766f59c4335ac24e7eb4b93f72d2de2890"
   },
   {
     "path": "modules/art-supabase-hr",
@@ -22,7 +22,7 @@
   {
     "path": "modules/art-supabase-tms",
     "url": "https://gitee.com/art-si/art-supabase-tms.git",
-    "ref": "f25c3c694c7ba28f55e42fbc694fb8d8f9beab20"
+    "ref": "e55c48e2ff081b9306dde758447cc357ca53a9fe"
   },
   {
     "path": "modules/art-supabase-doc",

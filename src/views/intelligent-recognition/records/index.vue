@@ -2,7 +2,7 @@
   <div class="art-full-height business-workspace-page recognition-records">
     <RecognitionPageHero
       title="识别记录"
-      subtitle="集中查询识别结果、模型运行信息与业务采用状态，便于追溯每一次 AI 建议。"
+      subtitle="查看识别结果、复核记录和关联单据，确认哪些内容已被采用。"
       :metrics="heroMetrics"
       :loading="overviewLoading"
       :error="overviewError"

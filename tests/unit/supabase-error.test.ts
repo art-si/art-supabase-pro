@@ -271,11 +271,23 @@ test('provider authorization failures remain distinct from application login fai
   }
   assert.equal(
     (await createFriendlySupabaseFunctionError(error)).message,
-    '模型服务鉴权失败，请联系平台管理员检查服务密钥'
+    'AI 暂时无法使用，请联系管理员'
   )
   assert.equal(isSupabaseSessionFailure(error), false)
   assert.equal(
     getFriendlySupabaseErrorMessage(new Error('AI provider request failed with HTTP 410')),
-    '当前模型服务不可用，请联系平台管理员检查模型配置'
+    'AI 暂时无法使用，请联系管理员'
+  )
+})
+
+test('AI failures keep provider details out of business messages', () => {
+  for (const code of ['provider_model_unavailable', 'provider_auth_failed', 'model_retired']) {
+    const error = { code, message: 'NVIDIA 模型服务不可用，请检查服务密钥' }
+    assert.equal(getFriendlySupabaseErrorMessage(error), 'AI 暂时无法使用，请联系管理员')
+  }
+  assert.equal(getFriendlySupabaseErrorMessage({ message: '模型服务鉴权失败' }, '请重试'), '请重试')
+  assert.equal(
+    getFriendlySupabaseErrorMessage({ code: 'provider_rate_limited' }),
+    '当前提问较多，请稍后再试'
   )
 })
