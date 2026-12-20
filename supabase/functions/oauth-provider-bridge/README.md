@@ -1,4 +1,17 @@
-# 微信、企业微信、飞书 OAuth 适配
+# 微信、企业微信、飞书与钉钉 OAuth 适配
+
+## 钉钉联调准备
+
+钉钉适配需要单独登记应用。未设置 DINGTALK_CLIENT_ID 时，钉钉路由保持关闭。原有三个提供方不依赖此设置。
+
+1. 在钉钉开放平台应用中核对授权范围 openid 和回调地址 `https://ckbftoopuyophiebamwy.supabase.co/functions/v1/oauth-provider-bridge/dingtalk/callback`。钉钉回传的 authCode 经此端点转换，再连同原 state 转给 Supabase 固定回调。
+2. 将相同的 Client ID 配入函数环境 DINGTALK_CLIENT_ID。在 Supabase Auth 的自定义 OAuth 提供方 custom:dingtalk 中配置客户端凭据。不要把 Client Secret 放进前端、配置示例、截图或日志。
+3. 以该函数根地址为基准，依次使用 `/dingtalk/authorize`、`/dingtalk/token` 和 `/dingtalk/userinfo`。身份键使用当前应用的 openId，不凭未验证邮箱合并平台账号。真实授权后需核对账号绑定和平台准入。
+4. 在 Auth 重定向白名单单独登记 `com.artsi.mobileworkspace://auth/callback`，核对拒绝、取消、过期、回跳、正确账号及注销会话。以上步骤通过后方可把 dingtalk 加入工作台的鸿蒙启用渠道。
+
+接口依据见[钉钉开发者百科的浏览器授权说明](https://open-dingtalk.github.io/developerpedia/docs/develop/permission/token/browser/get_user_app_token_browser/)。
+
+## 原有三种授权方式
 
 `oauth-provider-bridge` 把三家身份平台的非标准响应转换为 Supabase Custom OAuth Provider
 要求的标准 `token` 与 `userinfo` 响应。函数不创建业务用户、不读写数据库，也不保存上游

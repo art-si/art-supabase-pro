@@ -19,7 +19,7 @@ const createHandler = (fetcher: typeof fetch = fetch, wecomAgentId?: string) =>
   )
 
 const createAuthorizeRequest = (
-  provider: 'wechat' | 'wecom' | 'feishu',
+  provider: 'wechat' | 'wecom' | 'feishu' | 'dingtalk',
   extra: Record<string, string> = {}
 ): Request => {
   const url = new URL(`${BRIDGE_URL}/${provider}/authorize`)
@@ -32,7 +32,7 @@ const createAuthorizeRequest = (
 }
 
 const createTokenRequest = (
-  provider: 'wechat' | 'wecom' | 'feishu',
+  provider: 'wechat' | 'wecom' | 'feishu' | 'dingtalk',
   code = 'authorization-code'
 ): Request => {
   const credentials = btoa('client-id:client-secret')
@@ -55,6 +55,92 @@ const json = (body: unknown, status = 200): Response =>
     status,
     headers: { 'Content-Type': 'application/json' }
   })
+
+const createDingTalkHandler = (fetcher: typeof fetch, dingtalkClientId = 'client-id') =>
+  createOAuthProviderBridge(
+    {
+      issuer: BRIDGE_URL,
+      signingSecret: SIGNING_SECRET,
+      callbackUrl: CALLBACK_URL,
+      dingtalkClientId
+    },
+    { fetch: fetcher, now: () => FIXED_NOW }
+  )
+
+test('DingTalk binds the client, maps authCode and sends no unverified address', async () => {
+  const fetcher: typeof fetch = async (url, init) => {
+    assert.equal(init?.redirect, 'error')
+    if (String(url) === 'https://api.dingtalk.com/v1.0/oauth2/userAccessToken') {
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        code: 'authorization-code',
+        grantType: 'authorization_code',
+        clientId: 'client-id',
+        clientSecret: 'client-secret'
+      })
+      return json({ accessToken: 'test-ding-access' })
+    }
+    assert.equal(String(url), 'https://api.dingtalk.com/v1.0/contact/users/me')
+    assert.equal(new Headers(init?.headers).get('x-acs-dingtalk-access-token'), 'test-ding-access')
+    return json({ openId: 'example-subject', nick: '测试', email: 'unconfirmed@example.invalid' })
+  }
+  const handler = createDingTalkHandler(fetcher)
+  assert.equal((await createHandler(fetcher)(createAuthorizeRequest('dingtalk'))).status, 503)
+  assert.equal(
+    (await handler(createAuthorizeRequest('dingtalk', { client_id: 'another-client' }))).status,
+    400
+  )
+  const loc = new URL((await handler(createAuthorizeRequest('dingtalk'))).headers.get('location')!)
+  assert.equal(loc.origin, 'https://login.dingtalk.com')
+  assert.equal(loc.searchParams.get('scope'), 'openid')
+  const callback = BRIDGE_URL + '/dingtalk/callback'
+  assert.equal(loc.searchParams.get('redirect_uri'), callback)
+  const ret = await handler(
+    new Request(callback + '?authCode=example&state=ok&redirect_uri=https://other.invalid')
+  )
+  assert.equal(ret.headers.get('location'), CALLBACK_URL + '?state=ok&code=example')
+  assert.equal((await handler(new Request(callback + '?authCode=example'))).status, 400)
+  assert.equal(
+    (await handler(new Request(callback + '?authCode=first&code=other&state=ok'))).status,
+    400
+  )
+  assert.equal(
+    (await handler(new Request(callback + '?state=ok&error=cancel'))).headers.get('location'),
+    CALLBACK_URL + '?state=ok&error=access_denied'
+  )
+  const token = await handler(createTokenRequest('dingtalk'))
+  assert.equal(token.status, 200)
+  const access = (await token.json()).access_token
+  const user = await handler(
+    new Request(BRIDGE_URL + '/dingtalk/userinfo', {
+      headers: { Authorization: 'Bearer ' + access }
+    })
+  )
+  const body = await user.json()
+  assert.equal(body.sub, 'example-subject')
+  assert.equal(body.email, undefined)
+  assert.equal(body.email_verified, false)
+  const changedApp = createDingTalkHandler(fetcher, 'different-client')
+  const rejected = await changedApp(
+    new Request(BRIDGE_URL + '/dingtalk/userinfo', {
+      headers: { Authorization: 'Bearer ' + access }
+    })
+  )
+  assert.equal(rejected.status, 401)
+})
+
+test('DingTalk rejects provider errors without relaying diagnostic text', async () => {
+  for (const status of [200, 400]) {
+    const handler = createDingTalkHandler(async () =>
+      json({ code: 'invalid.code', msg: 'private-diagnostic', accessToken: 'unused' }, status)
+    )
+    const response = await handler(createTokenRequest('dingtalk'))
+    assert.equal(response.status, 400)
+    assert.deepEqual(await response.json(), {
+      error: 'invalid_grant',
+      error_description: '钉钉授权失败，请重新登录'
+    })
+  }
+})
 
 test('builds the official WeChat website QR authorization URL', async () => {
   const response = await createHandler()(createAuthorizeRequest('wechat'))

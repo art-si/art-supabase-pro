@@ -1,4 +1,4 @@
-export type OAuthBridgeProvider = 'wechat' | 'wecom' | 'feishu'
+export type OAuthBridgeProvider = 'wechat' | 'wecom' | 'feishu' | 'dingtalk'
 
 type JsonRecord = Record<string, unknown>
 
@@ -15,6 +15,7 @@ export interface OAuthBridgeConfig {
   issuer: string
   signingSecret: string
   wecomAgentId?: string
+  dingtalkClientId?: string
 }
 
 export interface OAuthBridgeDependencies {
@@ -37,8 +38,9 @@ const TOKEN_AUDIENCE = 'supabase-custom-oauth'
 const TOKEN_TTL_SECONDS = 10 * 60
 const MAX_PROVIDER_RESPONSE_BYTES = 64 * 1024
 const PROVIDER_TIMEOUT_MS = 12_000
-const PROVIDERS = new Set<OAuthBridgeProvider>(['wechat', 'wecom', 'feishu'])
-const ACTIONS = new Set(['authorize', 'token', 'userinfo', 'qr-prepare'])
+const PROVIDERS = new Set<OAuthBridgeProvider>(['wechat', 'wecom', 'feishu', 'dingtalk'])
+type OAuthBridgeAction = 'authorize' | 'token' | 'userinfo' | 'qr-prepare' | 'callback'
+const ACTIONS = new Set<OAuthBridgeAction>(['authorize', 'token', 'userinfo', 'qr-prepare', 'callback'])
 
 const responseHeaders = {
   'Cache-Control': 'no-store',
@@ -146,6 +148,7 @@ const signIdentityToken = async (
     exp: issuedAt + TOKEN_TTL_SECONDS,
     sub: identity.subject,
     provider: identity.provider,
+    app_id: identity.provider === 'dingtalk' ? config.dingtalkClientId : undefined,
     name: identity.name,
     email: identity.email,
     email_verified: Boolean(identity.email),
@@ -200,17 +203,21 @@ const verifyIdentityToken = async (
 
 const parseRoute = (
   pathname: string
-): { provider: OAuthBridgeProvider; action: 'authorize' | 'token' | 'userinfo' | 'qr-prepare' } => {
+): { provider: OAuthBridgeProvider; action: OAuthBridgeAction } => {
   const segments = pathname.split('/').filter(Boolean)
   const functionIndex = segments.lastIndexOf('oauth-provider-bridge')
   const provider = segments[functionIndex + 1]
   const action = segments[functionIndex + 2]
-  if (functionIndex < 0 || !PROVIDERS.has(provider as OAuthBridgeProvider) || !ACTIONS.has(action)) {
+  if (
+    functionIndex < 0 ||
+    !PROVIDERS.has(provider as OAuthBridgeProvider) ||
+    !ACTIONS.has(action as OAuthBridgeAction)
+  ) {
     throw new OAuthBridgeError('invalid_request', 'OAuth 适配地址无效', 404)
   }
   return {
     provider: provider as OAuthBridgeProvider,
-    action: action as 'authorize' | 'token' | 'userinfo' | 'qr-prepare'
+    action: action as OAuthBridgeAction
   }
 }
 
@@ -261,6 +268,20 @@ const buildAuthorizationUrl = (
   }
   if (!state || state.length > 1024) {
     throw new OAuthBridgeError('invalid_request', '缺少有效的 state')
+  }
+
+  if (provider === 'dingtalk') {
+    if (clientId !== config.dingtalkClientId) {
+      throw new OAuthBridgeError('invalid_client', '钉钉应用配置不匹配')
+    }
+    const target = new URL('https://login.dingtalk.com/oauth2/auth')
+    target.searchParams.set('response_type', 'code')
+    target.searchParams.set('client_id', clientId)
+    target.searchParams.set('scope', 'openid')
+    target.searchParams.set('prompt', 'consent')
+    target.searchParams.set('redirect_uri', config.issuer + '/dingtalk/callback')
+    target.searchParams.set('state', state)
+    return target
   }
 
   if (provider === 'wechat') {
@@ -676,6 +697,75 @@ const exchangeFeishuCode = async (
   }
 }
 
+// DingTalk returns authCode. Only forward the authorization code and Supabase state
+// to the configured callback. Never accept a caller-supplied return address.
+const dingTalkCallback = (request: Request, config: OAuthBridgeConfig): Response => {
+  const params = new URL(request.url).searchParams
+  const state = params.get('state')
+  const code = params.get('authCode') || params.get('code')
+  if (
+    request.method !== 'GET' ||
+    !state?.trim() ||
+    state.length > 1024 ||
+    ['authCode', 'code', 'state'].some((key) => params.getAll(key).length > 1) ||
+    (params.has('authCode') && params.has('code') && params.get('authCode') !== params.get('code'))
+  ) {
+    throw new OAuthBridgeError('invalid_request', '钉钉回调参数不完整')
+  }
+  const target = new URL(config.callbackUrl)
+  target.searchParams.set('state', state)
+  if (params.has('error') || !code?.trim() || code.length > 2048) {
+    target.searchParams.set('error', 'access_denied')
+  } else {
+    target.searchParams.set('code', code)
+  }
+  return createRedirectResponse(target)
+}
+
+const exchangeDingTalkCode = async (
+  fetcher: typeof fetch,
+  clientId: string,
+  clientSecret: string,
+  code: string
+): Promise<NormalizedIdentity> => {
+  // Provider diagnostics can contain request details. Keep them out of the OAuth response.
+  const request = async (path: string, init: RequestInit): Promise<JsonRecord> => {
+    try {
+      const data = await fetchProviderJson(fetcher, `https://api.dingtalk.com/v1.0/${path}`, init)
+      if (
+        !data.error &&
+        (data.code === undefined || getNumber(data.code) === 0) &&
+        (data.errcode === undefined || getNumber(data.errcode) === 0)
+      ) {
+        return data
+      }
+    } catch (error) {
+      if (!(error instanceof OAuthBridgeError) || error.code !== 'invalid_grant') throw error
+    }
+    throw new OAuthBridgeError('invalid_grant', '钉钉授权失败，请重新登录')
+  }
+  const grant = await request('oauth2/userAccessToken', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientId, clientSecret, code, grantType: 'authorization_code' })
+  })
+  const access = getText(grant.accessToken)
+  if (!access) throw new OAuthBridgeError('invalid_grant', '钉钉未返回有效凭据')
+  const profile = await request('contact/users/me', {
+    headers: { 'x-acs-dingtalk-access-token': access }
+  })
+  const subject = getText(profile.openId)
+  if (!subject) throw new OAuthBridgeError('invalid_grant', '未取得钉钉用户标识')
+  // Do not link existing accounts by email or phone from an unverified claim.
+  return {
+    subject,
+    name: getText(profile.nick),
+    picture: getText(profile.avatarUrl),
+    email: '',
+    provider: 'dingtalk'
+  }
+}
+
 const exchangeCode = async (
   provider: OAuthBridgeProvider,
   request: Request,
@@ -700,6 +790,11 @@ const exchangeCode = async (
     identity = await exchangeWechatCode(dependencies.fetch, clientId, clientSecret, code)
   } else if (provider === 'wecom') {
     identity = await exchangeWecomCode(dependencies.fetch, clientId, clientSecret, code)
+  } else if (provider === 'dingtalk') {
+    if (clientId !== config.dingtalkClientId) {
+      throw new OAuthBridgeError('invalid_client', '钉钉应用配置不匹配')
+    }
+    identity = await exchangeDingTalkCode(dependencies.fetch, clientId, clientSecret, code)
   } else {
     identity = await exchangeFeishuCode(
       dependencies.fetch,
@@ -732,7 +827,10 @@ const getUserInfo = async (
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : ''
   if (!token) throw new OAuthBridgeError('invalid_token', '缺少登录凭证', 401)
   const payload = await verifyIdentityToken(token, config, dependencies.now())
-  if (payload.provider !== provider) {
+  if (
+    payload.provider !== provider ||
+    (provider === 'dingtalk' && payload.app_id !== config.dingtalkClientId)
+  ) {
     throw new OAuthBridgeError('invalid_token', '登录凭证与身份渠道不匹配', 401)
   }
   const subject = getText(payload.sub)
@@ -777,6 +875,15 @@ export const createOAuthProviderBridge = (
     try {
       assertRuntimeConfig(config)
       const route = parseRoute(new URL(request.url).pathname)
+      if (route.provider === 'dingtalk' && !config.dingtalkClientId) {
+        throw new OAuthBridgeError('invalid_request', '钉钉登录尚未配置', 503)
+      }
+      if (route.action === 'callback') {
+        if (route.provider !== 'dingtalk') {
+          throw new OAuthBridgeError('invalid_request', '回调地址无效', 404)
+        }
+        return dingTalkCallback(request, config)
+      }
       if (route.action === 'qr-prepare') {
         if (route.provider !== 'feishu') {
           throw new OAuthBridgeError('invalid_request', '仅飞书支持页内扫码', 404)
