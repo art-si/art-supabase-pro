@@ -49,7 +49,8 @@ begin
   result:=public.manage_application('bind',result||jsonb_build_object('menuId',parent,'sourceCode','platform'));
   if (select count(*) from public.sys_menu where app_code=key)<>3 or not exists(select from public.sys_menu where id=leaf and component='/dashboard/console' and path='page') then
     raise exception 'lost ownership or route'; end if;
-  result:=public.manage_application('edit',settings||result||jsonb_build_object('name','验收改名','defaultMenuId',leaf,'shortName','QAT','themeColor','#127CBE'));
+  settings:=settings||jsonb_build_object('name','验收改名','defaultMenuId',leaf,'shortName','QAT','themeColor','#127CBE','iconUrl','https://qa.invalid/custom.png');
+  result:=public.manage_application('edit',settings||result);
   ok:=false;
   begin perform public.manage_application('endpoint',result||'{"client":"h5","environment":"production","url":"https://test.invalid/","trustedOrigin":"https://other.invalid","visible":true,"enabled":true}'::jsonb);
   exception when raise_exception then ok:=true; end;
@@ -71,6 +72,11 @@ begin
       when 'ordinary_forged' then jsonb_build_object('x-art-tenant-scope',other)::text else '{}' end,true);
     select a into strict entry from jsonb_array_elements(public.get_accessible_applications('web','production')) a where a->>'code'=key;
     if entry->>'name'<>'验收改名' or entry->>'shortName'<>'QAT' or (entry->>'defaultMenuId')::uuid<>leaf then raise exception 'directory did not update';end if;
+    if entry->>'iconUrl' is distinct from settings->>'iconUrl' or
+       not exists(select from jsonb_array_elements(public.get_accessible_applications('h5','development')) a
+         where a->>'code'=key and a->>'iconUrl'=settings->>'iconUrl' and a->>'icon'=settings->>'icon') then
+      raise exception 'custom application icon or fallback lost: %',modes;
+    end if;
     if not exists(select from jsonb_array_elements(public.get_accessible_applications('h5','development')) a where a->>'code'=key and a->>'trustedOrigin'='http://localhost:41890') or
       exists(select from jsonb_array_elements(public.get_accessible_applications('h5','production')) a where a->>'code'=key and a->>'available'='true') or
       not exists(select from jsonb_array_elements(public.get_accessible_applications('weixin','production')) a where a->>'code'=key and a->>'appId'='wx1234567890abcdef') then raise exception 'endpoint scope';end if;
@@ -87,6 +93,11 @@ begin
   perform set_config('request.jwt.claim.sub',admin::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin,'role','authenticated')::text,true);
   perform set_config('request.headers','{}',true);
+  result:=public.manage_application('edit',settings||result||'{"iconUrl":null}'::jsonb);
+  if not exists(select from jsonb_array_elements(public.get_accessible_applications('h5','development')) a
+      where a->>'code'=key and a->'iconUrl'='null'::jsonb and a->>'icon'=settings->>'icon') then
+    raise exception 'clearing a custom icon lost the fallback';
+  end if;
   result:=public.manage_application('status',result||'{"enabled":false}'::jsonb);
   if app_private.has_permission(key||':View') or app_private.can_access_business_menu(key||'Page') or jsonb_array_length(public.get_menus_for_current_applications(array[key])->key)<>0 then raise exception 'disabled app still usable'; end if;
   if jsonb_array_length(public.manage_application('references',result))<>5 then raise exception 'missing delete references';end if;
@@ -102,7 +113,7 @@ begin
   if exists(select from jsonb_array_elements(public.manage_application('list','{}')) a where a->>'code'=key) then raise exception 'delete failed'; end if;
 
   -- Standalone and external destinations are provisioned without changing a client build.
-  settings:=settings||jsonb_build_object('appType','standalone','accessMode','permission','permissionMenuId',leaf);
+  settings:=(settings-'defaultMenuId')||jsonb_build_object('appType','standalone','accessMode','permission','permissionMenuId',leaf);
   result:=public.manage_application('create',settings);
   result:=public.manage_application('endpoint',result||'{"client":"web","environment":"production","visible":true,"enabled":true,"url":"https://qa.invalid/portal/"}'::jsonb);
   result:=public.manage_application('status',result||'{"enabled":true}'::jsonb);
